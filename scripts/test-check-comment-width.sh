@@ -187,7 +187,6 @@ d="$(repo extra-argument)"
 out="$(bash "$CHECK" --root "$d" base HEAD extra 2>&1)"; rc=$?
 check "an argument the check does not read exits 2" test "$rc" -eq 2
 
-# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
 check "nuc.toml declares the check, which reads its default base" \
   declared "Comment width" bash scripts/check-comment-width.sh
 check "nuc.toml declares the self-test" \

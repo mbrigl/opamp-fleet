@@ -432,7 +432,6 @@ expect 0 "--require: base and head the same commit" "$d" "base and head are the 
 flag=()
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
 
-# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
 check "nuc.toml declares the sensor with --require, which reads its default base" \
   declared "Timed waits check" bash scripts/sensor-timed-waits.sh --require
 check "nuc.toml declares the self-test" \

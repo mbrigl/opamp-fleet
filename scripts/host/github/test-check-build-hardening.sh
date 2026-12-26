@@ -84,7 +84,7 @@ workflow() {
     echo "    runs-on: ubuntu-latest"
     echo "    steps:"
     printf '      %s\n' "$@"
-    echo "      - run: bash scripts/check-docs.sh"
+    echo "      - run: nuc check"
   } > "$dir/.github/workflows/checks.yml"
 }
 
@@ -355,7 +355,7 @@ expect fail "a pin inside a tool list" "$d" "release.yml:12:0.20.2"
 checkout=("- uses: actions/checkout@v7" "  with:" "    persist-credentials: false")
 
 d="$(repo plain-colon)"
-workflow "$d" "${checkout[@]}" "- name: Check" '  run: bash scripts/check-all.sh --only "github: check-action-refs.sh"'
+workflow "$d" "${checkout[@]}" "- name: Check" '  run: nuc gate --only "github: check-action-refs.sh"'
 expect fail "an unquoted value with a colon and a space" "$d" "checks.yml:11: an unquoted value"
 
 d="$(repo plain-colon-item)"

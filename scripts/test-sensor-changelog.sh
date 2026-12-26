@@ -162,7 +162,6 @@ expect 2 "a head that does not resolve: exit 2" "$r" "'no-such-ref' does not res
 check "the hand-off form has a 'CHANGELOG.md:' line under Documents and decisions" \
   grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Documents and decisions/,/^## /p' \
     "$ROOT/.agents/skills/review/handoff.md")
-# shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
 check "nuc.toml declares the sensor, which reads its default base" \
   declared "Changelog sensor" bash scripts/sensor-changelog.sh
 check "nuc.toml declares the self-test" \

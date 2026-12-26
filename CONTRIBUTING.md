@@ -110,7 +110,7 @@ nuc.toml              # the minimum nuc the hooks need, the rules it runs: the h
 The checks, the git hooks, and the scripts of the skills with their library are the core. It
 needs git and bash, and no host or its CLI. Its hooks hand their work to `nuc` where it is installed
 ([NUC-hooks-run-nuc](docs/adr/NUC-hooks-run-nuc.md)). The host adapter is what the host
-reads and the scripts that call the host: for GitHub, `.github/`. A
+reads and the scripts that call the host: for GitHub, `.github/` and `scripts/host/github/`. A
 project on another host deletes that adapter and writes one CI file of its own that installs `nuc`
 and runs `nuc gate --ci`
 ([NUC-host-is-an-adapter](docs/adr/NUC-host-is-an-adapter.md)). The rule

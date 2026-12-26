@@ -134,10 +134,9 @@ jobs:
   # real platforms. Actual service registration still needs the manual smoke checklist
   # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.
   #
-  # Both are required status checks (CONTRIBUTING.md → "Repository settings"), like every job of
-  # this workflow, so these two are plain jobs without a 'name:' or a matrix: a ruleset names a
-  # check by the job's rendered name, and the job id is what scripts/host/github/check-github.sh
-  # compares with the contributing guide.
+  # Both are required status checks (CONTRIBUTING.md → "Repository settings"), named outside its
+  # required-checks markers (OPS-product-checks-in-ci-workflow §6), so these two are plain jobs
+  # without a 'name:' or a matrix: a ruleset names a check by the job's rendered name.
   # The script tests fleet-agent and every workspace crate it builds from, read from Cargo's
   # resolve, so a crate the Client gains runs here without an edit.
   # It lints fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows

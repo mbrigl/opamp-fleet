@@ -75,7 +75,7 @@ repo() {
     echo "jobs:"
     echo "  docs:"
     echo "    steps:"
-    echo "      - run: bash scripts/check-docs.sh"
+    echo "      - run: nuc check"
   } > "$dir/.github/workflows/checks.yml"
 
   {

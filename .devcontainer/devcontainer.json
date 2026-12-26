@@ -58,8 +58,8 @@
   // SEC-admission-bootstrap-ca-optional's below, chromium DEV-tests-nextest-events-chromium's —
   // and each earns its place:
   //
-  //   shellcheck  the shell lint, from the base image's signed Debian archive, so the pre-push
-  //             hook runs the lint CI runs; without it the lint skips itself locally.
+  //   shellcheck  the ShellCheck checks of nuc.toml, from the base image's signed Debian archive, so
+  //             the pre-push hook runs the lint CI runs; without it they fail locally.
   //   socat     forwards the host's OpenTelemetry Collector onto this container's loopback, see
   //             `postStartCommand` below.
   //   llvm      `llvm-lib`, without which `cargo xwin` cannot typecheck the Client for Windows.

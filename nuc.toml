@@ -259,78 +259,16 @@ run = ["bash", "scripts/host/github/test-check-fuzz-targets.sh"]
 label = "github: check-fuzz-targets.sh"
 run = ["bash", "scripts/host/github/check-fuzz-targets.sh"]
 
-# ShellCheck on the project's own scripts, which the template's shell lint covered.
+# ShellCheck on every shell script git lists, the packages' maintainer scripts among them, as the
+# template's shell lint held them (CLT-accounts-network-and-sysusers).
 
 [[check]]
-label = "ShellCheck (project)"
-run = [
-  "shellcheck", "-x",
-  "scripts/check-adr-backlog-links.sh",
-  "scripts/check-client-platform.sh",
-  "scripts/check-comment-width.sh",
-  "scripts/check-deny.sh",
-  "scripts/check-fuzz.sh",
-  "scripts/check-g20.sh",
-  "scripts/check-glibc-floor.sh",
-  "scripts/check-interop.sh",
-  "scripts/check-manual.sh",
-  "scripts/check-moved-paths.sh",
-  "scripts/check-named-test-markers.sh",
-  "scripts/check-named-tests.sh",
-  "scripts/check-project-docs.sh",
-  "scripts/check-protocol-baseline.sh",
-  "scripts/check-release-build.sh",
-  "scripts/check-rust.sh",
-  "scripts/check-service-smoke.sh",
-  "scripts/check-staged.sh",
-  "scripts/check-store.sh",
-  "scripts/dev-pki.sh",
-  "scripts/host/github/check-action-refs.sh",
-  "scripts/host/github/check-build-hardening.sh",
-  "scripts/host/github/check-fuzz-targets.sh",
-  "scripts/host/github/test-check-action-refs.sh",
-  "scripts/host/github/test-check-build-hardening.sh",
-  "scripts/host/github/test-check-fuzz-targets.sh",
-  "scripts/install_tools.sh",
-  "scripts/lib/adr.sh",
-  "scripts/lib/bash.sh",
-  "scripts/lib/build.sh",
-  "scripts/lib/check.sh",
-  "scripts/lib/git.sh",
-  "scripts/lib/otelcol.sh",
-  "scripts/lib/root.sh",
-  "scripts/lib/scope.sh",
-  "scripts/lib/selftest.sh",
-  "scripts/lib/softhsm.sh",
-  "scripts/lib/store-skips.sh",
-  "scripts/seed_test_configs.sh",
-  "scripts/sensor-changelog.sh",
-  "scripts/sensor-cited-commits.sh",
-  "scripts/sensor-implements-adrs.sh",
-  "scripts/sensor-timed-waits.sh",
-  "scripts/test-check-adr-backlog-links.sh",
-  "scripts/test-check-client-platform.sh",
-  "scripts/test-check-comment-width.sh",
-  "scripts/test-check-glibc-floor.sh",
-  "scripts/test-check-manual.sh",
-  "scripts/test-check-moved-paths.sh",
-  "scripts/test-check-named-test-markers.sh",
-  "scripts/test-check-named-tests.sh",
-  "scripts/test-check-project-docs.sh",
-  "scripts/test-check-protocol-baseline.sh",
-  "scripts/test-check-release-build.sh",
-  "scripts/test-check-rust.sh",
-  "scripts/test-check-staged.sh",
-  "scripts/test-check-store.sh",
-  "scripts/test-dev-pki.sh",
-  "scripts/test-fixture-isolation.sh",
-  "scripts/test-lib-build.sh",
-  "scripts/test-sensor-changelog.sh",
-  "scripts/test-sensor-cited-commits.sh",
-  "scripts/test-sensor-implements-adrs.sh",
-  "scripts/test-sensor-timed-waits.sh",
-  "scripts/vendor-shiki.sh",
-]
+label = "Shell lint"
+run = ["bash", "scripts/check-shell-lint.sh"]
+
+[[check]]
+label = "Shell lint self-test"
+run = ["bash", "scripts/test-check-shell-lint.sh"]
 
 # The checks that build the product (OPS-product-checks-in-ci-workflow): nuc gate runs each
 # locally; in CI each runs in a job of its own of ci.yml or of its workflow, and the checks job

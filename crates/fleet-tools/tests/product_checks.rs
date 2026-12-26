@@ -173,21 +173,33 @@ fn the_product_checks_run_in_jobs_of_ci_yml() {
         let run = declared(&toml, label);
         assert_eq!(run[0], "bash", "{label:?} runs by bash");
         let script = &run[1];
-        let step = format!("run: bash {script}");
-        let runs_in: Vec<&str> = workflows
+        // The arguments of the step: those of the table but --changed, which only the local gate
+        // passes; a step that takes them from a matrix is read as running them.
+        let arguments: Vec<&str> = run[2..]
             .iter()
-            .filter(|(name, text)| {
-                name != "checks.yml"
-                    && yaml_lines(text).iter().any(|line| {
-                        let line = line.trim();
-                        line == step || line.starts_with(&format!("{step} "))
-                    })
+            .map(String::as_str)
+            .filter(|word| *word != "--changed")
+            .collect();
+        let arguments = arguments.join(" ");
+        let step = format!("run: bash {script}");
+        let steps: Vec<String> = workflows
+            .iter()
+            .filter(|(name, _)| name != "checks.yml")
+            .flat_map(|(name, text)| {
+                let step = step.as_str();
+                yaml_lines(text).into_iter().filter_map(move |line| {
+                    let rest = line.trim().strip_prefix(step)?;
+                    (rest.is_empty() || rest.starts_with(' '))
+                        .then(|| format!("{name}: {}", rest.trim()))
+                })
             })
-            .map(|(name, _)| name.as_str())
             .collect();
         assert!(
-            !runs_in.is_empty(),
-            "no workflow runs {script} of {label:?}"
+            steps.iter().any(|found| {
+                let (_, given) = found.split_once(": ").expect("a step");
+                given == arguments || given.contains("${{")
+            }),
+            "no workflow runs {script} {arguments} of {label:?}; the steps: {steps:?}"
         );
         let text = read(script);
         let code: Vec<&str> = text
@@ -206,6 +218,16 @@ fn the_product_checks_run_in_jobs_of_ci_yml() {
             "{script} skips on {VARIABLE} before anything else"
         );
     }
+
+    // Each label runs a check of its own: no two tables run the same line.
+    let mut runs: Vec<Vec<String>> = LABELS.iter().map(|label| declared(&toml, label)).collect();
+    runs.sort();
+    runs.dedup();
+    assert_eq!(
+        runs.len(),
+        LABELS.len(),
+        "two labels of clause 1 run the same line"
+    );
 
     // Clause 2: the gate step of the checks job sets the variable, and no other line does.
     let checks = yaml_lines(workflow("checks.yml"));
