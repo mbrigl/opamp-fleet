@@ -49,7 +49,7 @@ the copies that no clause decides goes to the human, not into the code.
 
 - Touches: `crates/fleet-core/src/audit_chain.rs`, `crates/fleet-server/src/stores/fs/audit.rs`,
   `crates/fleet-server/src/domain/audit/walk.rs`, `crates/fleet-agent/src/observability/audit.rs`
-- SEC-audit-records-chained, clauses 3, 8, 21 and 22, and its *Enforcement* for the tests it
+- SEC-audit-records-chained §3, §8, §21 and §22, and its *Enforcement* for the tests it
   names; DEV-crates-cut-by-concern for what `fleet-core` may hold.
 - `docs/CONVENTIONS.md`: "A rule two paths apply is one function", "A test fails where what it
   decides is gone".
