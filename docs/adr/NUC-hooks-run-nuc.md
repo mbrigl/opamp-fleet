@@ -9,9 +9,9 @@
 
 The template ships its git hooks as bash scripts under `.githooks/`, and every derived project
 carries a copy. A fix to a hook reaches a project only when it takes up a template release and
-merges the copy by hand. A hook runs before any check can say which bash it found, so
-NUC-checks-are-bash, superseded by [NUC-checks-run-by-nuc](NUC-checks-run-by-nuc.md), holds each
-hook to bash 3.2, the one macOS ships.
+merges the copy by hand. A hook runs before any check can say which bash it found, so the
+template's earlier ADR on the checks, which [NUC-checks-run-by-nuc](NUC-checks-run-by-nuc.md)
+superseded, held each hook to bash 3.2, the one macOS ships.
 
 `nuc`, the binary of `hivevm/nuc-tools`, ports the hooks of the template: `nuc hook <name>`
 decides as the bash hook of the release a tree carries. `nuc-tools` releases reference shims in
@@ -22,12 +22,11 @@ than the minimum refuses. The Feature
 `ghcr.io/hivevm/features/nuc` installs `nuc` in a Dev Container, and the Action of `nuc-tools`
 installs it in CI. Both verify the binary against the checksums of its release.
 
-A derived project cannot switch alone. `nuc-tools` tried, under
-NUC-checks-are-bash §8, which [NUC-checks-run-by-nuc](NUC-checks-run-by-nuc.md) supersedes: the
-template's self-test of the hooks held their wording, the self-test of the normalize skill
-expects the hooks' citations to follow a map, which the compiled messages of `nuc` cannot, and the
-check of the Dev Container asks for `.githooks` as the hooks path. These files change with the
-hooks, so the switch happens in the template.
+A derived project cannot switch alone. `nuc-tools` tried, under clause 8 of the earlier ADR
+on the checks: the template's self-test of the hooks held their wording, the self-test of the
+normalize skill expects the hooks' citations to follow a map, which the compiled messages of `nuc`
+cannot, and the check of the Dev Container asks for `.githooks` as the hooks path. These files
+change with the hooks, so the switch happens in the template.
 
 A clone is also worked on where nobody can install `nuc`: a web editor, a locked-down machine,
 a contributor who clones once to fix a typo, or the cloud sandbox of a hosted agent. Kiro's web
@@ -110,10 +109,10 @@ A project may choose:
 
 - **Keep the bash hooks.** A fix to a hook keeps reaching a project only by a merged copy, and a
   hook keeps needing bash and its tools.
-- **Each project switches alone, under NUC-checks-are-bash §8.** NUC-checks-run-by-nuc
-  supersedes that ADR. `nuc-tools` tried it. The template's own self-tests and the check of the
-  Dev Container hold the bash hooks, so a project would carry changed template files that every
-  take-up merges again.
+- **Each project switches alone, under clause 8 of the earlier ADR on the checks.**
+  NUC-checks-run-by-nuc superseded that ADR. `nuc-tools` tried it. The template's own self-tests
+  and the check of the Dev Container hold the bash hooks, so a project would carry changed
+  template files that every take-up merges again.
 - **Move every check to `nuc` at once.** It removes more bash, but the checks behind `nuc check`
   are a larger change with its own parity to prove. The hooks go first, and the checks follow in
   a change of their own.

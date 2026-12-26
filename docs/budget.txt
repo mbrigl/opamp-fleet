@@ -15,7 +15,6 @@
 2005 AGENTS.md
 578 docs/adr/NUC-adrs-are-named-by-category.md
 328 docs/adr/NUC-base-is-fixed.md
-1035 docs/adr/NUC-checks-are-bash.md
 906 docs/adr/NUC-checks-run-by-nuc.md
 277 docs/adr/NUC-container-hides-host-daemon.md
 968 docs/adr/NUC-decisions-are-proposed-then-accepted.md
@@ -26,7 +25,7 @@
 454 docs/adr/NUC-host-is-an-adapter.md
 727 docs/adr/NUC-large-work-is-planned.md
 914 docs/adr/NUC-main-only-via-pr.md
-345 docs/adr/NUC-procedures-are-skills.md
+409 docs/adr/NUC-procedures-are-skills.md
 554 docs/adr/NUC-releases-are-semver-tags.md
 277 docs/adr/NUC-rule-text-is-budgeted.md
 587 docs/adr/NUC-template-learns-from-projects.md

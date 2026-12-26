@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every change larger than one agent session, `docs/plan/`, the spec and ticket templates of the `plan-feature` skill, the `work-tickets` skill and its claim script `.agents/skills/work-tickets/claim.sh`, `nuc sense plan-frontier`, the pull request template, `docs/backlog/`, and `nuc sense backlog`
+- **Applies to:** every change larger than one agent session, `docs/plan/`, the spec and ticket templates of the `plan-feature` skill, the `work-tickets` skill, `nuc branch claim`, `nuc sense plan-frontier`, the pull request template, `docs/backlog/`, and `nuc sense backlog`
 
 ## Context
 

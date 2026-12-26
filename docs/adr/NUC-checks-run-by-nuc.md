@@ -4,17 +4,17 @@
 - **Date:** 2026-12-26
 - **Deciders:** NUC maintainer
 - **Applies to:** `nuc.toml` and its `[[check]]` tables, the checks the git hooks under `.githooks/` run, the workflows under `.github/workflows/`, the required checks of `CONTRIBUTING.md`, and every script `.agents/skills/<name>/*.sh`, `.agents/lib/*.sh`, and `.github/scripts/*.sh` with its self-test
-- **Supersedes:** [NUC-checks-are-bash](NUC-checks-are-bash.md)
 
 ## Context
 
-NUC-checks-are-bash shipped every check and sensor as a bash script under `scripts/`, run from
-the list of the runner `scripts/check-all.sh`. Its Follow-ups named a template release without
-the runner, once `nuc` carries its list. Template release v0.15.0 is that release. `nuc` 0.12.0
-carries its list, cut from the runner of the template's commit 8eaa992b. The tests of `nuc-tools`
-hold the list at parity with that runner. v0.15.0 removed `scripts/` whole.
+The template's earlier ADR on the checks shipped every check and sensor as a bash script under
+`scripts/`, run from the list of the runner `scripts/check-all.sh`. Its Follow-ups named a
+template release without the runner, once `nuc` carries its list. Template release v0.15.0 is that
+release. `nuc` 0.12.0 carries its list, cut from the runner of the template's commit 8eaa992b. The
+tests of `nuc-tools` hold the list at parity with that runner. v0.15.0 removed `scripts/` whole.
+This ADR superseded the earlier one in template release v0.16.0, and v0.17.0 removed its file.
 
-The forces of NUC-checks-are-bash still hold:
+The forces of that earlier ADR still hold:
 - The checks must run on every host before a project picks a toolchain.
 - A check that runs in CI and not in the local gate, or the other way round, is a gate somebody
   believes in and does not have.
@@ -111,7 +111,12 @@ Neither needs an ADR.
 
 ## Alternatives considered
 
-- **Correct NUC-checks-are-bash in place.** It keeps one identifier for the topic. Its title, its
+- **Every check and sensor a bash script under `scripts/`, held by its self-test and run from one
+  list by the hooks and CI.** The earlier ADR on the checks, which template release v0.16.0
+  superseded. It needed nothing beyond bash 4.4, git, and the core tools on every host, before a
+  project picked a toolchain. Every derived project carried a copy of every rule, so a fix to a
+  rule reached a project only by a merged copy at a take-up.
+- **Correct the earlier ADR in place.** It keeps one identifier for the topic. Its title, its
   clauses 1, 5, 7, and 8, and its Enforcement describe a runner that is gone, so the correction
   would change their meaning under a name that says the opposite.
 - **Keep the bash under `scripts/` beside the list.** Two implementations of every rule would
@@ -125,12 +130,11 @@ Neither needs an ADR.
 - **Every remaining script in the skills.** One place for all bash. The adapter's scripts would
   sit outside the adapter, against NUC-host-is-an-adapter, and another host could not replace
   them alone.
-- **A binary in place of a script only through an ADR** (clause 8 of NUC-checks-are-bash). `nuc`
+- **A binary in place of a script only through an ADR** (clause 8 of the earlier ADR). `nuc`
   is that binary for the template. A project's own check in another language costs a table, not
   a decision.
-- **Sensors that cost a full run as a third kind on instruction** (clause 7 of
-  NUC-checks-are-bash). The template has none. A project that has one leaves it undeclared and
-  runs it itself.
+- **Sensors that cost a full run as a third kind on instruction** (clause 7 of the earlier ADR).
+  The template has none. A project that has one leaves it undeclared and runs it itself.
 - **Skill scripts without self-tests, held by ShellCheck alone.** Less to carry. A broken script
   would show only when a session runs it on instruction.
 - **Drop the bash floor.** Less rule text. Nothing would stop a script from needing a further
@@ -138,7 +142,7 @@ Neither needs an ADR.
 
 ## Sources / Prior art
 
-- NUC-checks-are-bash and its Follow-ups.
+- The earlier ADR on the checks and its Follow-ups, at the tag v0.16.0 of the template.
 - hivevm/nuc-tools#203 — <https://github.com/hivevm/nuc-tools/issues/203>: the list of v0.15.0,
   the pin 8eaa992b, and the take-up of v0.15.0 by `nuc-tools`.
 - The ADRs of `nuc-tools` on the gate in CI, the command line, the lists of the runner, and the
