@@ -46,7 +46,8 @@ fn handed_token(
 }
 
 /// Starts the Supervisor `ctx` describes on `plugin`: makes its instance, the `Runner` of its
-/// Managed Process with programs started through `spawner` (CLT-accounts-network-and-sysusers §18),
+/// Managed Process with programs started through `spawner`
+/// (CLT-service-accounts-sysusers-network §18),
 /// and the tasks that feed the instance its inputs and carry out its host functions.
 ///
 /// # Errors
@@ -338,7 +339,7 @@ struct CoreHost {
     configs: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     packages: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     /// What starts a program the instance runs once: the same as starts the Managed Process
-    /// (CLT-accounts-network-and-sysusers §18).
+    /// (CLT-service-accounts-sysusers-network §18).
     spawner: Spawner,
     timers: Arc<Timers>,
     /// The account the Supervisor's programs run under and its primary group, asked once
@@ -569,7 +570,7 @@ impl Host for CoreHost {
 
     /// The program from the `program` root, through the spawner the Managed Process starts
     /// through: the second service where a process account is registered
-    /// (CLT-accounts-network-and-sysusers §18). It is handed no Endpoint token.
+    /// (CLT-service-accounts-sysusers-network §18). It is handed no Endpoint token.
     fn run(&self, run: Run) -> Call<'_, Ran> {
         Box::pin(async move {
             let program = self.roots.path(&RootPath {
@@ -1509,7 +1510,7 @@ mod tests {
     }
 
     /// Where a process account is registered, a program a Plugin runs goes through the second
-    /// service, as the Managed Process does (CLT-accounts-network-and-sysusers §18): once the
+    /// service, as the Managed Process does (CLT-service-accounts-sysusers-network §18): once the
     /// service is gone, the program does not run, where the Client could start it itself.
     /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]

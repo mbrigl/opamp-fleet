@@ -1,6 +1,6 @@
 //! How the planes an instance opens are served (SEC-tls13-transports-bounded §21). The
 //! listener, its TLS and its bounds on connection setup are `hivevm-transport`'s
-//! (DEV-communication-in-shared-libraries §5); what is the Server's is that the planes it opens
+//! (DEV-shared-communication-libraries §5); what is the Server's is that the planes it opens
 //! share one handle and one idea of shutting down (SEC-tls13-transports-bounded §23).
 
 use std::net::{SocketAddr, TcpListener};

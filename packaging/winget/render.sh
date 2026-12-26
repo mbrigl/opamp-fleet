@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Renders the three winget manifest files of one release into <out-dir>
-# (CLT-install-and-uninstall §16, §17): the version, the .msi's URL and SHA-256, and the .msi's
+# (CLT-install-uninstall-scripts §16, §17): the version, the .msi's URL and SHA-256, and the .msi's
 # Manufacturer, Name and UpgradeCode, read from packaging/windows/supervisor.wxs so the manifest
 # cannot disagree with the installer it describes.
 #

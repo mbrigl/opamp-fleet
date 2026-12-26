@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Windows installer (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers).
+  The Windows installer (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network).
 
   The package delivers one file into `Program Files` and then calls the Client's own
-  `service install` (CLT-accounts-network-and-sysusers), which builds the layout and the state directory under
+  `service install` (CLT-service-accounts-sysusers-network), which builds the layout and the state directory under
   `%ProgramData%\opamp-fleet`. That division is CLT-installed-service-and-layout §12: `Program Files` is
   `TrustedInstaller`-owned and read-only once installation finishes, and the layout is rewritten at
   runtime by the daemon — the self-update stages a new version directory and swings `current`. It
@@ -12,7 +12,7 @@
   host installed from the archive and one installed by this package identical.
 
   It registers no service of its own. An MSI `ServiceInstall` element would write a registration
-  knowing nothing of CLT-accounts-network-and-sysusers's service name and display name, nor of CLT-installed-service-and-layout's SCM recovery
+  knowing nothing of CLT-service-accounts-sysusers-network's service name and display name, nor of CLT-installed-service-and-layout's SCM recovery
   actions, both of which `service install` sets through calls the `service-manager` backend cannot
   make. There is one install path on four operating systems and this is not a second one.
 
@@ -121,7 +121,8 @@
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" Secure="yes" />
 
     <!--
-      The fleet's files for a rollout that enrols the host in one step (CLT-install-and-uninstall).
+      The fleet's files for a rollout that enrols the host in one step
+      (CLT-install-uninstall-scripts).
       No dialog asks for either; a rollout names them on the command line beside ENDPOINT:
 
           msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
@@ -196,7 +197,7 @@
             Message="BOOTSTRAPPASSWORDFILE needs FLEETFILES: name the directory of the bootstrap.p12 as FLEETFILES, or leave BOOTSTRAPPASSWORDFILE out." />
 
     <!--
-      One directory the operator configures (CLT-accounts-network-and-sysusers §10), holding the payload this package
+      One directory the operator configures (CLT-service-accounts-sysusers-network §10), holding the payload this package
       delivers: `supervisor.exe` and nothing else. The layout and the state directory are not here
       — `service install` puts them under `%ProgramData%\opamp-fleet`, for CLT-installed-service-and-layout §12's
       reason. The operator still configures one path; it simply is not the install root.
@@ -242,7 +243,7 @@
       only warns. Four sets: no endpoint; an endpoint; an endpoint with FLEETFILES; and those with
       BOOTSTRAPPASSWORDFILE too. The launch conditions above rule out every other.
 
-      FLEETFILES rides with `no-wait` (CLT-install-and-uninstall §13): the install leaves the
+      FLEETFILES rides with `no-wait` (CLT-install-uninstall-scripts §13): the install leaves the
       bootstrap identity it opened to the service, starts it, and returns, and the service enrols
       in the background. A rollout reports success at once rather than waiting inside msiexec for
       an operator's approval. The `.` after [FLEETFILES] keeps a trailing backslash from standing
@@ -325,12 +326,13 @@
         so it has to exist first.
 
         The service is registered and left stopped, exactly as the `.deb` and `.rpm` post-install
-        does and for the same reason (CLT-accounts-network-and-sysusers §9): a Client with no configuration
+        does and for the same reason (CLT-service-accounts-sysusers-network §9): a Client with no configuration
         dials the development default and manages nothing, and an installer must not manufacture
         that state on every host it touches. An install that was given an ENDPOINT alone still does
-        not start — the client identity is not in yet (CLT-accounts-network-and-sysusers). One given
+        not start — the client identity is not in yet (CLT-service-accounts-sysusers-network). One
+        given
         FLEETFILES with a bootstrap identity in it does: `service install` starts the service it
-        left that identity, to enrol with it (CLT-install-and-uninstall).
+        left that identity, to enrol with it (CLT-install-uninstall-scripts).
       -->
       <Custom Action="RegisterServiceWithEndpoint" After="InstallFiles"
               Condition="NOT REMOVE AND ENDPOINT&lt;&gt;&quot;&quot; AND FLEETFILES=&quot;&quot;" />
@@ -342,7 +344,7 @@
               Condition="NOT REMOVE AND ENDPOINT=&quot;&quot;" />
 
       <!--
-        Only a real removal, as the pre-removal of every package (CLT-accounts-network-and-sysusers §4): on an upgrade
+        Only a real removal, as the pre-removal of every package (CLT-service-accounts-sysusers-network §4): on an upgrade
         it falls straight through, because the successor re-runs `service install`. A major upgrade
         removes the old product with REMOVE set to ALL as well (RemoveExistingProducts), and sets
         UPGRADINGPRODUCTCODE while it does, which a removal from Add or Remove Programs does not;

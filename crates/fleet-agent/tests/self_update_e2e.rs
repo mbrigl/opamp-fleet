@@ -1,9 +1,11 @@
-//! The Client updating itself, end to end (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers) — the one path in this
+//! The Client updating itself, end to end (CLT-self-update-one-lifecycle,
+//! CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network) — the one path in this
 //! project whose failure takes a host out of the fleet's reach for good, and the only major
 //! feature that had no test across the process boundary.
 //!
 //! Everything real except the service manager: the real Server armed with a package store, the
-//! real Client binary running from a real CLT-accounts-network-and-sysusers install layout, installing a real artifact over
+//! real Client binary running from a real CLT-service-accounts-sysusers-network install layout,
+//! installing a real artifact over
 //! itself. The restart the Client asks for by exiting is performed *here* — that is precisely the
 //! step no CI can delegate to systemd, launchd, or the SCM, and standing in for it is what makes
 //! the rest observable.
@@ -12,7 +14,8 @@
 //! takes, the Server must end up being told the new version is `Installed`. Asserting the step
 //! count instead would freeze an implementation detail that CLT-self-update-one-lifecycle deliberately leaves open.
 //!
-//! Runs on all three platforms, because the pointer is the part of CLT-accounts-network-and-sysusers that differs between
+//! Runs on all three platforms, because the pointer is the part of
+//! CLT-service-accounts-sysusers-network that differs between
 //! them — a symlink on Unix, a junction on Windows — and it is precisely what a self-update moves
 //! while the Client is running through it. A test that only ever moved the symlink would leave the
 //! platform whose mechanism is the unusual one entirely unasserted.
@@ -33,7 +36,7 @@ use self_updating::{
 };
 
 // What the Client exits with to ask its service manager for a restart, and its file name inside a
-// version directory. Imported rather than restated (DEV-programs-on-tokio-and-axum §7): a copied
+// version directory. Imported rather than restated (DEV-programs-run-on-tokio-axum §7): a copied
 // constant is a correctness risk that no comment can remove.
 use fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE;
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;

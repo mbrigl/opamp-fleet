@@ -154,7 +154,8 @@ pub struct RunArgs {
     /// watching, which is what turns on the log file (CLT-installed-service-and-layout).
     #[arg(long, hide = true)]
     pub service: bool,
-    /// Run as the second service instead of the Client (CLT-accounts-network-and-sysusers): listen on this socket and
+    /// Run as the second service instead of the Client (CLT-service-accounts-sysusers-network):
+    /// listen on this socket and
     /// start, signal and stop programs for the Client alone. Hidden, because the registration
     /// writes it and no operator types it.
     /// It reads neither the configuration nor the state directory and is no Client, so the flags
@@ -181,8 +182,10 @@ pub struct RunArgs {
         )
     )]
     pub agents: Option<PathBuf>,
-    /// The uid of the Client's account, the one peer the second service serves (CLT-accounts-network-and-sysusers §19).
-    /// Never root's (CLT-accounts-network-and-sysusers §16); the service refuses its own as well.
+    /// The uid of the Client's account, the one peer the second service serves
+    /// (CLT-service-accounts-sysusers-network §19).
+    /// Never root's (CLT-service-accounts-sysusers-network §16); the service refuses its own as
+    /// well.
     #[cfg(unix)]
     #[arg(
         long,
@@ -193,7 +196,7 @@ pub struct RunArgs {
     )]
     pub client_uid: Option<u32>,
     /// The SID of the Client's account, the one client the second service serves on Windows
-    /// (CLT-accounts-network-and-sysusers §19). The service refuses `LocalSystem` and its own.
+    /// (CLT-service-accounts-sysusers-network §19). The service refuses `LocalSystem` and its own.
     #[cfg(windows)]
     #[arg(
         long,
@@ -204,7 +207,8 @@ pub struct RunArgs {
     )]
     pub client_sid: Option<crate::platform::win32::Sid>,
     /// The second service's socket, through which the Client starts every Managed Process
-    /// (CLT-accounts-network-and-sysusers §18). Hidden: `service install --process-account` writes it into the
+    /// (CLT-service-accounts-sysusers-network §18). Hidden: `service install --process-account`
+    /// writes it into the
     /// Client's unit, and it is how the running Client learns that a process account is
     /// registered. On Windows it is the second service's named pipe.
     #[cfg_attr(
@@ -228,7 +232,8 @@ pub struct RunArgs {
         )
     )]
     pub agents_socket: Option<PathBuf>,
-    /// The uid of the process account, the one the Client accepts as the socket's peer (CLT-accounts-network-and-sysusers §19).
+    /// The uid of the process account, the one the Client accepts as the socket's peer
+    /// (CLT-service-accounts-sysusers-network §19).
     /// Never root's.
     #[cfg(unix)]
     #[arg(
@@ -240,7 +245,7 @@ pub struct RunArgs {
     )]
     pub process_uid: Option<u32>,
     /// The SID of the process account, the one the Client accepts as the owner of the second
-    /// service's pipe on Windows (CLT-accounts-network-and-sysusers §19).
+    /// service's pipe on Windows (CLT-service-accounts-sysusers-network §19).
     #[cfg(windows)]
     #[arg(
         long,
@@ -287,7 +292,8 @@ fn parse_sid(text: &str) -> Result<crate::platform::win32::Sid, String> {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum ServiceAction {
-    // CLT-installed-service-and-layout and CLT-accounts-network-and-sysusers decide the layout this lays out.
+    // CLT-installed-service-and-layout and CLT-service-accounts-sysusers-network decide the layout
+    // this lays out.
     /// Register this instance as a system (or `--user`) service and lay out the versioned
     /// install.
     Install(InstallArgs),
@@ -449,7 +455,7 @@ pub struct InstallArgs {
     /// token goes to: its `[enrolment] token_listen`.
     #[arg(long, value_name = "URL", requires = "enrolment_token_file")]
     pub enrolment_endpoint: Option<String>,
-    // CLT-install-and-uninstall.
+    // CLT-install-uninstall-scripts.
     /// Leave the enrolment to the service instead of waiting for an operator's approval.
     ///
     /// Where this install would enrol with the bootstrap identity it finds, it opens that identity,
@@ -459,7 +465,7 @@ pub struct InstallArgs {
     /// install would not enrol, the flag changes nothing. The `.msi` passes it with `FLEETFILES`.
     #[arg(long, conflicts_with = "interactive")]
     pub no_wait: bool,
-    // CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers.
+    // CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network.
     /// Run the service as this account, and hand this installation's files — both roots — over
     /// to it.
     ///
@@ -473,10 +479,10 @@ pub struct InstallArgs {
     /// service's own virtual account (`NT SERVICE\<service name>`), a gMSA (`name$`),
     /// `NT AUTHORITY\LocalService`/`NetworkService`, or `LocalSystem`; a password is never taken
     /// here — it would stand in the process list and in the installer log (CLT-installed-service-and-layout,
-    /// CLT-accounts-network-and-sysusers).
+    /// CLT-service-accounts-sysusers-network).
     #[arg(long, value_name = "ACCOUNT", conflicts_with = "user")]
     pub run_as: Option<String>,
-    // CLT-accounts-network-and-sysusers.
+    // CLT-service-accounts-sysusers-network.
     /// Run every Managed Process under this account, through a second service,
     /// `<PRODUCT_NAME>-agents`, that runs under it and starts them on the Client's request.
     ///
@@ -489,7 +495,7 @@ pub struct InstallArgs {
     /// the account the second service's registration names.
     #[arg(long, value_name = "ACCOUNT", conflicts_with = "user")]
     pub process_account: Option<String>,
-    // CLT-accounts-network-and-sysusers.
+    // CLT-service-accounts-sysusers-network.
     /// Drop the process account: stop and deregister the second service, and let the Client
     /// start its Managed Processes itself again.
     #[arg(long, conflicts_with = "process_account")]
@@ -520,7 +526,7 @@ impl ConfigArgs {
     }
 }
 
-/// Arguments for `service uninstall` (CLT-install-and-uninstall).
+/// Arguments for `service uninstall` (CLT-install-uninstall-scripts).
 #[derive(Debug, clap::Args)]
 pub struct UninstallArgs {
     /// System or `--user` scope.
@@ -662,9 +668,10 @@ mod tests {
         );
     }
 
-    /// The second service is `run` with a flag, not a subcommand of its own (CLT-accounts-network-and-sysusers §17),
+    /// The second service is `run` with a flag, not a subcommand of its own
+    /// (CLT-service-accounts-sysusers-network §17),
     /// and names the one uid it serves; neither half parses without the other.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_agents_service_is_run_with_its_socket_and_the_clients_uid() {
@@ -690,8 +697,8 @@ mod tests {
 
     /// The second service is no Client: a flag that only means something to the Client is
     /// refused next to `--agents`, not silently ignored, and root is never the Client's account
-    /// it serves (CLT-accounts-network-and-sysusers §16).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// it serves (CLT-service-accounts-sysusers-network §16).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_agents_service_refuses_the_clients_flags_and_root() {
@@ -729,10 +736,11 @@ mod tests {
     }
 
     /// The Client's unit names the second service's socket and the process account's uid; the
-    /// Client learns from them that a process account is registered (CLT-accounts-network-and-sysusers §18). Neither
+    /// Client learns from them that a process account is registered
+    /// (CLT-service-accounts-sysusers-network §18). Neither
     /// half parses without the other, root is never the process account, and the Client is not
     /// the second service.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_client_is_told_the_second_services_socket_and_uid() {
@@ -784,8 +792,9 @@ mod tests {
 
     /// On Windows the second service is the pipe and the Client's SID, and the Client is told the
     /// pipe and the process account's SID; each half needs the other, a SID is read as the system
-    /// writes it, and the two ends are never one run (CLT-accounts-network-and-sysusers §17–§19).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// writes it, and the two ends are never one run
+    /// (CLT-service-accounts-sysusers-network §17–§19).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(windows)]
     #[test]
     fn on_windows_the_two_ends_are_told_the_pipe_and_a_sid() {
@@ -853,7 +862,7 @@ mod tests {
 
     /// A SID on either end's command line is read as the system writes it, and anything else is
     /// refused before the run begins.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_sid_on_the_command_line_is_read_canonically() {
         assert_eq!(
@@ -864,8 +873,9 @@ mod tests {
         assert!(parse_sid("998").is_err());
     }
 
-    /// `--process-account` names the account at system scope only (CLT-accounts-network-and-sysusers §16).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// `--process-account` names the account at system scope only
+    /// (CLT-service-accounts-sysusers-network §16).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_process_account_conflicts_with_user() {
         let cli = parse(&[
@@ -895,8 +905,9 @@ mod tests {
         .is_err());
     }
 
-    /// `--no-process-account` drops the process account, and conflicts with naming one (CLT-accounts-network-and-sysusers §16).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// `--no-process-account` drops the process account, and conflicts with naming one
+    /// (CLT-service-accounts-sysusers-network §16).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn no_process_account_conflicts_with_naming_one() {
         let cli = parse(&["client", "service", "install", "--no-process-account"]);
@@ -919,8 +930,8 @@ mod tests {
     }
 
     /// The process account's flags are in the help: the Managed Processes' files are split from
-    /// the Client's (CLT-accounts-network-and-sysusers §21), so the separation they name holds.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// the Client's (CLT-service-accounts-sysusers-network §21), so the separation they name holds.
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_process_account_flags_are_shown() {
         let mut command = <Cli as clap::CommandFactory>::command();
@@ -1085,9 +1096,9 @@ mod tests {
         }
     }
 
-    /// CLT-install-and-uninstall §13: `--no-wait` rides the non-interactive install, off by
+    /// CLT-install-uninstall-scripts §13: `--no-wait` rides the non-interactive install, off by
     /// default, and is refused beside `--interactive`, which waits for the operator by asking.
-    /// Verifies: CLT-install-and-uninstall
+    /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn install_leaves_the_enrolment_to_the_service_only_when_told() {
         let waiting = install(&[
@@ -1160,7 +1171,8 @@ mod tests {
         assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 
-    /// CLT-accounts-network-and-sysusers: the account is named at install time and nowhere else. No password parameter
+    /// CLT-service-accounts-sysusers-network: the account is named at install time and nowhere
+    /// else. No password parameter
     /// exists beside it — the accepted Windows forms are all passwordless.
     #[test]
     fn install_takes_a_run_as_account() {
@@ -1182,11 +1194,12 @@ mod tests {
         };
         assert_eq!(
             args.run_as, None,
-            "an absent flag names nothing: the install keeps the registration's account (CLT-accounts-network-and-sysusers)"
+            "an absent flag names nothing: the install keeps the registration's account (CLT-service-accounts-sysusers-network)"
         );
     }
 
-    /// CLT-accounts-network-and-sysusers: `--run-as` is system scope only — a `--user` service already runs as its user,
+    /// CLT-service-accounts-sysusers-network: `--run-as` is system scope only — a `--user` service
+    /// already runs as its user,
     /// so naming an account beside it could only contradict it.
     #[test]
     fn run_as_and_user_scope_are_refused_together() {

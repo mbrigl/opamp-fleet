@@ -87,7 +87,7 @@ fn sigterm_shuts_the_client_down_cleanly() {
 /// The second service is a daemon too: `SIGHUP` leaves it serving (CLT-installed-service-and-layout §18), where the
 /// default disposition would end it and leave every program it started running without it.
 /// `SIGTERM` still stops it, and it removes its socket on the way out.
-/// Verifies: CLT-accounts-network-and-sysusers
+/// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn sighup_leaves_the_agents_service_running() {
     let dir = tempfile::tempdir().expect("create a tempdir");

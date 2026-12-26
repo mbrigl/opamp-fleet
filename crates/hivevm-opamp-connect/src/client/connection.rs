@@ -7,7 +7,7 @@
 //! ([`run`]), a one-shot proof that offered settings work ([`probe`]), and a single socket for a
 //! caller that drives its own ([`Connection::connect_websocket`]).
 
-// DEV-communication-in-shared-libraries §7.
+// DEV-shared-communication-libraries §7.
 
 use std::time::Duration;
 
@@ -369,7 +369,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn the_scheme_picks_the_transport_and_anything_else_is_refused() {
         assert_eq!(Scheme::of("wss://h/v1/opamp"), Ok(Scheme::WebSocket));
@@ -380,7 +380,7 @@ mod tests {
         assert!(Scheme::of("h/v1/opamp").is_err());
     }
 
-    /// Verifies: DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded
+    /// Verifies: DEV-shared-communication-libraries, SEC-tls13-transports-bounded
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
         let allowed = |endpoint| {
@@ -422,7 +422,7 @@ mod tests {
             .is_err());
     }
 
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
     /// (SEC-tls13-transports-bounded §36).
@@ -470,7 +470,7 @@ mod tests {
     }
 
     /// The credential header is marked sensitive, and one that is no header value is refused.
-    /// Verifies: DEV-communication-in-shared-libraries
+    /// Verifies: DEV-shared-communication-libraries
     #[test]
     fn the_credential_header_is_sensitive() {
         let headers = connection("ws://h/v1/opamp", Some("Bearer t"))

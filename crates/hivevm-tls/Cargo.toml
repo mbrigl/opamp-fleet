@@ -15,7 +15,7 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
 # Neither feature is on by default: a default build is the provider, the TLS 1.3 builders, the PEM
 # readers and `Identity`, carries neither `ml-dsa` nor `libcrux-ml-kem`, and builds no HTTP client
-# (DEV-communication-in-shared-libraries §10).
+# (DEV-shared-communication-libraries §10).
 [features]
 # `ClientTls`, `Timeouts` and the HTTPS client builder, with `reqwest` and the web roots a client
 # trusts when the application names no CA of its own.
@@ -30,7 +30,7 @@ post-quantum = ["dep:hivevm-pki", "hivevm-pki/post-quantum", "dep:libcrux-ml-kem
 # TLS with the ring provider, never a system library (SEC-tls13-transports-bounded).
 rustls.workspace = true
 # The key an `Identity` carries is wiped when it is dropped
-# (DEV-communication-in-shared-libraries §3).
+# (DEV-shared-communication-libraries §3).
 zeroize.workspace = true
 # The error enums of the PEM readers and the client TLS (DEV-crates-cut-by-concern §11).
 thiserror.workspace = true
@@ -39,7 +39,7 @@ reqwest = { workspace = true, optional = true }
 # The trust anchors a client uses when the application names no CA of its own, only with `client`.
 webpki-roots = { workspace = true, optional = true }
 # The ML-DSA-65 key the key provider loads and signs with, only with `post-quantum`
-# (DEV-communication-in-shared-libraries §10, DEV-crates-cut-by-concern §8).
+# (DEV-shared-communication-libraries §10, DEV-crates-cut-by-concern §8).
 hivevm-pki = { workspace = true, optional = true }
 # ML-KEM-768 of the hybrid key exchange, only with `post-quantum`
 # (SEC-post-quantum-hybrid §10).

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 #
 # Builds, tests and lints the Cargo workspace: the commands of README.md → "Build, Test & Run",
-# with the lockfile held as it is (DEV-programs-on-tokio-and-axum §4). nuc gate runs it as
+# with the lockfile held as it is (DEV-programs-run-on-tokio-axum §4). nuc gate runs it as
 # the local gate, and the 'rust' job of .github/workflows/ci.yml runs it in CI, so the build
 # and the tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
 # The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
 # builds it with every feature any crate asks for, so only a build of each feature on its own shows
-# that it stands alone (DEV-communication-in-shared-libraries §2); hivevm-opamp has no feature, and
+# that it stands alone (DEV-shared-communication-libraries §2); hivevm-opamp has no feature, and
 # the workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
 # `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
 # `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-communication-in-shared-libraries §2), and hivevm-archive, with no
+# `client` and with `server` (DEV-shared-communication-libraries §2), and hivevm-archive, with no
 # feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
 # (SEC-post-quantum-hybrid §2).
 #
@@ -22,14 +22,14 @@
 # does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
 # operator tool turns on (DEV-crates-cut-by-concern §4). The checks run in every scope.
 #
-# hivevm-opamp-connect links no certificate code (DEV-communication-in-shared-libraries §10,
+# hivevm-opamp-connect links no certificate code (DEV-shared-communication-libraries §10,
 # DEV-crates-cut-by-concern §8): the normal dependency graph of hivevm-opamp-connect, read for that
 # package alone with `client` and `server`, must not name hivevm-pki, which hivevm-tls names only
 # behind its own `post-quantum`, a feature no crate of that graph turns on. The graph must name its
 # root, or the check fails as one that cannot run. The check runs in every scope.
 #
 # A build of hivevm-transport without a feature has no dependency
-# (DEV-communication-in-shared-libraries §11): the normal and build dependency graph of
+# (DEV-shared-communication-libraries §11): the normal and build dependency graph of
 # hivevm-transport alone, with its default features, none, must name hivevm-transport and nothing
 # else. The graph is read on its own, so a failing 'cargo tree' fails the run, and a graph that does
 # not name hivevm-transport fails as one that cannot run. The check runs in every scope.
@@ -60,7 +60,7 @@
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
 # function a target calls fails the required checks and not only the Fuzz workflow (specification
-# Q-2, DEV-programs-on-tokio-and-axum §4). The check compiles libFuzzer's C++ sources, which needs a
+# Q-2, DEV-programs-run-on-tokio-axum §4). The check compiles libFuzzer's C++ sources, which needs a
 # C++ compiler; the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
 # The structural tests run first, so a change they refuse fails before the workspace's build. A
@@ -367,21 +367,21 @@ fi
 if ! opamp_graph="$(cargo tree -p hivevm-opamp-connect --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-opamp-connect' failed, so the check that hivevm-opamp-connect links no hivevm-pki" \
-    "(DEV-communication-in-shared-libraries §10) cannot run" >&2
+    "(DEV-shared-communication-libraries §10) cannot run" >&2
   exit 1
 fi
 # A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of
 # hivevm-opamp-connect, and proves nothing.
 if ! grep -qE '^hivevm-opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^hivevm-tls ' <<< "$opamp_graph"; then
   echo "'cargo tree -p hivevm-opamp-connect' printed no graph that names hivevm-opamp-connect and hivevm-tls, so" \
-    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-communication-in-shared-libraries §10)" \
+    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-shared-communication-libraries §10)" \
     "cannot run" >&2
   exit 1
 fi
 if grep -qE '^hivevm-pki ' <<< "$opamp_graph"; then
   echo "hivevm-opamp-connect links hivevm-pki: the normal dependency graph of hivevm-opamp-connect with client" \
     "and server names it, which hivevm-tls takes only behind its own post-quantum" \
-    "(DEV-communication-in-shared-libraries §10, DEV-crates-cut-by-concern §8); 'cargo tree -p hivevm-opamp-connect" \
+    "(DEV-shared-communication-libraries §10, DEV-crates-cut-by-concern §8); 'cargo tree -p hivevm-opamp-connect" \
     "-e normal,features --no-default-features --features client,server -i hivevm-pki' shows the" \
     "path" >&2
   exit 1
@@ -391,20 +391,20 @@ fi
 if ! transport_graph="$(cargo tree -p hivevm-transport --locked -e normal,build --target all \
   --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-transport' failed, so the check that a build of hivevm-transport" \
-    "without a feature has no dependency (DEV-communication-in-shared-libraries §11) cannot run" >&2
+    "without a feature has no dependency (DEV-shared-communication-libraries §11) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of hivevm-transport, and proves nothing.
 if ! grep -qE '^hivevm-transport ' <<< "$transport_graph"; then
   echo "'cargo tree -p hivevm-transport' printed no graph of hivevm-transport, so the check that a" \
-    "build of it without a feature has no dependency (DEV-communication-in-shared-libraries §11)" \
+    "build of it without a feature has no dependency (DEV-shared-communication-libraries §11)" \
     "cannot run" >&2
   exit 1
 fi
 transport_deps="$(grep -vE '^hivevm-transport ' <<< "$transport_graph" || true)"
 if [[ -n "$transport_deps" ]]; then
   echo "a build of hivevm-transport without a feature has a dependency, which" \
-    "DEV-communication-in-shared-libraries §11 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
+    "DEV-shared-communication-libraries §11 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
     "'cargo tree -p hivevm-transport -e normal,build,features' shows why" >&2
   exit 1
 fi

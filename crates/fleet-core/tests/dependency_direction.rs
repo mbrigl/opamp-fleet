@@ -63,7 +63,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("frame", Core),
             ("uid", Core),
             // The client's protocol and the traits a driver calls, with no I/O
-            // (DEV-communication-in-shared-libraries §6).
+            // (DEV-shared-communication-libraries §6).
             ("client", Core),
             ("client::protocol", Core),
             ("server", Core),
@@ -76,7 +76,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             // The drivers of the protocol, on `tokio`, `reqwest`, `tokio-tungstenite`, `axum` and
-            // `hivevm-transport` (DEV-communication-in-shared-libraries §12).
+            // `hivevm-transport` (DEV-shared-communication-libraries §12).
             ("client", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
@@ -139,7 +139,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Root),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
             // one, with `tokio` and `tungstenite`, behind `client`
-            // (DEV-communication-in-shared-libraries §11).
+            // (DEV-shared-communication-libraries §11).
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
@@ -154,7 +154,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client::tunnel", Adapter),
             ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
-            // address types (DEV-communication-in-shared-libraries §11).
+            // address types (DEV-shared-communication-libraries §11).
             ("loopback", Core),
             // The one proxy, its no-proxy list and the decision which connection goes through it,
             // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
@@ -163,16 +163,16 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // jitter.
             ("random", Adapter),
             // The read of a body within a limit and the reading of a `Retry-After`, with `reqwest`,
-            // behind `response` (DEV-communication-in-shared-libraries §11).
+            // behind `response` (DEV-shared-communication-libraries §11).
             ("response", Adapter),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
-            // `rustls` and `hivevm-tls`, behind `server` (DEV-communication-in-shared-libraries §5,
-            // DEV-communication-in-shared-libraries §11).
+            // `rustls` and `hivevm-tls`, behind `server` (DEV-shared-communication-libraries §5,
+            // DEV-shared-communication-libraries §11).
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
             // The paced WebSocket upgrade, with `axum`, `hyper` and `tungstenite`
-            // (DEV-communication-in-shared-libraries §11).
+            // (DEV-shared-communication-libraries §11).
             ("server::upgrade", Adapter),
             // The WebSocket configuration both sides share, with `tungstenite`.
             ("websocket", Adapter),
@@ -182,7 +182,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "hivevm-nofollow",
         &[
             // The file operations that follow no link, with `libc` on Unix and the standard
-            // library's Windows extensions (CLT-accounts-network-and-sysusers).
+            // library's Windows extensions (CLT-service-accounts-sysusers-network).
             ("", Adapter),
         ],
     ),
@@ -623,7 +623,7 @@ const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "platform::loc
 /// that is not core — an adapter, or a composition root — is outside it, unless
 /// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
 /// root, which is the crate's own vocabulary, unless the root is itself an adapter, as the root of
-/// `hivevm-tls` is (DEV-communication-in-shared-libraries §10).
+/// `hivevm-tls` is (DEV-shared-communication-libraries §10).
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
     if module.is_empty() {
@@ -2346,7 +2346,7 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
 
 /// The rules take `hivevm-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
 /// is a re-export, and its code may name `hivevm-pki` and no other workspace crate
-/// (DEV-communication-in-shared-libraries §10, DEV-crates-cut-by-concern §8). A path into its root
+/// (DEV-shared-communication-libraries §10, DEV-crates-cut-by-concern §8). A path into its root
 /// leaves the core, since that root is an adapter: the `provider` case alone decides that rule, as
 /// `client::ClientTls` names the adapter `client` and left the core before it.
 /// `hivevm_opamp::BASELINE` and `hivevm_pki::name_hash` show that a root of role Root or Core still
@@ -3987,14 +3987,14 @@ pub fn w() {}
 }
 
 /// The crates the core of `hivevm-opamp` depends on, and nothing else
-/// (DEV-communication-in-shared-libraries §1).
+/// (DEV-shared-communication-libraries §1).
 const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
 
 /// The core of `hivevm-opamp` depends on `prost`, `uuid` and `flate2` alone and declares no
 /// feature: the drivers and every dependency they bring are `hivevm-opamp-connect`'s
-/// (DEV-communication-in-shared-libraries §1, DEV-communication-in-shared-libraries §2,
-/// DEV-communication-in-shared-libraries §12).
-/// Verifies: DEV-communication-in-shared-libraries
+/// (DEV-shared-communication-libraries §1, DEV-shared-communication-libraries §2,
+/// DEV-shared-communication-libraries §12).
+/// Verifies: DEV-shared-communication-libraries
 #[test]
 fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
     let manifest = read_manifest(crates_dir().join("hivevm-opamp/Cargo.toml"));
@@ -4024,7 +4024,7 @@ fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
 
 /// What in the shipped code `src` reads a clock, logs, runs on `tokio`, sleeps or spawns a thread
 /// with `std::thread`, or reaches the network, by its line
-/// (DEV-communication-in-shared-libraries §12).
+/// (DEV-shared-communication-libraries §12).
 fn opamp_core_breaks(src: &str) -> Vec<String> {
     paths(&tokenize(src))
         .into_iter()
@@ -4045,8 +4045,8 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
 
 /// The shipped code of `hivevm-opamp` reads no clock, sets no timer, logs nothing and opens no
 /// socket: it names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`,
-/// `std::thread` or `std::net` (DEV-communication-in-shared-libraries §12).
-/// Verifies: DEV-communication-in-shared-libraries
+/// `std::thread` or `std::net` (DEV-shared-communication-libraries §12).
+/// Verifies: DEV-shared-communication-libraries
 #[test]
 fn the_opamp_core_reads_no_clock_and_logs_nothing() {
     let src = crates_dir().join("hivevm-opamp/src");

@@ -48,7 +48,7 @@ async fn past(state: &AppState, after: u64) {
 /// WebSocket transport: the approval issues one certificate and the renewal one more. The request
 /// proves the bootstrap certificate it is queued under.
 /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
-/// Verifies: DEV-communication-in-shared-libraries
+/// Verifies: DEV-shared-communication-libraries
 #[tokio::test]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() {
     enrol_and_renew("wss").await;
@@ -56,7 +56,7 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 
 /// The same over plain HTTP polling.
 /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
-/// Verifies: DEV-communication-in-shared-libraries
+/// Verifies: DEV-shared-communication-libraries
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
     enrol_and_renew("https").await;
@@ -484,13 +484,13 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
 /// with it: its request waits for the operator, who finds its key fingerprint in the Client's log,
 /// and the identity left stays until the issued certificate is stored. Then it is deleted, and
 /// only then does its Supervisor start: the stub it runs touches its marker
-/// (CLT-install-and-uninstall §14).
+/// (CLT-install-uninstall-scripts §14).
 ///
 /// The marker's absence while the request waits is read once the fingerprint is logged, which the
 /// connection writes after the Engine would have started a Supervisor. A start before the
 /// certificate would most often have touched it by then; one slower than the connection would
 /// slip past this read.
-/// Verifies: CLT-install-and-uninstall
+/// Verifies: CLT-install-uninstall-scripts
 #[tokio::test]
 async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
     let served = Served::start(600).await;
@@ -1026,7 +1026,8 @@ fn the_client_refuses_a_token_it_must_not_use_naming_why() {
 /// `service install --endpoint … --enrolment-token-file … --enrolment-endpoint …` on a fresh host
 /// writes `[enrolment]` naming the enrolment listener and the copy of the token in the state
 /// directory, writes the copy there readable by its owner alone, leaves the file given as it is,
-/// prints no token, and starts no service (CLT-accounts-network-and-sysusers §9). The Client then
+/// prints no token, and starts no service (CLT-service-accounts-sysusers-network §9). The Client
+/// then
 /// started as the operator's start of the service starts it enrols with the token, and deletes the
 /// copy once connected with its issued certificate (SEC-enrolment-bootstrap-or-token §31).
 /// Verifies: SEC-enrolment-bootstrap-or-token
@@ -1088,7 +1089,7 @@ async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
     let state_dir = root.join("state");
     let copy = state_dir.join("enrolment-token");
     assert!(printed.contains("copied the enrolment token"), "{printed}");
-    // The install starts no service for a token (CLT-accounts-network-and-sysusers §9): the
+    // The install starts no service for a token (CLT-service-accounts-sysusers-network §9): the
     // operator starts it, as below.
     assert!(
         printed.contains("the service enrols with it once it is started"),

@@ -3,7 +3,8 @@
 # Shell lint of the repository: ShellCheck over every shell script git lists. These are every '*.sh'
 # file git does not ignore, and the Linux packages' maintainer scripts under packaging/linux/, which
 # run as root inside every `apt` and `dnf` transaction; their `#!/bin/sh` line makes ShellCheck hold
-# them to POSIX sh (CLT-accounts-network-and-sysusers). A `.conf` file there is data the packages
+# them to POSIX sh (CLT-service-accounts-sysusers-network). A `.conf` file there is data the
+# packages
 # ship, such as a `sysusers.d` entry, and no script. The files come from git, so a new script is
 # linted without a list to extend, and a script under .scratch/ or a build directory the project
 # ignores is not. ShellCheck runs with -x: a sourced file outside the list is followed, not reported

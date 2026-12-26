@@ -16,7 +16,8 @@ name: Checks
 #
 # ShellCheck, which the ShellCheck checks need, ships preinstalled on the GitHub-hosted runner
 # image. nuc runs the checks, so the job installs it first, checked against the checksum pinned
-# here, as the release installs its tools (OPS-actions-pinned-by-sha). The self-test of the Rust
+# here, as the release installs its tools (OPS-actions-pinned-to-commit-sha). The self-test of the
+# Rust
 # check runs cargo-nextest and the real cargo.
 #
 # On a pull request nuc gate gets its range with --ci: the branch it goes into, its base, and its

@@ -9,7 +9,7 @@
 //! one for the readers of certificates and requests. A key is ML-DSA-65 alone: a public key, a
 //! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
 
-// SEC-post-quantum-hybrid §1, §4; DEV-communication-in-shared-libraries §10.
+// SEC-post-quantum-hybrid §1, §4; DEV-shared-communication-libraries §10.
 
 use std::sync::{Arc, LazyLock};
 
@@ -302,7 +302,7 @@ mod tests {
     use super::*;
 
     /// This crate's ML-DSA-65 lengths are `hivevm-pki`'s, the one source of them.
-    /// Verifies: DEV-communication-in-shared-libraries, SEC-post-quantum-hybrid
+    /// Verifies: DEV-shared-communication-libraries, SEC-post-quantum-hybrid
     #[test]
     fn the_ml_dsa_65_lengths_are_those_of_hivevm_pki() {
         assert_eq!(PUBLIC_KEY_LEN, hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);

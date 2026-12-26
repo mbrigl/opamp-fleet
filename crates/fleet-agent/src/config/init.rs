@@ -346,7 +346,7 @@ impl EnrolmentAnswer {
 
 /// The enrolment token in the first line of the file at `path`, read once by a privileged step as
 /// the administrator's file, through no link the service's account placed in `roots`, at most 256
-/// bytes of it (SEC-enrolment-bootstrap-or-token §31, CLT-accounts-network-and-sysusers §11).
+/// bytes of it (SEC-enrolment-bootstrap-or-token §31, CLT-service-accounts-sysusers-network §11).
 /// `named_by` says whose word the path is. `flag` names the option or the question that gave it.
 /// The token never appears in an error.
 ///
@@ -449,7 +449,7 @@ pub struct Written {
     pub answered: Option<Answered>,
     /// The endpoint `--endpoint` named over a file this run kept: no answer, but an enrolment
     /// refuses a kept file that names another
-    /// (CLT-accounts-network-and-sysusers §28).
+    /// (CLT-service-accounts-sysusers-network §28).
     pub named_over_kept: Option<String>,
     /// The paths this run's questions offered from the file, which the enrolment reads through no
     /// link at their name where an answer kept one. A run that answered nothing kept the file,
@@ -491,7 +491,7 @@ impl Written {
 
 /// The endpoint and the trust a run answered, held in memory: a privileged enrolment connects
 /// with these, never with what it would read back from the file the service's account owns
-/// (CLT-accounts-network-and-sysusers §28).
+/// (CLT-service-accounts-sysusers-network §28).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answered {
     /// The endpoint answered.
@@ -503,7 +503,8 @@ pub struct Answered {
 
 /// The paths the questionnaire offers from `supervisor.toml`, a file the service's account may
 /// write: `[tls] ca_file`, `cert_file` and `key_file`. An answer that keeps one is read through
-/// no link at its name, wherever it lies; any other answer is the administrator's (CLT-accounts-network-and-sysusers §11).
+/// no link at its name, wherever it lies; any other answer is the administrator's
+/// (CLT-service-accounts-sysusers-network §11).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Offered(Vec<PathBuf>);
 
@@ -651,7 +652,8 @@ fn report_copy(answered: &Answered) {
 /// The configuration then depends on nothing outside its own directory for its trust: the copy
 /// survives the removal of wherever the operator brought the CA from, and it lives where the file
 /// and the state do — in the data root, which the install hands over and an uninstall keeps
-/// (CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers). It is written owner-only to a temporary name and renamed into place, so
+/// (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network). It is written
+/// owner-only to a temporary name and renamed into place, so
 /// a later answer replaces a copy left by an earlier one, and an answer that already names the
 /// copy — the default an edit offers — is read before anything is written there.
 ///
@@ -707,7 +709,7 @@ pub fn copy_ca_beside(
 /// account's: a regular file of at most [`crate::connection::tls::MAX_PEM_BYTES`], so a FIFO or a
 /// device the service's account placed at the name never holds this step up, and through no link
 /// the account placed in its directories, such as one at the copy an earlier answer left in the
-/// data root (CLT-accounts-network-and-sysusers §11).
+/// data root (CLT-service-accounts-sysusers-network §11).
 fn read_certificates(
     path: &Path,
     roots: &[&Path],
@@ -743,10 +745,11 @@ fn read_certificates(
 /// Through a temporary name and a rename, so a Client starting meanwhile reads the old file or the
 /// new one, never half of either. The new file is owner-only like the one it replaces (CLT-installed-service-and-layout §25),
 /// and on Unix it is given back to the old file's owner: the file of a service that
-/// runs as its own account belongs to that account (CLT-accounts-network-and-sysusers §1), and the administrator
+/// runs as its own account belongs to that account (CLT-service-accounts-sysusers-network §1), and
+/// the administrator
 /// editing it must not take it away. The owner is set on the new file before the rename, never on
 /// the path after it, in the held directory, so a link the account put at either name is replaced
-/// and never written through (CLT-accounts-network-and-sysusers §11).
+/// and never written through (CLT-service-accounts-sysusers-network §11).
 fn replace(path: &Path, contents: &str) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -967,7 +970,7 @@ pub fn run_with_endpoint(
 ///
 /// A new file holds `[proxy]` with `proxy`'s URL and no-proxy list. With Basic, the password
 /// file's first line is read once, as the administrator's file, with `roots` as the service's
-/// account's (CLT-accounts-network-and-sysusers §11). It is written owner-only into `data_root`
+/// account's (CLT-service-accounts-sysusers-network §11). It is written owner-only into `data_root`
 /// as [`PROXY_PASSWORD_FILE`], wherever the configuration lies, and `password_file` names the
 /// copy. The copy is written once the file has rendered, and removed again where the file cannot
 /// be created. The password is
@@ -1098,7 +1101,7 @@ pub fn run_given(
 /// owner-only, through a temporary name and a rename in the held directory, never through a link
 /// at the name, as the CA copy is written. The install hands it to the service's account with the
 /// data root, and on Windows the data root is cut off from every other user first
-/// (CLT-accounts-network-and-sysusers §1, §11). Returns the held data root.
+/// (CLT-service-accounts-sysusers-network §1, §11). Returns the held data root.
 ///
 /// # Errors
 /// Returns an error naming the copy when it cannot be written.
@@ -1605,7 +1608,8 @@ fn ask_bootstrap(
 /// The bootstrap PKCS#12 file at `path`, read by a privileged step as
 /// [`hivevm_nofollow::read_privileged`] reads it, at most [`fleet_core::pkcs12::MAX_FILE_BYTES`]
 /// of it, with `account` — the roots and the state directory — as the service's account's
-/// (CLT-accounts-network-and-sysusers §11). Where `path` is one `offered` names, the questionnaire offered it from a
+/// (CLT-service-accounts-sysusers-network §11). Where `path` is one `offered` names, the
+/// questionnaire offered it from a
 /// file the account may write, and a link at its name is refused wherever it lies. Any other path
 /// the administrator gave.
 ///
@@ -2378,7 +2382,7 @@ mod tests {
     /// What an `--endpoint` install answered is handed on: the endpoint as given, and the copy
     /// with the certificates written into it; a loopback endpoint answers no CA, and a file kept
     /// answers nothing.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn what_an_endpoint_install_answered_is_handed_on() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2425,7 +2429,7 @@ mod tests {
     }
 
     /// Answers without a CA are handed on with their endpoint and no CA, and nothing is copied.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn answers_without_a_ca_hand_on_their_endpoint_and_no_ca() {
         let to = tempfile::tempdir().expect("tempdir");
@@ -2887,7 +2891,7 @@ mod tests {
     /// service's account may write, is refused where a link stands at its name, wherever it lies,
     /// and not read; the same path the administrator gave is read through the link, as the CA
     /// file is. A link in the account's directories is refused either way.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_the_offered_bootstrap_p12_is_refused_and_not_read() {
@@ -2923,7 +2927,7 @@ mod tests {
 
     /// A bootstrap PKCS#12 file over its bound and a password file over 4 KiB are refused,
     /// naming the file and the bound, before they are read.
-    /// Verifies: SEC-client-secrets-kept-close, CLT-accounts-network-and-sysusers
+    /// Verifies: SEC-client-secrets-kept-close, CLT-service-accounts-sysusers-network
     #[test]
     fn a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3200,7 +3204,7 @@ mod tests {
     /// The CA file the questionnaire offers from `[tls] ca_file`, which the service's account may
     /// write, is refused where a link stands at its name, outside the account's directories too,
     /// and nothing is written; the same link the administrator typed is followed and copied.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_the_offered_ca_file_is_refused_and_not_read() {
@@ -3233,7 +3237,7 @@ mod tests {
     /// put a link where the file names its CA: a file that holds no certificate is refused before
     /// anything is written, and what a certificate file holds beside its certificates is not
     /// copied.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn only_certificates_are_copied() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3285,7 +3289,7 @@ mod tests {
     /// The answered CA — on a re-run the copy an earlier answer left in the data root — is read
     /// through no link the service's account placed there: a link at the copy is refused, though
     /// it leads to a file of certificates, and nothing is written.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_link_at_the_ca_copy_is_not_followed_by_the_answer() {
@@ -3344,7 +3348,7 @@ mod tests {
 
     /// A configuration is replaced in its held directory, owner-only and synced, and a link the
     /// service's account put at the temporary name is replaced, never written through.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_replaced_configuration_is_written_through_no_link() {
@@ -4186,7 +4190,7 @@ mod tests {
     /// The install reads the token file given once, its first line alone, held locked; a file
     /// over 256 bytes, one that holds no token, and a link at a file the configuration offered
     /// are refused, naming the flag and never the token (SEC-enrolment-bootstrap-or-token §31,
-    /// CLT-accounts-network-and-sysusers §11).
+    /// CLT-service-accounts-sysusers-network §11).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_install_reads_the_token_file_once_bounded_and_through_no_offered_link() {

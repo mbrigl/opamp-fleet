@@ -31,17 +31,17 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 [dependencies]
 clap.workspace = true
 # The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint: the
-# protocol, and its drivers of both sides (DEV-communication-in-shared-libraries §12).
+# protocol, and its drivers of both sides (DEV-shared-communication-libraries §12).
 hivevm-opamp.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["client", "server"] }
 # The TLS of every connection and every HTTPS client of the Client and the Gateway
-# (DEV-communication-in-shared-libraries §10).
+# (DEV-shared-communication-libraries §10).
 hivevm-tls = { workspace = true, features = ["client"] }
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and
 # every offered endpoint are checked, the listener the Gateway's downstream endpoint and the
 # Supervisor Endpoint serve on, the backoff of the restarts and the downloads, the reading of a
 # `Retry-After`, and the bounds of the Gateway's silent upstream connections
-# (DEV-communication-in-shared-libraries §5, DEV-communication-in-shared-libraries §11).
+# (DEV-shared-communication-libraries §5, DEV-shared-communication-libraries §11).
 hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
@@ -53,9 +53,9 @@ hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # (DEV-crates-cut-by-concern §4).
 hivevm-archive.workspace = true
 # The file operations that follow no link and the private directories of the state
-# (DEV-crates-cut-by-concern §4, CLT-accounts-network-and-sysusers).
+# (DEV-crates-cut-by-concern §4, CLT-service-accounts-sysusers-network).
 hivevm-nofollow.workspace = true
-# CLT-installed-service-and-layout, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
 # CLT-installed-service-and-layout: the questionnaire `service install --interactive` and `service config` run.
 dialoguer.workspace = true
@@ -96,7 +96,7 @@ async-trait.workspace = true
 # `host.mac` (CLT-client-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is `hivevm_opamp_connect::server`'s, an axum router;
-# its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-communication-in-shared-libraries). The HTTP engine under it — hyper, tower,
+# its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-shared-communication-libraries). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-client-secrets-kept-close: the Client's keys, the password and bytes of a
@@ -119,8 +119,8 @@ windows-service.workspace = true
 # bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-accounts-network-and-sysusers's service name or CLT-installed-service-and-layout's restart policy; the
-# maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-network-and-sysusers).
+# a second registration knowing nothing of CLT-service-accounts-sysusers-network's service name or CLT-installed-service-and-layout's restart policy; the
+# maintainer scripts call `service install` instead, which is the one install path (CLT-service-accounts-sysusers-network).
 # The package carries the **product's** name (CLT-installed-service-and-layout §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
@@ -141,12 +141,12 @@ The package delivers the binary and the declaration of its system account for \
 systemd-sysusers. `supervisor service install`, which the post-install \
 runs, lays out the versioned install root and registers the systemd service."""
 # Derived from what the binary actually links, rather than a floor somebody typed — and `passwd`,
-# which ships the `useradd` the post-install creates the account with (CLT-accounts-network-and-sysusers §3).
+# which ships the `useradd` the post-install creates the account with (CLT-service-accounts-sysusers-network §3).
 depends = "$auto, passwd"
 # Always spelled `target/release/`, whatever the real target directory is: cargo-deb rewrites the
 # prefix itself for a cross build, and a hand-adjusted path defeats that.
 #
-# `usr/libexec`, not `usr/bin` (CLT-accounts-network-and-sysusers): what an operator invokes on PATH is the symlink the
+# `usr/libexec`, not `usr/bin` (CLT-service-accounts-sysusers-network): what an operator invokes on PATH is the symlink the
 # maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
 # binary the service runs. The payload itself stays off PATH.
 #
@@ -154,7 +154,7 @@ depends = "$auto, passwd"
 # `usr/libexec/supervisor` would be one file two packages both claim to own.
 #
 # Beside it, the account's declaration for `systemd-sysusers`, which the post-install applies
-# (CLT-accounts-network-and-sysusers §3 and §4).
+# (CLT-service-accounts-sysusers-network §3 and §4).
 assets = [
     ["target/release/supervisor", "usr/libexec/opamp-fleet/", "755"],
     ["../../packaging/linux/sysusers.conf", "usr/lib/sysusers.d/opamp-fleet.conf", "644"],
@@ -173,7 +173,7 @@ assets = [
 # taken as the scriptlet body itself — so the release job asserts with `rpm -qp --scripts` that what
 # landed in the package is the script and not its file name.
 #
-# `%posttrans` re-lays the `/usr/bin` symlink (CLT-accounts-network-and-sysusers): on an upgrade, rpm erases the *old*
+# `%posttrans` re-lays the `/usr/bin` symlink (CLT-service-accounts-sysusers-network): on an upgrade, rpm erases the *old*
 # package's files after the new `%post` has run, which deletes the link `%post` just created — the
 # transaction scriptlet runs after that erasure, so its link is the one that survives.
 post_install_script = "../../packaging/linux/postinst"
@@ -181,7 +181,7 @@ pre_uninstall_script = "../../packaging/linux/prerm"
 post_uninstall_script = "../../packaging/linux/postrm"
 post_trans_script = "../../packaging/linux/posttrans"
 
-# The post-install creates the account `opamp-fleet` with `useradd` (CLT-accounts-network-and-sysusers §3). A file
+# The post-install creates the account `opamp-fleet` with `useradd` (CLT-service-accounts-sysusers-network §3). A file
 # dependency, because the package that ships it is `shadow-utils` on Fedora and RHEL and `shadow`
 # on SUSE. cargo-generate-rpm writes a plain `Requires:`; it has no `Requires(post):` form.
 [package.metadata.generate-rpm.requires]
@@ -201,7 +201,7 @@ tempfile = "3"
 # Tests sign the ML-DSA-65 half of a pair the Client verifies (SEC-post-quantum-hybrid);
 # signing needs the system's randomness, which the Client itself never links for this.
 ml-dsa = { workspace = true, features = ["getrandom"] }
-# CLT-accounts-network-and-sysusers: a test reads the process account back from a plist as `service-manager` writes it,
+# CLT-service-accounts-sysusers-network: a test reads the process account back from a plist as `service-manager` writes it,
 # through the crate it writes with.
 plist = "1"
 # A test holds a TLS connection open mid-headers on the Gateway (H18), below what a client library

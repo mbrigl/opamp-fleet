@@ -1,6 +1,6 @@
 # DEV-programs-on-tokio-and-axum: The programs run on `tokio`, `tracing` and `axum`, the UI is static files in the Server, the Client is a library under a thin binary, a configuration is parsed strictly, and CI builds, tests and lints on every platform a program ships on
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by DEV-programs-run-on-tokio-axum
 - **Date:** 2026-12-12
 - **Deciders:** Markus Brigl
 - **Applies to:** the runtime, the log and the HTTP stack of `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-agent/`, the bundled UI under crates/fleet-server/static/, crates/fleet-agent/src/lib.rs and main.rs, the visibility of an item in `crates/fleet-agent/`, the stubs under `crates/fleet-agent/src/bin/`, the strict parse of server.toml and supervisor.toml and of every file a binary reads at startup to restore its state, the `tokio`, `tracing` and `axum` entries of Cargo.toml, and the build, the tests and the lints of the workspace in `scripts/check-rust.sh`, `.github/workflows/checks.yml` and `.github/workflows/ci.yml`

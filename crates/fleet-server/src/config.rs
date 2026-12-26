@@ -1,5 +1,5 @@
 //! The Server's own configuration — TOML, from `server.toml` and its environment
-//! (DEV-programs-on-tokio-and-axum, SRV-configuration-toml-and-environment).
+//! (DEV-programs-run-on-tokio-axum, SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -769,7 +769,7 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-programs-on-tokio-and-axum): no credential key, at least one offered
+    /// Loud validation (DEV-programs-run-on-tokio-axum): no credential key, at least one offered
     /// field, and an endpoint that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -835,7 +835,7 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-programs-on-tokio-and-axum): an empty section offers nothing and is
+    /// Loud validation (DEV-programs-run-on-tokio-axum): an empty section offers nothing and is
     /// never what an operator meant, and an endpoint that is not an OTLP/HTTP URL would be refused
     /// by every Agent.
     ///
@@ -2214,7 +2214,7 @@ mod tests {
         assert!(err.contains("at least one"), "{err}");
     }
 
-    /// Verifies: DEV-programs-on-tokio-and-axum
+    /// Verifies: DEV-programs-run-on-tokio-axum
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("listne = \"0.0.0.0:1\"").is_err());
@@ -2332,7 +2332,7 @@ mod tests {
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
         // Bearer is not a scheme this plane has, and a typo fails loudly
-        // (DEV-programs-on-tokio-and-axum, SEC-admission-bootstrap-ca-optional).
+        // (DEV-programs-run-on-tokio-axum, SEC-admission-bootstrap-ca-optional).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 

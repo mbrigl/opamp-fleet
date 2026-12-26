@@ -1,5 +1,5 @@
 # Installs the OpAMP Fleet Client @VERSION@ on a Windows host from this release's .msi
-# (CLT-install-and-uninstall). The release run wrote the version and the SHA-256 of the .msi
+# (CLT-install-uninstall-scripts). The release run wrote the version and the SHA-256 of the .msi
 # into this copy; nothing is installed that does not match it.
 #
 #   Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
@@ -16,7 +16,7 @@
 # space, is refused. The .msi registers the service and leaves it stopped.
 #
 # -FleetFiles <dir> passes FLEETFILES=<dir> and -BootstrapPasswordFile <file> passes
-# BOOTSTRAPPASSWORDFILE=<file> (CLT-install-and-uninstall). Each needs -Endpoint, and each must
+# BOOTSTRAPPASSWORDFILE=<file> (CLT-install-uninstall-scripts). Each needs -Endpoint, and each must
 # name an absolute path that exists: a directory, and a file. -BootstrapPasswordFile needs
 # -FleetFiles too. With a bootstrap identity in the
 # directory, the .msi starts the service, which enrols the host in the background. The password

@@ -180,7 +180,7 @@ pub struct Pinned {
 /// ([`FsConfigBackend`](crate::stores::fs::FsConfigBackend)) is what the composition root wires.
 pub trait ConfigBackend: Send + Sync {
     /// Every persisted Configuration, once, when the store opens. One that cannot be read fails
-    /// loudly and names where it is — never silently ignored (DEV-programs-on-tokio-and-axum's
+    /// loudly and names where it is — never silently ignored (DEV-programs-run-on-tokio-axum's
     /// principle).
     fn load(&self) -> Result<Vec<Configuration>, String>;
 

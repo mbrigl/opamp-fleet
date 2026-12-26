@@ -1,4 +1,5 @@
-//! A file's DACL as SDDL text, and the changes the Client makes to it (CLT-accounts-network-and-sysusers §1 and §21):
+//! A file's DACL as SDDL text, and the changes the Client makes to it
+//! (CLT-service-accounts-sysusers-network §1 and §21):
 //! an explicit grant to one account in place of the one it had, and the ACEs a child inherits
 //! from its parent.
 //!
@@ -409,7 +410,7 @@ mod tests {
     const PROCESS: &str = "S-1-5-80-1-2-3-4-5";
 
     /// A DACL is read as the system writes it, and one this module cannot read is refused.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_dacl_is_read_as_the_system_writes_it() {
         let text = "D:PAI(A;OICI;FA;;;SY)(A;OICIID;0x1200a9;;;BU)";
@@ -432,7 +433,7 @@ mod tests {
 
     /// A grant replaces the explicit allow ACEs of its account, alias or SID alike, keeps every
     /// other ACE and every inherited one, and goes before the inherited ones.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_grant_replaces_the_accounts_explicit_ace_in_order() {
         let dacl = Dacl::parse(&format!(
@@ -465,7 +466,7 @@ mod tests {
     /// What a parent passes on follows the rules of ACE inheritance: to a directory what is for
     /// containers, and what is for objects as inherit-only; to a file what is for objects; nothing
     /// past `NP`, and nothing that is for neither.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_child_inherits_by_the_rules_of_ace_inheritance() {
         let parent = Dacl::parse(
@@ -583,7 +584,7 @@ mod tests {
     /// A grant replaces, a withdrawal removes, and a held ACE is found for an account the system
     /// writes by an alias where the system reads that alias as the account's SID, `LA` for the
     /// built-in Administrator among them; read as written, the alias is another account.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn an_account_written_by_alias_is_granted_withdrawn_and_found_by_its_sid() {
         const ADMINISTRATOR: &str = "S-1-5-21-1-2-3-500";

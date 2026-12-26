@@ -1,7 +1,7 @@
 //! The configuration of every WebSocket a server's endpoint and a client's socket open, with
 //! `tungstenite`: one place, so the two ends cannot drift apart.
 
-// DEV-communication-in-shared-libraries, SEC-tls13-transports-bounded.
+// DEV-shared-communication-libraries, SEC-tls13-transports-bounded.
 
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
@@ -20,7 +20,7 @@ pub(crate) const READ_BUFFER_SIZE: usize = 4 * 1024;
 /// moved with it, and the [`READ_BUFFER_SIZE`]. Left at its default, the per-frame cap would refuse
 /// messages *below* the configured limit, which is the limit's business, not the framing's. One
 /// function, so a server's endpoint and a client's socket cannot drift apart.
-// DEV-communication-in-shared-libraries.
+// DEV-shared-communication-libraries.
 pub(crate) fn websocket_config(limit: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .read_buffer_size(READ_BUFFER_SIZE)
@@ -60,7 +60,7 @@ mod tests {
     /// The opening of a client's WebSocket and the paced upgrade of a server's build their
     /// configuration nowhere but from [`websocket_config`]. This is the half of the
     /// configuration's test that reads the sources of this crate
-    /// (DEV-communication-in-shared-libraries §11).
+    /// (DEV-shared-communication-libraries §11).
     /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {

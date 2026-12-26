@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Renders packaging/install/install.ps1, a template that is itself valid PowerShell, into the
-# Windows install script of one release (CLT-install-and-uninstall): the version, the
+# Windows install script of one release (CLT-install-uninstall-scripts): the version, the
 # release's download URL, and the SHA-256 of its .msi, read from checksum lines in the `sha256sum`
 # format.
 #

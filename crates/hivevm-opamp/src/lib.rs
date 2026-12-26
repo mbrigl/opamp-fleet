@@ -15,7 +15,7 @@
 //! `v0.21.0`, which [`BASELINE`] states.
 
 // API-protocol-held-by-two-oracles, DEV-crates-cut-by-concern;
-// DEV-communication-in-shared-libraries §12.
+// DEV-shared-communication-libraries §12.
 
 #![forbid(unsafe_code)]
 

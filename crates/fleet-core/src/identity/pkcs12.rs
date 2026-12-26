@@ -13,7 +13,7 @@ use super::BootstrapIdentity;
 /// The identity in `bytes`, the PKCS#12 file at `path`, under `password`, as PEM in memory
 /// (SEC-enrolment-bootstrap-or-token §26). The caller reads the file, through no link the service's account placed
 /// and at most [`crate::pkcs12::MAX_FILE_BYTES`] of it
-/// (CLT-accounts-network-and-sysusers §11).
+/// (CLT-service-accounts-sysusers-network §11).
 ///
 /// # Errors
 /// [`OpenError::WrongPassword`] when the password does not open it, and `Invalid` naming the file

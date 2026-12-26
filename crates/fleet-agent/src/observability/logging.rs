@@ -352,7 +352,8 @@ fn prepare(dir: &Path, private: bool) -> std::io::Result<()> {
 }
 
 /// Creates the log directory owner-only, `0700`, and narrows one that exists, with the Client's
-/// log files already in it, to the Client alone: `0700` and `0600` (CLT-accounts-network-and-sysusers §21). For a log
+/// log files already in it, to the Client alone: `0700` and `0600`
+/// (CLT-service-accounts-sysusers-network §21). For a log
 /// directory beneath a state directory that the process account's group passes through, which
 /// [`is_private`] decides: the log is never among what that group reads. The writer creates each
 /// part at the umask; the directory is what keeps it.
@@ -396,7 +397,9 @@ fn keep_private(dir: &Path) -> std::io::Result<()> {
 /// Where a process account is registered, refuses a `dir` that narrowing would take from the
 /// process account's group, or that would put the log where that group reads or writes: one
 /// named with `..`, the state directory itself, the Supervisors' root `supervisors_root` or one
-/// it lies beneath, and the directory of one of `supervisors` or one beneath it (CLT-accounts-network-and-sysusers §21). Another directory beneath the Supervisors' root is not refused: `<state_dir>/logs`, the
+/// it lies beneath, and the directory of one of `supervisors` or one beneath it
+/// (CLT-service-accounts-sysusers-network §21). Another directory beneath the Supervisors' root is
+/// not refused: `<state_dir>/logs`, the
 /// default, lies there where the Supervisors' root is the state directory itself.
 pub fn is_private(
     dir: &Path,
@@ -540,7 +543,7 @@ impl LastPanic {
     }
 
     /// Writes the record into `state_dir`, replacing the one there: owner-only, as the Client's
-    /// other private state (CLT-accounts-network-and-sysusers §21), to a temporary name renamed
+    /// other private state (CLT-service-accounts-sysusers-network §21), to a temporary name renamed
     /// over it, and never through a link at the name. The panic hook calls it too, so it neither
     /// panics nor allocates more than the JSON and the names it writes.
     pub fn write(&self, state_dir: &Path) -> std::io::Result<()> {
@@ -831,7 +834,7 @@ mod tests {
     /// The record of a panic is the Client's alone, `0600`, whatever the umask: the state
     /// directory is passed through by the process account's group where one is registered.
     /// Rewriting it to mark it counted keeps it so.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_record_of_a_panic_is_owner_only() {
@@ -855,7 +858,7 @@ mod tests {
 
     /// A link at the record's name is never followed: a write replaces the link and leaves
     /// what it pointed at alone, and a read refuses it, says so and removes it.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_record_of_a_panic_follows_no_link() {
@@ -1239,11 +1242,12 @@ mod tests {
         }
     }
 
-    /// The log is the Client's alone (CLT-accounts-network-and-sysusers §21) where a process account passes through
+    /// The log is the Client's alone (CLT-service-accounts-sysusers-network §21) where a process
+    /// account passes through
     /// the state directory it lies in: its directory is made `0700`, and one that exists — made at
     /// the umask by an earlier version — is narrowed to `0700` with the Client's log files in it
     /// `0600`. A file there that the writer did not name is left as it is.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn the_log_directory_and_its_files_are_the_clients_alone() {
@@ -1274,8 +1278,8 @@ mod tests {
     /// is refused: the state directory itself, the Supervisors' root or a directory above it, a
     /// Supervisor's directory or one beneath it, and a path that reaches any of them through `..`.
     /// A real subdirectory of the state directory is narrowed, and so is one beside a Supervisors'
-    /// root the operator moved out of it (CLT-accounts-network-and-sysusers §21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// root the operator moved out of it (CLT-service-accounts-sysusers-network §21).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_log_directory_the_process_accounts_group_passes_through_is_refused() {
         let state = Path::new("/var/lib/opamp-fleet/state");
@@ -1318,8 +1322,9 @@ mod tests {
 
     /// Where the Supervisors' root is the state directory itself, the default log directory
     /// `<state_dir>/logs` is the Client's and narrowed, unless a Supervisor is named `logs`; a
-    /// Supervisor's directory there is refused as anywhere (CLT-accounts-network-and-sysusers §21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Supervisor's directory there is refused as anywhere
+    /// (CLT-service-accounts-sysusers-network §21).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn the_default_log_directory_is_kept_where_the_supervisors_root_is_the_state_directory() {
         let state = Path::new("/var/lib/opamp-fleet/state");
@@ -1333,8 +1338,9 @@ mod tests {
 
     /// A log directory is kept private only beneath the state directory and only where a process
     /// account is registered; otherwise — and in a directory the operator chose elsewhere, such
-    /// as `/var/log` — the directory and what it holds stay as they are (CLT-accounts-network-and-sysusers §21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// as `/var/log` — the directory and what it holds stay as they are
+    /// (CLT-service-accounts-sysusers-network §21).
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]
     fn a_log_directory_elsewhere_or_without_a_process_account_is_left_as_it_is() {

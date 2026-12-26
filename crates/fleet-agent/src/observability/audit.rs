@@ -13,7 +13,7 @@
 //!
 //! Every file operation goes through a held directory and follows no link: the enrolment of
 //! `service config` writes its entry as root into a directory the service's account owns
-//! (CLT-accounts-network-and-sysusers §11). A write that fails is a warning, and the decision
+//! (CLT-service-accounts-sysusers-network §11). A write that fails is a warning, and the decision
 //! stands ([`record`]).
 
 use std::collections::HashMap;
@@ -377,7 +377,7 @@ fn size_of(dir: &HeldDir, n: u64) -> io::Result<u64> {
 }
 
 /// Appends `bytes` to file `n`, created owner-only where it is missing, as every private file of
-/// the state directory is (CLT-accounts-network-and-sysusers §21).
+/// the state directory is (CLT-service-accounts-sysusers-network §21).
 fn write_to(dir: &HeldDir, n: u64, bytes: &[u8]) -> io::Result<()> {
     let mut file = dir.open_for_appending(&file_name(n), 0o600)?;
     let created = file.metadata()?.len() == 0;

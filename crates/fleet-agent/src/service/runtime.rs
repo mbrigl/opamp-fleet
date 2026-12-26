@@ -32,14 +32,15 @@ pub struct RunSpec {
     /// and the whole of the condition for writing the log file: it says no terminal is watching.
     pub service: bool,
     /// The second service every Managed Process is started through, where a process account is
-    /// registered (CLT-accounts-network-and-sysusers §18): from the hidden `--agents-socket` and `--process-uid` — on
+    /// registered (CLT-service-accounts-sysusers-network §18): from the hidden `--agents-socket`
+    /// and `--process-uid` — on
     /// Windows `--process-sid` — that `service install --process-account` writes into the command
     /// line.
     pub agents: Option<AgentsChannel>,
 }
 
 /// Where the second service listens — its socket, or its named pipe on Windows — and the account
-/// it must answer as: its uid, or its SID (CLT-accounts-network-and-sysusers §19).
+/// it must answer as: its uid, or its SID (CLT-service-accounts-sysusers-network §19).
 #[derive(Debug, Clone)]
 pub struct AgentsChannel {
     pub socket: PathBuf,
@@ -115,7 +116,7 @@ fn daemon_builder() -> tokio::runtime::Builder {
 
 /// The runtime the second service runs on under the SCM: [`daemon_runtime`]'s, each of whose
 /// threads closes itself to the process account as its first act
-/// (CLT-accounts-network-and-sysusers).
+/// (CLT-service-accounts-sysusers-network).
 ///
 /// # Errors
 /// Returns an error if the runtime cannot be built.
@@ -225,7 +226,8 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 /// What this process is and what it will use, in one line each, before it uses any of it.
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
-/// the directory this binary runs from (CLT-accounts-network-and-sysusers), and logged here it lets the file a self-update
+/// the directory this binary runs from (CLT-service-accounts-sysusers-network), and logged here it
+/// lets the file a self-update
 /// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
@@ -322,14 +324,14 @@ fn ended_before_probation(
 /// a failure here as a failed update attempt ([`ended_before_probation`]).
 ///
 /// Returns how a Client that is not enrolled enrols before anything else runs: with the bootstrap
-/// identity an install left it (CLT-install-and-uninstall §14), or with the enrolment token its
+/// identity an install left it (CLT-install-uninstall-scripts §14), or with the enrolment token its
 /// `[enrolment]` names, read now (SEC-enrolment-bootstrap-or-token §31).
 fn before_probation(
     spec: &RunSpec,
     config: &mut ClientConfig,
 ) -> Result<Option<Enrolling>, String> {
     // What the Client shares with the Managed Processes belongs to the process account's group
-    // (CLT-accounts-network-and-sysusers §21), from before anything is written.
+    // (CLT-service-accounts-sysusers-network §21), from before anything is written.
     if let Some(agents) = &spec.agents {
         config.process_account_group = Some(process_account_group(&agents.process)?);
     }
@@ -357,7 +359,7 @@ fn before_probation(
 
 /// How a start that is not enrolled enrols before anything else runs.
 enum Enrolling {
-    /// With the bootstrap identity `service install --no-wait` left (CLT-install-and-uninstall
+    /// With the bootstrap identity `service install --no-wait` left (CLT-install-uninstall-scripts
     /// §14).
     Left(HeldBootstrapIdentity),
     /// With the enrolment token the configuration holds, read into it
@@ -438,7 +440,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     announce(&config, &spec.config_path);
     // A Client that is not enrolled enrols with the identity the install left, or with its
     // enrolment token, in the log the operator reads its key fingerprint from, and starts no
-    // Supervisor until the issued certificate is stored (CLT-install-and-uninstall §14,
+    // Supervisor until the issued certificate is stored (CLT-install-uninstall-scripts §14,
     // SEC-enrolment-bootstrap-or-token §31).
     if let Some(enrolling) = left {
         let enrolled = match enrolling {
@@ -520,7 +522,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     }
 
     // A Client the self-update left behind ends as for its own update, through the shutdown that
-    // stops its Supervisors and says goodbye (CLT-accounts-network-and-sysusers §17).
+    // stops its Supervisors and says goodbye (CLT-service-accounts-sysusers-network §17).
     let left_behind = Arc::new(AtomicBool::new(false));
     let spawner = match &spec.agents {
         Some(agents) => {
@@ -875,7 +877,8 @@ fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     Ok(config)
 }
 
-/// CLT-accounts-network-and-sysusers self-heal: when running from a versioned install layout, make sure `current`
+/// CLT-service-accounts-sysusers-network self-heal: when running from a versioned install layout,
+/// make sure `current`
 /// resolves to the directory this binary actually runs from — a crash mid-switch otherwise
 /// leaves the pointer torn. Best-effort: a plain foreground run outside a layout is untouched.
 fn heal_torn_pointer() {
@@ -896,7 +899,8 @@ fn heal_torn_pointer() {
 }
 
 /// The primary group of the process account `uid` names, from the password database: the group
-/// the Client shares what the Managed Processes read with (CLT-accounts-network-and-sysusers §21). The registration
+/// the Client shares what the Managed Processes read with
+/// (CLT-service-accounts-sysusers-network §21). The registration
 /// names the account by its uid alone.
 ///
 /// # Errors
@@ -920,7 +924,7 @@ fn process_account_group(
 }
 
 /// On Windows the process account itself, by the SID the registration names: what the Client
-/// shares with the Managed Processes is granted to it (CLT-accounts-network-and-sysusers §21).
+/// shares with the Managed Processes is granted to it (CLT-service-accounts-sysusers-network §21).
 ///
 /// # Errors
 /// Never; the SID was read when the command line was.
@@ -936,7 +940,8 @@ fn process_account_group(
 /// What resolves once the second service tells this Client that a self-update left it behind.
 type LeftBehind = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// Every Managed Process of this run is started by the second service (CLT-accounts-network-and-sysusers §18). The
+/// Every Managed Process of this run is started by the second service
+/// (CLT-service-accounts-sysusers-network §18). The
 /// channel connects at the first start; a Client that cannot reach the service reports it per
 /// Supervisor and never starts a program itself. Beside the spawner: what resolves once the
 /// service turns out to be the build `current` names while this Client is not.
@@ -953,7 +958,7 @@ fn through_the_second_service(
     #[allow(clippy::clone_on_copy)]
     let process = agents.process.clone();
     // Each connection is also checked against the process the service manager runs as the second
-    // service (CLT-accounts-network-and-sysusers §19).
+    // service (CLT-service-accounts-sysusers-network §19).
     watched(Channel::new(
         &agents.socket,
         process,
@@ -975,7 +980,8 @@ fn watched(
 
 /// The run's shutdown where the second service starts its programs: `shutdown`, or `told`
 /// resolving — the self-update left this Client behind, and `left_behind` then says so, which
-/// ends the run for the restart that starts the version `current` names (CLT-accounts-network-and-sysusers §17).
+/// ends the run for the restart that starts the version `current` names
+/// (CLT-service-accounts-sysusers-network §17).
 fn or_left_behind(
     mut shutdown: Shutdown,
     told: LeftBehind,
@@ -1087,10 +1093,11 @@ mod tests {
 
     /// A Client whose start meets a second service of another build, while `current` no longer
     /// names its own version, ends its run as for its own update; one the operator stops ends as
-    /// stopped (CLT-accounts-network-and-sysusers §17). From the start through the Spawner the run hands its
+    /// stopped (CLT-service-accounts-sysusers-network §17). From the start through the Spawner the
+    /// run hands its
     /// Supervisors to the end of the run's shutdown; what the run returns on it is the one line
     /// after, reached only by a whole run against a Server.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[tokio::test]
     async fn a_client_left_behind_ends_its_run_for_the_restart() {

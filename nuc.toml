@@ -260,7 +260,7 @@ label = "github: check-fuzz-targets.sh"
 run = ["bash", "scripts/host/github/check-fuzz-targets.sh"]
 
 # ShellCheck on every shell script git lists, the packages' maintainer scripts among them, as the
-# template's shell lint held them (CLT-accounts-network-and-sysusers).
+# template's shell lint held them (CLT-service-accounts-sysusers-network).
 
 [[check]]
 label = "Shell lint"

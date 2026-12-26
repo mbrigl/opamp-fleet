@@ -26,7 +26,7 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup, and every HTTPS client the tool builds
-# (DEV-crates-cut-by-concern §6, DEV-communication-in-shared-libraries §10,
+# (DEV-crates-cut-by-concern §6, DEV-shared-communication-libraries §10,
 # SEC-tls13-transports-bounded). Never `hivevm-opamp`: the tool speaks no OpAMP.
 hivevm-tls = { workspace = true, features = ["client"] }
 # What the tool shares with the Client, and never the Client itself (DEV-crates-cut-by-concern §6):
@@ -79,7 +79,7 @@ toml.workspace = true
 reqwest.workspace = true
 # The read of a body within its cap, from the crate the Client reads its bodies with, and with
 # `response` alone: no WebSocket and no server stack (DEV-crates-cut-by-concern §6,
-# DEV-communication-in-shared-libraries §11).
+# DEV-shared-communication-libraries §11).
 hivevm-transport = { workspace = true, features = ["response"] }
 rustls.workspace = true
 tokio.workspace = true

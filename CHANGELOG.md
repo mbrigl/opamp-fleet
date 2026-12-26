@@ -601,7 +601,8 @@ carries a date once its tag exists.
 ### Fixed
 
 - **On Windows, a process account the system writes by alias is granted and withdrawn once**
-  ([CLT-accounts-network-and-sysusers §1](docs/adr/CLT-accounts-network-and-sysusers.md)). The
+  ([CLT-service-accounts-sysusers-network §1](docs/adr/CLT-service-accounts-sysusers-network.md)).
+  The
   system writes some accounts in a DACL by an alias, `LA` for the built-in Administrator, `LG` for
   the Guest, and the domain aliases. The Client compared the account as written, so for such a
   process account it added a new entry beside the old one on every start and never found the
@@ -714,7 +715,7 @@ a test dependency updated. **What to do:** nothing.
   A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
   two.
 - **`service uninstall --purge` removes an install for good**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). An install
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). An install
   from the archive or by hand has no package to purge. Removing it used to
   mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
   deregisters the services, then removes the layout root and the data root. It asks nothing. It
@@ -723,7 +724,7 @@ a test dependency updated. **What to do:** nothing.
   took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
   nothing changes.
 - **`service uninstall --purge` stops the services first, and refuses a root that is no install**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). On Linux
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). On Linux
   the purge used to empty the roots under a Client that kept running. A mistyped `--root` emptied
   whatever tree it named. Now the purge refuses a filesystem, drive or share root, and the home
   directory. It refuses a layout root without `current` or `versions/`, and a data root without
@@ -733,14 +734,14 @@ a test dependency updated. **What to do:** nothing.
   install lock throughout. It moves its own running program out of the root and has it deleted at
   the next restart.
 - **On Windows the machine `Path` names the Client through `current`**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). Nothing
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). Nothing
   added a directory to `Path` on Windows. An operator typed a full path and often ran the MSI's
   copy, which is the old version after a self-update. Now a system-scope `service install` adds
   `<layout-root>\current` to the machine `Path` once. `service uninstall` removes that entry and
   leaves the others. A failed change is a warning that names the entry. A shell opened before the
   install sees the entry once it is opened anew.
 - **Each release ships `install.ps1`, which checks and installs its `.msi`**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). A Windows host
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). A Windows host
   without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
   not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
   SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
@@ -762,7 +763,7 @@ a test dependency updated. **What to do:** nothing.
   `supervisor audit verify` walks the chain. It exits 1 naming the first file and line that break
   it. A failed write is a warning, and the decision stands. Nothing to change before the upgrade.
 - **A Windows rollout enrols each host in one step**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). An Intune, Group
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). An Intune, Group
   Policy or `msiexec /qn` rollout used to leave each host to be enrolled by hand afterwards. Now
   the `.msi` takes `FLEETFILES`, the directory of the fleet's files, and `BOOTSTRAPPASSWORDFILE`,
   the file holding a `bootstrap.p12`'s password. With `ENDPOINT` and a bootstrap identity in that
@@ -855,7 +856,8 @@ a test dependency updated. **What to do:** nothing.
   The 30 minutes of asking count the waits and each request until its answer's first byte. The
   body does not count, so a slow download that breaks after 30 minutes of transfer still resumes.
 - **The Client's service waits for the network, and the packages declare its account**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)). At
+  boot
   the Client could start before the network was up. Its first connections failed, and its backoff
   grew before the network came. Now its systemd unit holds `Wants=` and
   `After=network-online.target`; the second service's unit does not. The next `service install`
@@ -990,7 +992,7 @@ a test dependency updated. **What to do:** nothing.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)). The
+  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)). The
   key the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer.
   The Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed,
   as the other secrets already were. Nothing is configured.
@@ -1006,7 +1008,7 @@ a test dependency updated. **What to do:** nothing.
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
   `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
 - **The Client installs on Linux in one line, and a release carries a winget manifest**
-  ([CLT-install-and-uninstall](docs/adr/CLT-install-and-uninstall.md)). Each release
+  ([CLT-install-uninstall-scripts](docs/adr/CLT-install-uninstall-scripts.md)). Each release
   holds `install.sh`, which installs that release's `.deb` or `.rpm` after checking it against
   the SHA-256 written into the script, and with `--endpoint` runs `service install`:
   `curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh`.
@@ -1062,7 +1064,8 @@ a test dependency updated. **What to do:** nothing.
   back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
   nothing. The fix lies in the new version, so it holds for an update to 0.8.8 or later.
 - **A Client that cannot read its identity no longer becomes a new Agent**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). Any failure
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)). Any
+  failure
   to read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
   identity, and the Server then listed the host twice. So did a file that held no identity. Only a
   missing file, or a link at its name, now makes a fresh identity. Any other failure stops the
@@ -2330,7 +2333,8 @@ a test dependency updated. **What to do:** nothing.
 
 - **`service config` and `service install --interactive` copy only certificates beside the
   configuration**
-  ([CLT-accounts-network-and-sysusers §11](docs/adr/CLT-accounts-network-and-sysusers.md)). The copy
+  ([CLT-service-accounts-sysusers-network §11](docs/adr/CLT-service-accounts-sysusers-network.md)).
+  The copy
   `server-ca.pem` is handed to the service's account, which owns the data root and could put a link
   where the file names its CA: a root-only file behind it was read and handed over. The copy now
   holds the CA file's certificates, encoded again, and a file that holds none is refused before
@@ -2340,7 +2344,7 @@ a test dependency updated. **What to do:** nothing.
   is no PEM certificate file fails the next `service config` with its name.
 
 - **On Windows a first install runs the Client under its own virtual account, not `LocalSystem`**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   `service install`, the MSI's included, registers `NT SERVICE\<product>` where no service is
   registered yet, so a Managed Process the Client starts itself no longer holds `LocalSystem`. A
   re-registration — every MSI upgrade — keeps the account the SCM holds, `LocalSystem` included.
@@ -2367,7 +2371,7 @@ a test dependency updated. **What to do:** nothing.
   reports through.
 
 - **On Windows a Managed Process can no longer reach into the second service**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   The second service's process kept the default security its account gives it, so a Managed
   Process under the same process account could open it to read its memory — what the Client sends
   it, the Supervisor Endpoint's token among it — run code in it, or duplicate its pipe handle and
@@ -2394,7 +2398,7 @@ a test dependency updated. **What to do:** nothing.
 ### Added
 
 - **Managed Processes can run under a process account of their own**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   `service install --process-account <account>` registers a second service,
   `<PRODUCT_NAME>-agents`, that runs under that account and starts every Managed Process, its
   version probe and a package's preflight on the Client's request, over a Unix socket on Linux and
@@ -2424,7 +2428,7 @@ a test dependency updated. **What to do:** nothing.
   its `service.version` reaches the fleet view.
 
 - **A Supervisor is never named after an entry the Client keeps in its state directory**
-  ([CLT-accounts-network-and-sysusers §24](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network §24](docs/adr/CLT-service-accounts-sysusers-network.md)).
   Where `supervisor_dir` is `state_dir`, a Supervisor named `instance-uid`, `config`,
   `packages`, `logs`, `gateway-packages` or `supervisors` took the Client's own entry of that name
   as its directory: removing the Supervisor deleted it, and a process account's group could read
@@ -2440,7 +2444,7 @@ a test dependency updated. **What to do:** nothing.
   `<state_dir>/supervisors`, is not affected.
 
 - **On Windows every `service install` stops both services first, and starts again what ran**
-  ([CLT-accounts-network-and-sysusers §9](docs/adr/CLT-accounts-network-and-sysusers.md)),
+  ([CLT-service-accounts-sysusers-network §9](docs/adr/CLT-service-accounts-sysusers-network.md)),
   with a process account or without one, every MSI upgrade among them: the Client and
   its Managed Processes are stopped for as long as the install runs. What ran is recorded under
   `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending` before the stop, so an install that fails or an
@@ -2449,13 +2453,13 @@ a test dependency updated. **What to do:** nothing.
   **What to do:** schedule MSI upgrades as the short outage they are.
 
 - **A package's `.tar.gz` members never land writable by group or others**
-  ([CLT-accounts-network-and-sysusers §23](docs/adr/CLT-accounts-network-and-sysusers.md)),
+  ([CLT-service-accounts-sysusers-network §23](docs/adr/CLT-service-accounts-sysusers-network.md)),
   on every host: a member written `0777` or `0666` lands `0755` or `0644`.
   **What to do:** nothing, unless an agent relies on a group-writable file from its package; it
   then creates that file at run time.
 
 - **On Linux and macOS a `service install` that changes an account stops both services first**
-  ([CLT-accounts-network-and-sysusers §26](docs/adr/CLT-accounts-network-and-sysusers.md)):
+  ([CLT-service-accounts-sysusers-network §26](docs/adr/CLT-service-accounts-sysusers-network.md)):
   another `--run-as`, or a process account changed or dropped. It waits up to 60
   seconds for each, starts again what ran once it has succeeded, and leaves the services stopped
   if it fails, naming them. An install that changes no account stops nothing beyond what it did.
@@ -2464,7 +2468,7 @@ a test dependency updated. **What to do:** nothing.
 ### Fixed
 
 - **An MSI upgrade no longer unregisters the services halfway**
-  ([CLT-accounts-network-and-sysusers §10](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network §10](docs/adr/CLT-service-accounts-sysusers-network.md)).
   The MSI stops and unregisters only on a real removal, never while a major upgrade
   removes the product it replaces.
 
@@ -2476,7 +2480,7 @@ a test dependency updated. **What to do:** nothing.
 ### Security
 
 - **The Client speaks only to the process its service manager runs as the second service**
-  ([CLT-accounts-network-and-sysusers §19](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network §19](docs/adr/CLT-service-accounts-sysusers-network.md)).
   Where a process account is registered, any Managed Process under it could replace the second
   service's socket, or on Windows create an instance of its pipe, and be told every program, its
   environment and the Supervisor Endpoint's token at the Client's next connection. Before it writes
@@ -2566,7 +2570,7 @@ a test dependency updated. **What to do:** nothing.
   On Windows, create a `supervisor_dir` outside the roots yourself.
 
 - **No privileged install step follows a link the service's account placed**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   `service install` and `service config`, which run as root or an Administrator, wrote, truncated,
   changed the mode of and re-owned files in the state directory and the layout root through a
   symbolic link, junction or hard link the service's account placed there — for example after the
@@ -2790,7 +2794,8 @@ a test dependency updated. **What to do:** nothing.
   Collector reported, move that tag to a Server label, or to `[attributes]` for the whole host.
 
 - **The Linux packages run the Client under its own account, and an upgrade keeps the account it
-  finds** ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  finds**
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   Every packaged Linux host ran the Client, and every command a Server-delivered configuration
   names, as root. A host installed with `--run-as` went back to root at its next package upgrade,
   without a word, because the post-install re-registered without the flag. The `.deb` and the
@@ -2807,7 +2812,7 @@ a test dependency updated. **What to do:** nothing.
   only by `adm`). A file the service reads outside the data root must be readable by the account.
 
 - **A third-party GitHub Action is pinned to a commit SHA**
-  ([OPS-actions-pinned-by-sha](docs/adr/OPS-actions-pinned-by-sha.md)). The workflows
+  ([OPS-actions-pinned-to-commit-sha](docs/adr/OPS-actions-pinned-to-commit-sha.md)). The workflows
   that build, test and release the project ran `Swatinem/rust-cache` and `taiki-e/install-action`
   on their mutable `v2` tag, so whoever could move that tag chose what the next run executed,
   including the `cargo-deny` that gates every release. Both are now pinned to the commit of a named
@@ -2878,7 +2883,7 @@ a test dependency updated. **What to do:** nothing.
   until an exchange fails.
 
 - **A plain `service install` no longer returns a host to root**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   Without `--run-as` a re-registration keeps the account the registration names. Root is chosen
   with `--run-as root`, which the unit records as `User=root`. The install prints the account and
   where it came from, and on every system registration under Linux and macOS, root included, hands
@@ -2888,7 +2893,7 @@ a test dependency updated. **What to do:** nothing.
   Windows is unchanged: the SCM keeps the logon account it holds.
 
 - **The Client writes its systemd unit itself**
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](docs/adr/CLT-service-accounts-sysusers-network.md)).
   `ExecStart=` now quotes every word, so a root holding a space, a `%` or a `$` names the right
   program. Every system unit carries `ProtectControlGroups=yes`; a unit running as root also
   carries `ProtectKernelTunables=yes`, `LockPersonality=yes` and `RestrictRealtime=yes`. Nothing
@@ -3707,7 +3712,7 @@ a test dependency updated. **What to do:** nothing.
 - **The Gateway's downstream endpoint and the Supervisor Endpoint bound connection setup** as the
   Server's two planes do: a peer has 30 seconds to send its request headers, and on a TLS Gateway
   10 seconds to complete the handshake
-  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)). A
+  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)). A
   plaintext Gateway now drains for at most 35 seconds on shutdown, as a TLS one already did.
   **What to do:** nothing.
 
@@ -4544,7 +4549,7 @@ a test dependency updated. **What to do:** nothing.
 - **The REST API and the UI moved to their own port, on loopback**
   ([SEC-tls13-transports-bounded](docs/adr/SEC-tls13-transports-bounded.md),
   superseding the single-listener decision of
-  [DEV-programs-on-tokio-and-axum](docs/adr/DEV-programs-on-tokio-and-axum.md)). The Server
+  [DEV-programs-run-on-tokio-axum](docs/adr/DEV-programs-run-on-tokio-axum.md)). The Server
   now serves two planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the
   OpAMP endpoint
   and the package download an offer's `download_url` points at. The **Operator plane** is new —
@@ -5120,7 +5125,7 @@ a test dependency updated. **What to do:** nothing.
   running to completion first.
 
   Both endpoints now read one implementation of the rule
-  ([DEV-communication-in-shared-libraries](docs/adr/DEV-communication-in-shared-libraries.md)).
+  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)).
   Nothing to change on any host — an affected Agent works through a Gateway as soon as it runs this
   version.
 

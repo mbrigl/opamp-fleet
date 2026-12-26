@@ -1,6 +1,6 @@
 # CLT-install-and-uninstall: One command installs and enrols the Client, and a guarded purge removes it
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-install-uninstall-scripts
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** the install scripts in `packaging/install/` (`install.sh`, `install.ps1` and their renderers `render.sh` and `render-ps1.sh`), the winget manifest templates and their renderer in `packaging/winget/`, the properties, dialogs and `service install` command lines of `packaging/windows/supervisor.wxs`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/platform/storage.rs` and `crates/fleet-agent/src/connection/tls.rs`, the machine `Path` entry of `service install` and `service uninstall` on Windows in `crates/fleet-agent/src/service/manager/` and `crates/fleet-agent/src/service/windows_config.rs`, `service uninstall` and its `--purge` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/manager/` and `crates/fleet-agent/src/service/layout.rs`, the tests of all these in `crates/fleet-tools/tests/` and `crates/fleet-agent/`, the release workflow that renders and attaches the scripts and the manifest, the Windows job of `.github/workflows/checks.yml`, and every document that tells an operator how to install, roll out, run on the command line, or remove the Client

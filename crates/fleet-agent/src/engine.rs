@@ -171,7 +171,8 @@ pub struct Engine {
     /// writes to it too.
     audit: Option<Arc<dyn AuditRecord>>,
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
-    /// adds at runtime starts its Managed Process the same way (CLT-accounts-network-and-sysusers §18).
+    /// adds at runtime starts its Managed Process the same way
+    /// (CLT-service-accounts-sysusers-network §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
     /// A verified self-update waiting for the probation of this version, and for the Supervisors'
     /// installs and applies, to end (CLT-self-update-one-lifecycle §10,
@@ -323,7 +324,8 @@ impl Engine {
         refused
     }
 
-    /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-network-and-sysusers §18).
+    /// Gives the Engine the plugins its Supervisors were started with
+    /// (CLT-service-accounts-sysusers-network §18).
     pub fn set_plugins(&mut self, plugins: Arc<dyn PluginRegistry>) {
         self.plugins = Some(plugins);
     }

@@ -30,7 +30,7 @@
 //!
 //! [`create_private_dir`] creates a directory only its owner may enter.
 
-// CLT-accounts-network-and-sysusers; SEC-client-secrets-kept-close.
+// CLT-service-accounts-sysusers-network; SEC-client-secrets-kept-close.
 // Not `forbid(unsafe_code)`: `at` makes the `*at` system calls through `libc` on Unix, each in
 // one `unsafe` block beside the call (scripts/host/github/check-build-hardening.sh lists the crate
 // roots that forbid it, and this one is not among them).
@@ -341,7 +341,7 @@ const MAX_LINKS: usize = 40;
 ///
 /// # Errors
 /// Returns an error naming `path` when the file is refused or cannot be read.
-// CLT-accounts-network-and-sysusers §11, §12, §13.
+// CLT-service-accounts-sysusers-network §11, §12, §13.
 pub fn read_privileged(
     path: &Path,
     roots: &[&Path],
@@ -742,7 +742,7 @@ fn create_private(dir: &Path, existing: Existing, parent: bool) -> Result<(), Pr
 /// The `*at` system calls on Unix, each wrapped once here: a directory held by its handle, and an
 /// entry in it named and never followed where the flags say so. The rest of this crate, and a
 /// caller that walks by directory handle itself, work through these.
-// CLT-accounts-network-and-sysusers §11–§15.
+// CLT-service-accounts-sysusers-network §11–§15.
 #[cfg(unix)]
 pub mod at {
     use std::ffi::CStr;
@@ -1548,7 +1548,7 @@ mod tests {
 
     /// A link at the file's own name is refused for a path the account's file offered, and
     /// followed for the administrator's; a file over the bound is refused, naming the bound.
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-service-accounts-sysusers-network
     #[test]
     fn a_privileged_read_holds_a_link_at_the_name_to_whose_word_the_path_is() {
         let dir = tempfile::tempdir().expect("tempdir");
