@@ -18,7 +18,7 @@
 > **Last deep design revision:** 2026-12-13. A revision is light unless three revisions have
 > moved the line above since this one moved, or the human asks for a deep one; a deep revision
 > moves this date
-> ([DEV-design-revision-light-by-default §3](adr/DEV-design-revision-light-by-default.md)).
+> ([DEV-design-revisions-mostly-light §3](adr/DEV-design-revisions-mostly-light.md)).
 
 ## Context
 
