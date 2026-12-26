@@ -18,6 +18,11 @@
 # shellcheck source=scripts/lib/bash.sh
 source "$(dirname "${BASH_SOURCE[0]}")/bash.sh"
 
+# A self-test runs the checks it tests as they run outside the checks job: the variable by which
+# that job skips the checks that build the product is not passed on
+# (OPS-product-checks-in-ci-workflow §2).
+unset FLEET_GATE_SKIPS_PRODUCT
+
 # shellcheck disable=SC2034 # ROOT is the sourcing self-test's
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -154,6 +159,16 @@ path_without() {
 check() {
   local name="$1"; shift
   if "$@"; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "FAIL: $name" >&2; fi
+}
+
+# declared <label> <program> <argument>... — whether nuc.toml of the repository under test declares
+# a [[check]] with that label whose run is that program and those arguments, on one line, as nuc
+# gate runs it.
+declared() {
+  local label="$1" run="" word
+  shift
+  for word in "$@"; do run+="${run:+, }\"$word\""; done
+  grep -A1 -xF -- "label = \"$label\"" "$ROOT/nuc.toml" | grep -qxF -- "run = [$run]"
 }
 
 # summary <name> — the result line, and the exit code: 0 when every case passed, 1 otherwise.

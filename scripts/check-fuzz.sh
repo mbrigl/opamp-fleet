@@ -4,7 +4,7 @@
 # (specification Q-2), for a given number of seconds, from its corpus and its seeds. The 'fuzz'
 # job of .github/workflows/fuzz.yml runs it for every target of fuzz/Cargo.toml, briefly on a
 # change and long on its schedule. A crash leaves its input under fuzz/artifacts/, where the job
-# keeps it. scripts/check-all.sh runs it without arguments: every target for ten seconds. Without
+# keeps it. nuc gate runs it without arguments: every target for ten seconds. Without
 # cargo-fuzz the check says so and skips, except in a CI run (CI=true), where it fails.
 #
 # Needs a nightly toolchain and cargo-fuzz (cargo install cargo-fuzz). The target triple is
@@ -15,6 +15,13 @@
 #     scripts/check-fuzz.sh [--root <dir>] [<target> <seconds>]
 # Exit code 0 when the run ends without a finding, 2 on a wrong argument or a root that is no
 # directory.
+
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
 
 set -euo pipefail
 

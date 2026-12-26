@@ -30,7 +30,7 @@ Two roles: the **dispatcher** claims tickets and starts the sessions that work t
    - Check the paths it touches against the tree first, and correct them in the ticket file. A
      path goes stale where the behaviour it serves does not.
    - Then read the ADRs that bind them through
-     [`scripts/sensor-binding-adrs.sh`](../../../scripts/sensor-binding-adrs.sh) `--sections`,
+     `nuc sense binding-adrs` `--sections`,
      with a `--path` for each. Read the rest of each ADR by the sections the sensor names.
 2. Turn each acceptance criterion into a failing test at the seam the ticket names, then make it
    pass, along the golden path of [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md). Note
@@ -42,13 +42,13 @@ Two roles: the **dispatcher** claims tickets and starts the sessions that work t
    build skips, such as fuzz targets and the other platforms.
 4. Stop where the *Mode* says. A session past its stop writes what it found and where it stands
    into the ticket file, commits it on the branch, and hands off instead of trying on.
-5. Done when [`scripts/check-all.sh`](../../../scripts/check-all.sh) is green. The change
+5. Done when `nuc gate` is green. The change
    deletes the ticket file in the same branch, and the hand-off draft under `.scratch/` says
    which ticket it lands and carries the *Doubts*.
-   - The session runs a check from its worktree's root, by the check's absolute path in that
-     worktree, and never behind `&`. A `cd <worktree> & <check>` runs the check in the directory
-     the session started in, which may be the main checkout.
-   - One run of `check-all.sh` holds a lock per user and machine, and a second run waits for it.
+   - The session runs `nuc gate` from its worktree's root, and never behind `&`. A
+     `cd <worktree> & nuc gate` runs the checks in the directory the session started in, which
+     may be the main checkout.
+   - One run of `nuc gate` holds a lock in the git directory, and a second run there waits for it.
      A session that sees it wait leaves it waiting, rather than starting the checks one by one.
 
 ## 2. Review and merge

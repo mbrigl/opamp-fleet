@@ -34,16 +34,17 @@ The sensors come in three kinds:
 - **Mutation testing on a schedule**: a quality goal asks for tests that decide, not tests that
   run; mutation testing is too slow to gate a push and runs as a workflow of its own.
 
-Whichever fits, the ADR names the build, test, and lint commands of the README; the one script
-under `scripts/` that runs them, which `scripts/check-all.sh` invokes with a `run` line; the steps
-that set the toolchain up in the one job of the adapter's CI file, `checks.yml` on GitHub, before
-it runs the gate; and, for each column of the table below, a tool or "none" and why, and where
+Whichever fits, the ADR names the build, test, and lint commands of the README; the `[[check]]`
+table of `nuc.toml` for each, which `nuc gate` runs in the hooks and in CI; the steps that set
+the toolchain up in the one job of the adapter's CI file, `checks.yml` on GitHub, before it runs
+the gate; and, for each column of the table below, a tool or "none" and why, and where
 it runs. The project adds no job. Where it needs a matrix, such as one per operating system, the
 job becomes one, and the required checks of `CONTRIBUTING.md` name its check runs,
 `checks (ubuntu-latest)`, and not the job. A matrix runs every template check once per entry, so
 its entries stay on Linux runners, or the project accepts the cost. On GitHub, the job has no
 `name:`, since `github/check-lists` holds the required checks to its id. A workflow that
-publishes, such as a release, is named on a `# Not a gate:` line of `scripts/check-all.sh`.
+publishes, such as a release, is named as not a gate, in the form the rule `github/check-lists`
+reads.
 
 ## Does not fit
 
@@ -55,9 +56,8 @@ publishes, such as a release, is named on a `# Not a gate:` line of `scripts/che
 ## The rule a test decides
 
 The golden path's tests cite the toolchain ADR with a `Verifies:` marker, and the ADR flips to
-accepted with them. On GitHub, the rule `github/check-lists` of
-`scripts/host/github/check-github.sh` holds the one job, the local runner, and the required checks
-of `CONTRIBUTING.md` together.
+accepted with them. On GitHub, the rule `github/check-lists` holds the one
+job, the gate it runs, and the required checks of `CONTRIBUTING.md` together.
 
 ## Sensors
 
@@ -86,8 +86,9 @@ this table.
 
 ## Alternatives
 
-The three forms above grow into each other. A sensor written by hand under `scripts/` is a fourth,
-for what no tool of the toolchain notices, as the two that ship with the template.
+The three forms above grow into each other. A sensor written by hand, declared as a
+`[[check]]`, is a fourth, for what no tool of the toolchain notices, as the two that ship with the
+template.
 
 ## Sources
 

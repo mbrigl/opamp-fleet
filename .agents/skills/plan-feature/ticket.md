@@ -23,7 +23,7 @@
 ## Read first
 
 <!-- What the session that works this ticket loads before anything else. First the paths it will
-     touch, which the session hands to scripts/sensor-binding-adrs.sh --sections --path for the
+     touch, which the session hands to nuc sense binding-adrs --sections --path for the
      ADRs that bind them, as the work-tickets skill says; then the glossary terms and conventions in
      play, the golden path it copies from, and the seam its tests go on, each by its section where
      a section is enough.

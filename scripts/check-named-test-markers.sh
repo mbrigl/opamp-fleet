@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 #
 # A test an accepted record names carries that record's marker: this project's own check, beside
-# the fifth check of the template's scripts/check-traceability.sh (NUC-decisions-cite-tests).
+# scripts/check-named-tests.sh (NUC-decisions-cite-tests).
 #
 # That check reads each name an accepted ADR's '## Enforcement' section gives in backticks, lower
 # case words joined by at least three underscores, and fails where no file defines it. It does not
 # ask whether the test carries the record's 'Verifies:' marker: seven tests that
 # DEV-communication-in-shared-libraries named did not, and only a review found them (5b559150b).
-# Until the template's check takes the rule up, this script decides it:
+# Until that check takes the rule up, this script decides it:
 #
 #   traceability/named-test-markers
 #      Every Rust function defined under a name an accepted ADR's Enforcement gives, which is a
-#      test, carries a 'Verifies:' marker that cites that ADR. The names are read as the
-#      template's check reads them. A name defined more than once is held at each definition that
-#      is a test. A function that is no test is not held; check-traceability.sh decides that a
+#      test, carries a 'Verifies:' marker that cites that ADR. The names are read as
+#      check-named-tests.sh reads them. A name defined more than once is held at each definition
+#      that is a test. A function that is no test is not held; check-named-tests.sh decides that a
 #      named test is defined at all. Proposed, superseded and rejected ADRs are not read.
 #
 # What the check reads, line by line, in each .rs file git does not ignore:
@@ -28,7 +28,7 @@
 #     attribute: the macro turns it into tests, as 'both!' does in a Client test.
 #
 # Pure bash + coreutils/grep/sed/awk, plus git to enumerate the repository's files, as
-# scripts/check-traceability.sh needs (NUC-checks-are-bash §1).
+# scripts/check-named-tests.sh needs (NUC-checks-are-bash §1).
 #
 # Usage:
 #     scripts/check-named-test-markers.sh [--root <dir>]

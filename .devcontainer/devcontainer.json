@@ -86,7 +86,7 @@
   // checks both lockfiles before a push instead of skipping. scripts/host/github/check-build-hardening.sh
   // fails where the versions differ. Each run fetches the advisory database.
   //
-  // `nextest` installs cargo-nextest at the version the `rust` job of checks.yml installs, the
+  // `nextest` installs cargo-nextest at the version the `rust` job of ci.yml installs, the
   // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-nextest-events-chromium);
   // scripts/test-check-rust.sh fails where the versions differ.
   "postCreateCommand": {

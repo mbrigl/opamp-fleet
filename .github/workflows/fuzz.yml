@@ -62,7 +62,7 @@ jobs:
           tool: cargo-fuzz
       # The script passes the longest input, past the largest read bound a target asserts.
       - name: Fuzz ${{ matrix.target }}
-        run: bash scripts/check-all.sh --only "Fuzzing" "${{ matrix.target }}" "$SECONDS_PER_TARGET"
+        run: bash scripts/check-fuzz.sh "${{ matrix.target }}" "$SECONDS_PER_TARGET"
       # A crash leaves its input under fuzz/artifacts/; keep it, so the failure can be replayed.
       - name: Keep the crashing input
         if: failure()

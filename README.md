@@ -81,28 +81,27 @@ One Cargo workspace on Rust stable, which the Dev Container provides; its twelve
 described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of
 the build, test and run commands, for humans and agents alike.
 [`scripts/check-rust.sh`](scripts/check-rust.sh) runs the build, test and lint commands and the
-first three rows of the table below, locally through `scripts/check-all.sh` before every push and in
-CI as the `rust` job of [`checks.yml`](.github/workflows/checks.yml);
-[`ci.yml`](.github/workflows/ci.yml) release-builds the Client for Linux, Windows and macOS and the
-Server for Linux. `check-rust.sh` runs the structural tests first, each as `cargo test --workspace
---test <name>`, then the build, the tests and the lints. A structural test is a file of
-`crates/*/tests/` whose first line begins `//! Structural:`. A change those tests refuse thus fails
-before the workspace's build.
+first three rows of the table below, locally through `nuc gate` before every push and in CI as the
+`rust` job of [`ci.yml`](.github/workflows/ci.yml), which also release-builds the Client for Linux,
+Windows and macOS and the Server for Linux. `check-rust.sh` runs the structural tests first, each as
+`cargo test --workspace --test <name>`, then the build, the tests and the lints. A structural test
+is a file of `crates/*/tests/` whose first line begins `//! Structural:`. A change those tests
+refuse thus fails before the workspace's build.
 
-Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `--changed` on to
-`check-rust.sh`. It then checks only the affected crates: the crates the branch changed and every
-crate that depends on them. Their build, tests and lints run, and so do the per-feature lints of
-`hivevm-opamp-connect`, `hivevm-pki`, `hivevm-tls` and `hivevm-transport`, the runs of `hivevm-pki`
-and `hivevm-tls` without `post-quantum`, the check of the programs without it and the per-kind lints
-of `fleet-agent` when those are affected, their token tests, and the fuzz check when `fuzz/` or a
-crate it depends on is affected. `fleet-agent` is linted and tested without a kind only when it
-declares a kind. The structural tests, the dependency-graph checks and the format check run in every
-scope, and the other tests that read the tree run on their own where their crate is not affected.
-The release builds of the Client and the Server run only when the program or a crate it links
-changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the
-check itself or a library it sources checks the whole workspace, and so does a run on `main` or
-without a merge base. The first line of the run names the affected crates. CI checks the whole
-workspace and builds all programs on every pull request
+Locally, `nuc gate` runs `check-rust.sh` with `--changed`, as [`nuc.toml`](nuc.toml) declares it
+(DEV-local-gate-scopes-affected-crates). It then checks only the affected crates: the crates the
+branch changed and every crate that depends on them. Their build, tests and lints run, and so do the
+per-feature lints of `hivevm-opamp-connect`, `hivevm-pki`, `hivevm-tls` and `hivevm-transport`, the
+runs of `hivevm-pki` and `hivevm-tls` without `post-quantum`, the check of the programs without it
+and the per-kind lints of `fleet-agent` when those are affected, their token tests, and the fuzz
+check when `fuzz/` or a crate it depends on is affected. `fleet-agent` is linted and tested without
+a kind only when it declares a kind. The structural tests, the dependency-graph checks and the
+format check run in every scope, and the other tests that read the tree run on their own where their
+crate is not affected. The release builds of the Client and the Server run only when the program or
+a crate it links changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`,
+`.cargo/`, the check itself or a library it sources checks the whole workspace, and so does a run on
+`main` or without a merge base. The first line of the run names the affected crates. CI checks the
+whole workspace and builds all programs on every pull request
 ([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 
 - **Build:** `cargo build --workspace`
@@ -141,13 +140,13 @@ The checks beyond these, each for what the plain build cannot show:
 | `hivevm-transport` without a feature has no dependency | `cargo tree -p hivevm-transport -e normal,build --target all --format '{p}'` names `hivevm-transport` alone | a build without a feature is the loopback rule, and the graph of `hivevm-transport` alone is read (DEV-communication-in-shared-libraries §11); run by `check-rust.sh` |
 | fewer Supervisor kinds | `cargo clippy -p fleet-agent --all-targets --no-default-features -- -D warnings`, the same with `--features <kind>` for each feature of its `[features]` table but `default`, and `cargo test -p fleet-agent --no-default-features` | each wrapped kind is a feature, all on by default, so only these show that a build leaving one out compiles and refuses its `type` (CLT-plugins-act-through-the-core); run by `check-rust.sh` |
 | `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names neither `ml-dsa` nor `libcrux-ml-kem`, and with `--features fleet-agent/post-quantum,fleet-server/post-quantum,fleet-server-ha/post-quantum,fleet-tools/post-quantum` names both; for each `x509-cert` the first graph names, `cargo tree --workspace -e normal,build --target all -i x509-cert@<version> --depth 1` names no `hivevm-pki`; `cargo check -p fleet-agent -p fleet-server -p fleet-server-ha -p fleet-tools --lib --bins` | ML-DSA-65 and the hybrid TLS key exchange X25519MLKEM768 are only in a build with the feature, off by default and on in every release artifact (SEC-post-quantum-hybrid). Only `hivevm-pki` and `hivevm-tls` carry it, and the products' development dependencies turn it on there, so the workspace is built, tested and linted once, with it; the two rows on `hivevm-pki` and `hivevm-tls` without `post-quantum` test their default code, and the check compiles each program without it (SEC-post-quantum-hybrid §6); run by `check-rust.sh`, the check where a program is affected |
-| Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `scripts/check-all.sh`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
-| supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it, on the targets the release builds (SEC-post-quantum-hybrid); needs `cargo install cargo-deny`, which the Dev Container installs at the version CI installs; `scripts/check-deny.sh`, and so `scripts/check-all.sh`, checks `Cargo.lock` and `fuzz/Cargo.lock`; the `Security audit` workflow runs it weekly and on lockfile changes |
+| Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `nuc gate`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
+| supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it, on the targets the release builds (SEC-post-quantum-hybrid); needs `cargo install cargo-deny`, which the Dev Container installs at the version CI installs; `scripts/check-deny.sh`, and so `nuc gate`, checks `Cargo.lock` and `fuzz/Cargo.lock`; the `Security audit` workflow runs it weekly and on lockfile changes |
 | fuzz targets build | `cargo check --manifest-path fuzz/Cargo.toml` | `fuzz/` is a workspace of its own, which `--workspace` never compiles; stable suffices; run by `check-rust.sh` |
 | fuzzing | `cargo +nightly fuzz run <target> fuzz/corpus/<target> fuzz/seeds/<target>` | the targets are in [`fuzz/Cargo.toml`](fuzz/Cargo.toml); needs `cargo install cargo-fuzz` and nightly; the `Fuzz` workflow runs them daily |
 | interop with `opamp-go` | `cargo test -p fleet-agent --test interop_opamp_go -- --ignored --nocapture --test-threads=1` | needs a Go toolchain, which the Dev Container does not ship; the `Interop` workflow runs it weekly; see [`interop/README.md`](interop/README.md) |
 | interop with the Collector | `OTELCOL_CONTRIB=<path> cargo test -p fleet-agent --test interop_collector -- --ignored --nocapture` | needs the `otelcol-contrib` that [`scripts/lib/otelcol.sh`](scripts/lib/otelcol.sh) pins, which `scripts/install_tools.sh` installs on instruction; without `OTELCOL_CONTRIB` the test looks on the `PATH`; `scripts/check-interop.sh` runs it beside `opamp-go`, and the `Interop` workflow weekly (API-protocol-checked-by-two-oracles §21) |
-| the stores | `scripts/check-store.sh s3` and `scripts/check-store.sh postgres` | against a real S3-compatible store and PostgreSQL, named by the `FLEET_TEST_S3_*` and `FLEET_TEST_POSTGRES_*` variables, and `postgres` against a bucket too, for a Server on both; [`observability/`](observability/README.md) provides them; `check-all.sh` runs both when they are named, and so do the `s3-store` and `postgres-store` jobs on every pull request |
+| the stores | `scripts/check-store.sh s3` and `scripts/check-store.sh postgres` | against a real S3-compatible store and PostgreSQL, named by the `FLEET_TEST_S3_*` and `FLEET_TEST_POSTGRES_*` variables, and `postgres` against a bucket too, for a Server on both; [`observability/`](observability/README.md) provides them; `nuc gate` runs both when they are named, and so do the `s3-store` and `postgres-store` jobs on every pull request |
 | service smoke | `FLEET_SMOKE_THROWAWAY=1 scripts/check-service-smoke.sh` | registers services and accounts, so a throwaway machine only; see [below](#the-service-smoke-test) |
 
 Both binaries read a TOML file; every setting has a default except the TLS material. The annotated
@@ -200,7 +199,7 @@ Deployment, and the Agent reporting it applied. From there:
 
 ## Template
 
-- **Template release:** v0.14.5 — the release of [NUC](https://github.com/hivevm/nuc) this
+- **Template release:** v0.15.0 — the release of [NUC](https://github.com/hivevm/nuc) this
   repository carries; a project moves the line when it takes up a later one
   ([NUC-releases-are-semver-tags §5](docs/adr/NUC-releases-are-semver-tags.md)).
 

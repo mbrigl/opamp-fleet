@@ -5,9 +5,9 @@
 # The cases stand in the table scripts/fixtures/check-named-test-markers.txt: each builds a
 # throwaway git repository with ADRs whose Enforcement names tests and a Rust file that defines
 # them, runs the check against it, and asserts the exit code, the rule key, and the record and the
-# test the finding names. Last, the two lines of scripts/check-all.sh that run the check.
+# test the finding names. Last, the two tables of nuc.toml that declare the check.
 #
-# Inputs: scripts/check-named-test-markers.sh scripts/fixtures/ scripts/lib/ scripts/check-all.sh
+# Inputs: scripts/check-named-test-markers.sh scripts/fixtures/ scripts/lib/ nuc.toml
 #
 # Usage:
 #     scripts/test-check-named-test-markers.sh
@@ -73,11 +73,10 @@ done < "$TABLE"
 
 # --- cases: the runner -----------------------------------------------------------------------
 
-check "check-all.sh runs the check" \
-  grep -qx -- 'run "Named test markers" scripts/check-named-test-markers.sh' "$ROOT/scripts/check-all.sh"
-check "check-all.sh runs the self-test" \
-  grep -qx -- 'run "Named test markers self-test" scripts/test-check-named-test-markers.sh' \
-  "$ROOT/scripts/check-all.sh"
+check "nuc.toml declares the check" \
+  declared "Named test markers" bash scripts/check-named-test-markers.sh
+check "nuc.toml declares the self-test" \
+  declared "Named test markers self-test" bash scripts/test-check-named-test-markers.sh
 
 # --- summary -------------------------------------------------------------------------------
 

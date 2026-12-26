@@ -5,7 +5,7 @@
 #
 # Each case runs a small script that sources the library and calls enter_build in a throwaway
 # repository, beneath a process that stands for the run that holds the gate's lock, as 'nuc gate'
-# and scripts/check-all.sh name it. The cases assert:
+# names it. The cases assert:
 #
 #   - a disk with less than FLEET_MIN_FREE_GB stops the build before it starts and names what is
 #     free and where, a later build of the run stops too, and enough space says nothing;
@@ -25,7 +25,7 @@ set -uo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
-unset CARGO_TARGET_DIR NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER CI
+unset CARGO_TARGET_DIR NUC_GATE_LOCK_HOLDER CI
 export FLEET_MIN_FREE_GB=0
 
 # g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
@@ -97,8 +97,6 @@ out="$(FLEET_MIN_FREE_GB=20 BUILD_FREE_GB=1 bash "$d/scripts/b.sh" 2>&1)"
 check "a script started by hand reads no disk" test "$out" = BUILT
 new_run; build "$d" FLEET_MIN_FREE_GB=20 BUILD_FREE_GB=1 CI=true
 check "a job of CI reads no disk" test "$out" = BUILT
-build "$d" NUC_GATE_LOCK_HOLDER= CHECK_ALL_LOCK_HOLDER="$run" FLEET_MIN_FREE_GB=20 BUILD_FREE_GB=1
-check "a run of scripts/check-all.sh counts as one of nuc gate does" test "$rc" -eq 1
 
 # --- touch -----------------------------------------------------------------------------------
 

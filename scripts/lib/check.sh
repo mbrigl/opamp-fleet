@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # The scaffolding every check shares: its findings, collected so that one run reports all of
-# them, and a membership test. Sourced by scripts/check-docs.sh, scripts/check-traceability.sh,
-# scripts/check-devcontainer.sh, and the check of the GitHub adapter, each of which prints and
-# counts the findings its own way.
+# them, and a membership test. Sourced by scripts/check-manual.sh,
+# scripts/check-project-docs.sh, and scripts/host/github/check-fuzz-targets.sh, each of which
+# prints and counts the findings its own way.
 
 errors=()
 

@@ -80,15 +80,15 @@ nobody chose is an alternative in the record.
      proposed, it lists each such path.
    - Keep each path the *Decision* still binds. Name each path this one drops in the hand-off,
      with the reason.
-8. Run [`scripts/check-docs.sh`](../../../scripts/check-docs.sh). It fails a sentence of a proposed
+8. Run `nuc check`. It fails a sentence of a proposed
    ADR that cites another ADR and holds the word proposed or accepted. Cite another ADR by its
    identifier alone
    ([NUC-adrs-are-named-by-category §6](../../../docs/adr/NUC-adrs-are-named-by-category.md)).
 
 ## 4. Submit
 
-Run [`scripts/sensor-plain-rules.sh`](../../../scripts/sensor-plain-rules.sh) by itself and split
-each long sentence it names in the ADR. `--require`, which `check-all.sh` runs, fails on a long
+Run `nuc sense plain-rules` by itself and split
+each long sentence it names in the ADR. `--require`, which `nuc gate` runs, fails on a long
 sentence while the ADR is proposed; after the acceptance only a superseding ADR or a
 normalization shortens it. Do the same after each revision of the ADR.
 
@@ -159,7 +159,7 @@ moves the citations to the successor:
    after a comma or `and`; this loop also finds one without them. Check each such file by hand
    before the commit. Its count of words, `wc -w`, may fall only by the identifiers the script
    dropped.
-5. **The citations left.** Run [`scripts/check-docs.sh`](../../../scripts/check-docs.sh) after
+5. **The citations left.** Run `nuc check` after
    the move. Outside `docs/adr/`, it fails with `docs/adr-refs` and the reason `inactive` on
    each citation of an old ADR whose line does not name the successor
    ([NUC-adrs-are-named-by-category §6](../../../docs/adr/NUC-adrs-are-named-by-category.md)).

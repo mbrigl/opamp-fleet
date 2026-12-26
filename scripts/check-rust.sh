@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Builds, tests and lints the Cargo workspace: the commands of README.md → "Build, Test & Run",
-# with the lockfile held as it is (DEV-programs-on-tokio-and-axum §4). scripts/check-all.sh runs it
-# as the local gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build
+# with the lockfile held as it is (DEV-programs-on-tokio-and-axum §4). nuc gate runs it as
+# the local gate, and the 'rust' job of .github/workflows/ci.yml runs it in CI, so the build
 # and the tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
 # The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
@@ -68,8 +68,8 @@
 # file there that names "CARGO_MANIFEST_DIR" reads the tree, so it carries that mark or a line
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
-# With --changed, which scripts/check-all.sh passes in its own changed mode and nuc gate always, the
-# run covers the affected crates only (DEV-local-pq-tests-what-differs): the crates the branch
+# With --changed, which nuc.toml passes, so nuc gate always does, the run covers the affected
+# crates only (DEV-local-gate-scopes-affected-crates): the crates the branch
 # changed, against the merge base with origin/main, else main, untracked files included, and every
 # workspace crate that depends on one of them by a normal, build or development dependency,
 # transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a file
@@ -102,6 +102,13 @@
 #     scripts/check-rust.sh [--root <dir>] [--changed]
 # Exit code 0 when everything passes; the first failing command ends the run.
 # It exits 2 on an argument it does not read or a root that is no directory.
+
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
 
 set -euo pipefail
 

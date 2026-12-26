@@ -15,7 +15,7 @@ What the change does, and why.
 - Tests: the tests that decide the criteria, by name; each new one as seen to fail, or as a pin
   with the edit to the code that makes it fail
 - Tests changed: each existing test changed or removed, with its reason, or none
-- Checks: the result of scripts/check-all.sh and the sensors the toolchain ADR names
+- Checks: the result of nuc gate and the sensors the toolchain ADR names
 - Demo: a command and its output, where a test cannot show it
 - Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached
 

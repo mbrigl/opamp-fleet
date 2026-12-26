@@ -1337,18 +1337,18 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
         value(theirs, "cargo install --locked cargo-zigbuild@", '\n'),
         value(ours, "cargo install --locked cargo-zigbuild@", '\n')
     );
-    // The job runs the line of the runner's list, and the line runs the check.
-    let label = "\"Glibc floor of the Client\"";
+    // The job runs the check, and nuc.toml declares it for the local gate.
     assert!(
-        ci.contains(&format!("run: bash scripts/check-all.sh --only {label}\n")),
+        ci.contains("run: bash scripts/check-glibc-floor.sh\n"),
         "the job builds and checks the Client"
     );
-    let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-all.sh");
-    let runner =
-        std::fs::read_to_string(&runner).unwrap_or_else(|e| panic!("{}: {e}", runner.display()));
+    let toml = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nuc.toml");
+    let toml = std::fs::read_to_string(&toml).unwrap_or_else(|e| panic!("{}: {e}", toml.display()));
     assert!(
-        runner.contains(&format!("\nrun {label} scripts/check-glibc-floor.sh\n")),
-        "the runner's line runs the check"
+        toml.contains(
+            "label = \"Glibc floor of the Client\"\nrun = [\"bash\", \"scripts/check-glibc-floor.sh\"]\n"
+        ),
+        "nuc.toml declares the check"
     );
 }
 

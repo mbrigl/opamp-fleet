@@ -7,10 +7,10 @@
 # Repository settings section, a workflow, and an ADR record with its index — runs the check against
 # it, and asserts the exit code, the rule key, and what the finding names. ADR identifiers in this
 # script are assembled, never written literally, so that no check reads its fixtures as references
-# into this repository. Last, the rule keys in the script's header and functions, and the two lines
-# of scripts/check-all.sh that run the check.
+# into this repository. Last, the rule keys in the script's header and functions, and the two tables
+# of nuc.toml that declare the check.
 #
-# Inputs: scripts/check-project-docs.sh scripts/fixtures/ scripts/lib/ scripts/check-all.sh
+# Inputs: scripts/check-project-docs.sh scripts/fixtures/ scripts/lib/ nuc.toml
 #
 # Usage:
 #     scripts/test-check-project-docs.sh
@@ -134,11 +134,10 @@ for key in docs/named-sections docs/clause-citations; do
   check "the header lists $key, and one check carries it" \
     test "$(grep -cxE "#   $key|check_[a-z_]+\(\) \{  # $key" "$CHECK")" = 2
 done
-check "check-all.sh runs the check" \
-  grep -qx -- 'run "Project documentation" scripts/check-project-docs.sh' "$ROOT/scripts/check-all.sh"
-check "check-all.sh runs the self-test" \
-  grep -qx -- 'run "Project documentation self-test" scripts/test-check-project-docs.sh' \
-  "$ROOT/scripts/check-all.sh"
+check "nuc.toml declares the check" \
+  declared "Project documentation" bash scripts/check-project-docs.sh
+check "nuc.toml declares the self-test" \
+  declared "Project documentation self-test" bash scripts/test-check-project-docs.sh
 
 # --- summary -------------------------------------------------------------------------------
 

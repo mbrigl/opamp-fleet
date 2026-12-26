@@ -6,9 +6,9 @@
 # a release would build; the release itself builds in .github/workflows/release.yml. It builds with
 # the post-quantum feature, as the release does (SEC-post-quantum-hybrid §29); the default build is
 # scripts/check-rust.sh's.
-# scripts/check-all.sh runs it for each of them on the local platform.
+# nuc gate runs it for each of them on the local platform.
 #
-# With --changed, which scripts/check-all.sh passes in its own changed mode, it builds the program
+# With --changed, which nuc.toml passes, so nuc gate always does, it builds the program
 # only when the program's crate changed, or a workspace crate the program depends on by a normal or
 # build dependency, transitively, read from 'cargo tree'; a development dependency never enters a
 # release build. A crate is changed as scripts/check-rust.sh reads it, through scripts/lib/scope.sh:
@@ -26,6 +26,13 @@
 #     scripts/check-release-build.sh [--root <dir>] [--changed] \
 #         fleet-agent|fleet-server|fleet-server-ha
 # Exit code 0 when the build succeeds, 2 on a wrong argument or a root that is no directory.
+
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
 
 set -euo pipefail
 

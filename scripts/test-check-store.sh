@@ -23,7 +23,7 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 # The copies here run outside any run of the gate, so none waits for its builds.
-unset NUC_GATE_LOCK_HOLDER CHECK_ALL_LOCK_HOLDER
+unset NUC_GATE_LOCK_HOLDER
 
 CHECK="$ROOT/scripts/check-store.sh"
 

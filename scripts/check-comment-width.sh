@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Comment width check (docs/CONVENTIONS.md, "A comment wraps at 100 columns"): each comment or doc
-# line that a change adds to Rust or shell code fits 100 columns, as docs/prose-width of
-# scripts/check-docs.sh holds Markdown prose, so a diff shows the sentence that changed.
+# line that a change adds to Rust or shell code fits 100 columns, as the rule docs/prose-width
+# of nuc check holds Markdown prose, so a diff shows the sentence that changed.
 #
 # Lists, between a base and a head, each added line of a file '*.rs' or '*.sh' that is
 # a comment line and is wider than 100 columns, and fails on one. The git hooks are not read: they
@@ -12,7 +12,7 @@
 # line that cannot break passes: one whose text after the comment marker holds no space outside a
 # link's text, such as a link or a path that stands on a line of its own. So do the two shell
 # comments a tool reads as one line: the '# Inputs:' line of a self-test, of which
-# scripts/check-all.sh reads the first line alone, and a '# shellcheck' directive. Only what the
+# nuc gate reads the first line alone, and a '# shellcheck' directive. Only what the
 # change adds is read, so the wide comments that stood before it pass:
 #   - a line that a rename or a move carries over, its text unchanged but for the spaces around
 #     it, is not added; a move is read as the timed waits sensor reads one, by a line the diff

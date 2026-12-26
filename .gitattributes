@@ -1,8 +1,8 @@
 # Line endings. Everything text-like is normalized to LF on the way into the repository and
 # checked out with LF on every host, whatever a contributor's core.autocrlf is set to.
 #
-# This is not cosmetic here: this repository's entire enforcement layer is bash scripts under
-# scripts/, and the Dev Container runs Linux no matter what the host is. A script that arrives
+# This is not cosmetic here: the scripts of this repository's skills and adapter are bash,
+# and the Dev Container runs Linux no matter what the host is. A script that arrives
 # with CRLF line endings fails as 'bad interpreter: /usr/bin/env bash^M' — a failure whose message
 # names neither the file nor the real cause. .vscode/settings.json sets "files.eol" for the same
 # reason, but only for VS Code and only for files it writes; git needs its own rule.
@@ -17,8 +17,8 @@
 # git diffs or normalizes although it must not be touched.
 
 # A Markdown file a tool writes, such as a generated changelog or API reference, is marked
-# 'linguist-generated': the rule docs/prose-width of scripts/check-docs.sh then leaves its line
-# width alone, the rule docs/adr-refs its citations of superseded and rejected ADRs, and GitHub
+# 'linguist-generated': the rule docs/prose-width then leaves its line width
+# alone, the rule docs/adr-refs its citations of superseded and rejected ADRs, and GitHub
 # folds it in a diff. For example:
 #     CHANGELOG.md linguist-generated
 

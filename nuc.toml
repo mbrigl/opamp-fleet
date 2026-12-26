@@ -1,8 +1,39 @@
 # The nuc the git hooks hand their work to (NUC-hooks-run-nuc §3): the minimum release, at least
-# the one the shims under .githooks/ come from, and every hook/ rule of it, none of which a
-# project removes.
-minimum = "0.11.0"
+# the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of it, none
+# of which a project removes, and each rule of the list nuc carries for the template release.
+# 0.13.0 is the first nuc that reads not_gates.
+minimum = "0.13.0"
 rules = [
+  "boundary/core",
+  "budget/list",
+  "budget/size",
+  "devcontainer/definition",
+  "devcontainer/git-settings",
+  "devcontainer/lock",
+  "devcontainer/mount-path",
+  "devcontainer/nuc",
+  "devcontainer/settings",
+  "devcontainer/socket",
+  "docs/adr-header",
+  "docs/adr-identifiers",
+  "docs/adr-index",
+  "docs/adr-link-targets",
+  "docs/adr-refs",
+  "docs/adr-supersessions",
+  "docs/base-blobs",
+  "docs/check-lists",
+  "docs/check-tables",
+  "docs/links",
+  "docs/opens-no-issue",
+  "docs/project-layout",
+  "docs/prose-width",
+  "docs/section-refs",
+  "docs/skill-pointers",
+  "docs/template-identity",
+  "docs/template-release",
+  "github/check-lists",
+  "github/opens-no-issue",
+  "github/template-identity",
   "hook/commit-docs",
   "hook/commit-on-main",
   "hook/concluded-merge-on-feat",
@@ -14,4 +45,346 @@ rules = [
   "hook/push-checks",
   "hook/push-fixups",
   "hook/push-to-main",
+  "hooks/pin",
+  "hooks/toml",
+  "shell/mode",
+  "traceability/citations",
+  "traceability/coverage",
+  "traceability/criteria",
+  "traceability/sensor-tests",
 ]
+
+# The workflows that are no gate (OPS-product-checks-in-ci-workflow §5): each runs its own
+# commands, and github/check-lists holds none of their jobs to 'nuc gate --ci'.
+not_gates = [
+  ".github/workflows/audit.yml",
+  ".github/workflows/ci.yml",
+  ".github/workflows/fuzz.yml",
+  ".github/workflows/g20.yml",
+  ".github/workflows/interop.yml",
+  ".github/workflows/release.yml",
+  ".github/workflows/service-smoke.yml",
+]
+
+# The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
+# under .agents/ and .github/scripts/, and ShellCheck on those scripts.
+
+[[check]]
+label = "Claim self-test"
+run = ["bash", ".agents/skills/work-tickets/test-claim.sh"]
+
+[[check]]
+label = "Normalize map self-test (skill)"
+run = ["bash", ".agents/skills/normalize/test-remap.sh"]
+
+[[check]]
+label = "Repository settings sensor self-test (adapter)"
+run = ["bash", ".github/scripts/test-sensor-repo-settings.sh"]
+
+[[check]]
+label = "ShellCheck"
+run = [
+  "shellcheck", "-x",
+  ".agents/lib/bash.sh", ".agents/lib/pin.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
+  ".agents/lib/ticket.sh",
+  ".agents/skills/normalize/remap.sh", ".agents/skills/normalize/test-remap.sh",
+  ".agents/skills/work-tickets/claim.sh", ".agents/skills/work-tickets/test-claim.sh",
+  ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
+]
+
+# The project's own checks, sensors, and self-tests under scripts/, each with the label the runner
+# gave it. A check that read a range of the runner reads its default: the merge base with
+# origin/main. A script that runs on instruction has no table: scripts/dev-pki.sh,
+# scripts/install_tools.sh, scripts/seed_test_configs.sh, and scripts/vendor-shiki.sh.
+
+[[check]]
+label = "Protocol Baseline self-test"
+run = ["bash", "scripts/test-check-protocol-baseline.sh"]
+
+[[check]]
+label = "Protocol Baseline"
+run = ["bash", "scripts/check-protocol-baseline.sh"]
+
+[[check]]
+label = "Project documentation self-test"
+run = ["bash", "scripts/test-check-project-docs.sh"]
+
+[[check]]
+label = "Project documentation"
+run = ["bash", "scripts/check-project-docs.sh"]
+
+[[check]]
+label = "Manual check self-test"
+run = ["bash", "scripts/test-check-manual.sh"]
+
+[[check]]
+label = "Manual cites no ADR"
+run = ["bash", "scripts/check-manual.sh"]
+
+[[check]]
+label = "ADR backlog links self-test"
+run = ["bash", "scripts/test-check-adr-backlog-links.sh"]
+
+[[check]]
+label = "ADR backlog links"
+run = ["bash", "scripts/check-adr-backlog-links.sh"]
+
+[[check]]
+label = "Named tests self-test"
+run = ["bash", "scripts/test-check-named-tests.sh"]
+
+[[check]]
+label = "Named tests"
+run = ["bash", "scripts/check-named-tests.sh"]
+
+[[check]]
+label = "Named test markers self-test"
+run = ["bash", "scripts/test-check-named-test-markers.sh"]
+
+[[check]]
+label = "Named test markers"
+run = ["bash", "scripts/check-named-test-markers.sh"]
+
+[[check]]
+label = "Timed waits sensor self-test"
+run = ["bash", "scripts/test-sensor-timed-waits.sh"]
+
+[[check]]
+label = "Timed waits check"
+run = ["bash", "scripts/sensor-timed-waits.sh", "--require"]
+
+[[check]]
+label = "Comment width self-test"
+run = ["bash", "scripts/test-check-comment-width.sh"]
+
+[[check]]
+label = "Comment width"
+run = ["bash", "scripts/check-comment-width.sh"]
+
+[[check]]
+label = "Staged checks self-test"
+run = ["bash", "scripts/test-check-staged.sh"]
+
+[[check]]
+label = "Staged checks"
+run = ["bash", "scripts/check-staged.sh"]
+
+[[check]]
+label = "Moved paths self-test"
+run = ["bash", "scripts/test-check-moved-paths.sh"]
+
+[[check]]
+label = "Moved paths"
+run = ["bash", "scripts/check-moved-paths.sh"]
+
+[[check]]
+label = "Cited commits sensor self-test"
+run = ["bash", "scripts/test-sensor-cited-commits.sh"]
+
+[[check]]
+label = "Cited commits sensor"
+run = ["bash", "scripts/sensor-cited-commits.sh"]
+
+[[check]]
+label = "Implements sensor self-test"
+run = ["bash", "scripts/test-sensor-implements-adrs.sh"]
+
+[[check]]
+label = "Implements sensor"
+run = ["bash", "scripts/sensor-implements-adrs.sh"]
+
+[[check]]
+label = "Changelog sensor self-test"
+run = ["bash", "scripts/test-sensor-changelog.sh"]
+
+[[check]]
+label = "Changelog sensor"
+run = ["bash", "scripts/sensor-changelog.sh"]
+
+[[check]]
+label = "Development PKI self-test"
+run = ["bash", "scripts/test-dev-pki.sh"]
+
+[[check]]
+label = "Fixture isolation"
+run = ["bash", "scripts/test-fixture-isolation.sh"]
+
+[[check]]
+label = "Build gate self-test"
+run = ["bash", "scripts/test-lib-build.sh"]
+
+[[check]]
+label = "Rust check self-test"
+run = ["bash", "scripts/test-check-rust.sh"]
+
+[[check]]
+label = "Client platform check self-test"
+run = ["bash", "scripts/test-check-client-platform.sh"]
+
+[[check]]
+label = "Release build check self-test"
+run = ["bash", "scripts/test-check-release-build.sh"]
+
+[[check]]
+label = "Glibc floor check self-test"
+run = ["bash", "scripts/test-check-glibc-floor.sh"]
+
+[[check]]
+label = "Store check self-test"
+run = ["bash", "scripts/test-check-store.sh"]
+
+# The checks of the GitHub adapter's files, under scripts/host/github/ (NUC-host-is-an-adapter §3).
+
+[[check]]
+label = "github: test-check-action-refs.sh"
+run = ["bash", "scripts/host/github/test-check-action-refs.sh"]
+
+[[check]]
+label = "github: check-action-refs.sh"
+run = ["bash", "scripts/host/github/check-action-refs.sh"]
+
+[[check]]
+label = "github: test-check-build-hardening.sh"
+run = ["bash", "scripts/host/github/test-check-build-hardening.sh"]
+
+[[check]]
+label = "github: check-build-hardening.sh"
+run = ["bash", "scripts/host/github/check-build-hardening.sh"]
+
+[[check]]
+label = "github: test-check-fuzz-targets.sh"
+run = ["bash", "scripts/host/github/test-check-fuzz-targets.sh"]
+
+[[check]]
+label = "github: check-fuzz-targets.sh"
+run = ["bash", "scripts/host/github/check-fuzz-targets.sh"]
+
+# ShellCheck on the project's own scripts, which the template's shell lint covered.
+
+[[check]]
+label = "ShellCheck (project)"
+run = [
+  "shellcheck", "-x",
+  "scripts/check-adr-backlog-links.sh",
+  "scripts/check-client-platform.sh",
+  "scripts/check-comment-width.sh",
+  "scripts/check-deny.sh",
+  "scripts/check-fuzz.sh",
+  "scripts/check-g20.sh",
+  "scripts/check-glibc-floor.sh",
+  "scripts/check-interop.sh",
+  "scripts/check-manual.sh",
+  "scripts/check-moved-paths.sh",
+  "scripts/check-named-test-markers.sh",
+  "scripts/check-named-tests.sh",
+  "scripts/check-project-docs.sh",
+  "scripts/check-protocol-baseline.sh",
+  "scripts/check-release-build.sh",
+  "scripts/check-rust.sh",
+  "scripts/check-service-smoke.sh",
+  "scripts/check-staged.sh",
+  "scripts/check-store.sh",
+  "scripts/dev-pki.sh",
+  "scripts/host/github/check-action-refs.sh",
+  "scripts/host/github/check-build-hardening.sh",
+  "scripts/host/github/check-fuzz-targets.sh",
+  "scripts/host/github/test-check-action-refs.sh",
+  "scripts/host/github/test-check-build-hardening.sh",
+  "scripts/host/github/test-check-fuzz-targets.sh",
+  "scripts/install_tools.sh",
+  "scripts/lib/adr.sh",
+  "scripts/lib/bash.sh",
+  "scripts/lib/build.sh",
+  "scripts/lib/check.sh",
+  "scripts/lib/git.sh",
+  "scripts/lib/otelcol.sh",
+  "scripts/lib/root.sh",
+  "scripts/lib/scope.sh",
+  "scripts/lib/selftest.sh",
+  "scripts/lib/softhsm.sh",
+  "scripts/lib/store-skips.sh",
+  "scripts/seed_test_configs.sh",
+  "scripts/sensor-changelog.sh",
+  "scripts/sensor-cited-commits.sh",
+  "scripts/sensor-implements-adrs.sh",
+  "scripts/sensor-timed-waits.sh",
+  "scripts/test-check-adr-backlog-links.sh",
+  "scripts/test-check-client-platform.sh",
+  "scripts/test-check-comment-width.sh",
+  "scripts/test-check-glibc-floor.sh",
+  "scripts/test-check-manual.sh",
+  "scripts/test-check-moved-paths.sh",
+  "scripts/test-check-named-test-markers.sh",
+  "scripts/test-check-named-tests.sh",
+  "scripts/test-check-project-docs.sh",
+  "scripts/test-check-protocol-baseline.sh",
+  "scripts/test-check-release-build.sh",
+  "scripts/test-check-rust.sh",
+  "scripts/test-check-staged.sh",
+  "scripts/test-check-store.sh",
+  "scripts/test-dev-pki.sh",
+  "scripts/test-fixture-isolation.sh",
+  "scripts/test-lib-build.sh",
+  "scripts/test-sensor-changelog.sh",
+  "scripts/test-sensor-cited-commits.sh",
+  "scripts/test-sensor-implements-adrs.sh",
+  "scripts/test-sensor-timed-waits.sh",
+  "scripts/vendor-shiki.sh",
+]
+
+# The checks that build the product (OPS-product-checks-in-ci-workflow): nuc gate runs each
+# locally; in CI each runs in a job of its own of ci.yml or of its workflow, and the checks job
+# skips it by FLEET_GATE_SKIPS_PRODUCT. The Rust check and the release builds run scoped to the
+# affected crates (DEV-local-gate-scopes-affected-crates).
+
+[[check]]
+label = "Build, test and lint"
+run = ["bash", "scripts/check-rust.sh", "--changed"]
+
+[[check]]
+label = "Client on its platform"
+run = ["bash", "scripts/check-client-platform.sh"]
+
+[[check]]
+label = "Release build of the Client"
+run = ["bash", "scripts/check-release-build.sh", "--changed", "fleet-agent"]
+
+[[check]]
+label = "Release build of the Server"
+run = ["bash", "scripts/check-release-build.sh", "--changed", "fleet-server"]
+
+[[check]]
+label = "Release build of the HA Server"
+run = ["bash", "scripts/check-release-build.sh", "--changed", "fleet-server-ha"]
+
+[[check]]
+label = "Glibc floor of the Client"
+run = ["bash", "scripts/check-glibc-floor.sh"]
+
+[[check]]
+label = "Supply chain"
+run = ["bash", "scripts/check-deny.sh"]
+
+[[check]]
+label = "Fuzzing"
+run = ["bash", "scripts/check-fuzz.sh"]
+
+[[check]]
+label = "Interop with opamp-go and the Collector"
+run = ["bash", "scripts/check-interop.sh"]
+
+[[check]]
+label = "Service smoke test"
+run = ["bash", "scripts/check-service-smoke.sh"]
+
+[[check]]
+label = "G-20 failover and load"
+run = ["bash", "scripts/check-g20.sh"]
+
+[[check]]
+label = "S3 store"
+run = ["bash", "scripts/check-store.sh", "s3"]
+
+[[check]]
+label = "PostgreSQL store"
+run = ["bash", "scripts/check-store.sh", "postgres"]

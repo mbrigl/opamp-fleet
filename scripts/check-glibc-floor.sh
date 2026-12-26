@@ -16,6 +16,13 @@
 # Exit code 0 when every binary keeps to the floor, 1 when one does not or the build fails.
 # It exits 2 on an option it does not read or a root that is no directory.
 
+# The checks job of checks.yml runs the gate with FLEET_GATE_SKIPS_PRODUCT set, and a job of its
+# own runs this check (OPS-product-checks-in-ci-workflow §2).
+if [[ -n "${FLEET_GATE_SKIPS_PRODUCT:-}" ]]; then
+  echo "skipped — a job of its own runs it in CI"
+  exit 0
+fi
+
 set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh

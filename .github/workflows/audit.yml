@@ -45,5 +45,5 @@ jobs:
           tool: cargo-deny@0.20.2
       # The workspace and the fuzz targets, which have a lockfile of their own (fuzz/Cargo.lock).
       - name: cargo deny
-        run: bash scripts/check-all.sh --only "Supply chain"
+        run: bash scripts/check-deny.sh
 

@@ -7,7 +7,7 @@ The dispatcher's part of [`work-tickets`](SKILL.md). A ticket claimed alone is w
 
 1. Where the harness ADR has claims made on a remote, fetch it first
    (`git fetch --prune <remote>`), so the claims of other clones are seen. Run
-   [`scripts/sensor-plan-frontier.sh`](../../../scripts/sensor-plan-frontier.sh). Its frontier is
+   `nuc sense plan-frontier`. Its frontier is
    what may be claimed; the claimed and blocked are not.
 2. Choose. Alone, one ticket. In parallel, only tickets that pass all of these:
    - Its *Mode* says unattended.

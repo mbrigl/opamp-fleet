@@ -1,19 +1,35 @@
 name: CI
 
-# Release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
+# The checks that build the product, each in a job of its own (OPS-product-checks-in-ci-workflow):
+# release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
 # Linux build against glibc 2.28 that hosts receive — and of both Servers on Linux only
-# (docs/SPECIFICATION.md), on the stack of DEV-programs-on-tokio-and-axum. The Client checked and
-# tested on Windows and macOS, and the stores' tests against a real store, are jobs of checks.yml,
-# required checks like the rest of it. The commands MUST match README.md → "Build, Test & Run", the
-# single source of truth.
+# (docs/SPECIFICATION.md), on the stack of DEV-programs-on-tokio-and-axum; the workspace built,
+# tested and linted as a whole; the Client checked and tested on Windows and macOS; the stores'
+# tests against a real S3 and PostgreSQL; and the release tag of each pinned action. Each job runs
+# its script as nuc.toml declares it, without the variable FLEET_GATE_SKIPS_PRODUCT by which the
+# checks job of checks.yml skips it, and the Rust check and the release builds without --changed
+# (DEV-local-gate-scopes-affected-crates). nuc.toml names this workflow under not_gates, so its
+# jobs run their own commands. The jobs rust, client-windows, client-macos, s3-store,
+# postgres-store and actions are required checks. The commands MUST match README.md → "Build,
+# Test & Run", the single source of truth.
 
 on:
   pull_request:
   push:
     branches: [main]
+  # Started by hand on a pushed branch, as checks.yml is.
+  workflow_dispatch:
+  # Once a week against main without a change, as checks.yml runs.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
+
+# Cancel a pull request's superseded runs, as checks.yml does; runs on 'main' are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The Client ships on Linux, macOS, and Windows; the two Servers on Linux only.
@@ -24,24 +40,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: client-linux, os: ubuntu-latest, check: Release build of the Client, binary: target/release/supervisor }
-          - { name: client-windows, os: windows-latest, check: Release build of the Client, binary: target/release/supervisor.exe }
-          - { name: client-macos, os: macos-latest, check: Release build of the Client, binary: target/release/supervisor }
-          - { name: server-linux, os: ubuntu-latest, check: Release build of the Server, binary: target/release/server }
-          - { name: server-ha-linux, os: ubuntu-latest, check: Release build of the HA Server, binary: target/release/server-ha }
+          - { name: client-linux, os: ubuntu-latest, crate: fleet-agent, binary: target/release/supervisor }
+          - { name: client-windows, os: windows-latest, crate: fleet-agent, binary: target/release/supervisor.exe }
+          - { name: client-macos, os: macos-latest, crate: fleet-agent, binary: target/release/supervisor }
+          - { name: server-linux, os: ubuntu-latest, crate: fleet-server, binary: target/release/server }
+          - { name: server-ha-linux, os: ubuntu-latest, crate: fleet-server-ha, binary: target/release/server-ha }
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # check-all.sh needs bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
+      # The scripts need bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
       - name: Install bash
         if: runner.os == 'macOS'
         run: brew install bash
       # Git Bash on Windows: the runner's default shell is PowerShell, where 'bash' may name WSL's.
       - name: Build (release)
         shell: bash
-        run: bash scripts/check-all.sh --only "${{ matrix.check }}"
+        run: bash scripts/check-release-build.sh "${{ matrix.crate }}"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
@@ -77,4 +93,523 @@ jobs:
       # Builds the Client against glibc 2.28 and checks it as the release's Linux rows do.
       - name: Build (release) and check the glibc floor
         shell: bash
-        run: bash scripts/check-all.sh --only "Glibc floor of the Client"
+        run: bash scripts/check-glibc-floor.sh
+
+  actions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check that the release tag of each pinned action still points to its commit
+        run: bash scripts/host/github/check-action-refs.sh --resolve
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup honours rust-toolchain.toml (the pinned release + rustfmt + clippy) on first use.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The token the tests of the Server's keys on a PKCS#11 token run against; check-rust.sh
+      # gives it a configuration of its own and fails a CI run without it.
+      - name: Install SoftHSM2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
+      # The runner of the workspace's tests, at the version the Dev Container installs
+      # (DEV-tests-nextest-events-chromium); scripts/test-check-rust.sh fails where they differ.
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.152
+      # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
+      # found as `chromium` on PATH, so no step installs it
+      # (DEV-tests-nextest-events-chromium §16).
+      - name: Build, test and lint the workspace
+        run: bash scripts/check-rust.sh
+
+  # CLT-installed-service-and-layout: the client carries platform-specific service paths (the Windows SCM shim, launchd
+  # semantics) that a Linux-only lint never compiles. Keep them honest: clippy and tests on the
+  # real platforms. Actual service registration still needs the manual smoke checklist
+  # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.
+  #
+  # Both are required status checks (CONTRIBUTING.md → "Repository settings"), like every job of
+  # this workflow, so these two are plain jobs without a 'name:' or a matrix: a ruleset names a
+  # check by the job's rendered name, and the job id is what scripts/host/github/check-github.sh
+  # compares with the contributing guide.
+  # The script tests fleet-agent and every workspace crate it builds from, read from Cargo's
+  # resolve, so a crate the Client gains runs here without an edit.
+  # It lints fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows
+  # included, and publishes it for macOS (OPS-operator-program-fleetctl).
+  client-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
+      # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.152
+      # Git Bash: the runner's default shell is PowerShell, where 'bash' may name WSL's.
+      - name: Clippy and test
+        shell: bash
+        run: bash scripts/check-client-platform.sh
+      # CLT-install-and-uninstall: install.ps1, rendered as a release renders it, against a
+      # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
+      # A third names the dummy's checksum and a plain-HTTP base: a run that got past the elevation
+      # check is refused there, before any download.
+      - name: Render install.ps1 against a dummy .msi
+        shell: bash
+        run: |
+          set -euo pipefail
+          render="$PWD/packaging/install/render-ps1.sh"
+          dir="$(cygpath -u "$RUNNER_TEMP")/install-ps1"
+          mkdir -p "$dir"
+          cd "$dir"
+          printf 'not an msi\n' > supervisor_0.0.0_windows_amd64.msi
+          sha256sum supervisor_0.0.0_windows_amd64.msi > match
+          printf '%064d  supervisor_0.0.0_windows_amd64.msi\n' 0 > mismatch
+          for sums in match mismatch; do
+            "$render" 0.0.0 https://example.invalid/release "$sums" > "$sums.ps1"
+          done
+          "$render" 0.0.0 http://example.invalid/release match > limited.ps1
+      # Windows PowerShell 5.1 runs it, the oldest PowerShell it supports. The download is replaced
+      # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
+      # runner is elevated, and the dummy is no real package: the installing half is msiexec's
+      # refusal of the dummy, and the arguments it would get.
+      # Verifies: CLT-install-and-uninstall
+      - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # PowerShell scopes dynamically: a function called from the script sees the script's
+          # variables first, so the functions below name the test's with $global:.
+          $global:testDir = Join-Path $env:RUNNER_TEMP 'install-ps1'
+          $global:testDummy = Join-Path $testDir 'supervisor_0.0.0_windows_amd64.msi'
+          $global:testUrl = 'https://example.invalid/release/supervisor_0.0.0_windows_amd64.msi'
+          $global:testTemp = Join-Path $testDir 'temp'
+          $endpoint = 'wss://fleet.example.com:4320/v1/opamp'
+          New-Item -ItemType Directory -Path $testTemp | Out-Null
+          $env:TMP = $testTemp
+          $env:TEMP = $testTemp
+          function Invoke-WebRequest {
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            if ($Uri -ne $global:testUrl) { throw "asked for $Uri" }
+            $global:fetched = $true
+            Copy-Item -LiteralPath $global:testDummy -Destination $OutFile
+          }
+          # msiexec, replaced until the last case: it records what it is given, and whether the
+          # package can be written or deleted while it runs. The script holds it open, sharing
+          # reads only.
+          function Start-Process {
+            param([string]$FilePath, [string[]]$ArgumentList, [switch]$Wait, [switch]$PassThru)
+            $global:started = @($FilePath) + $ArgumentList
+            $package = $ArgumentList[1].Trim('"')
+            if (-not (Test-Path -LiteralPath $package)) { throw "no package at $package" }
+            $global:writable = $true
+            try {
+              [IO.File]::Open($package, 'Open', 'ReadWrite', 'ReadWrite').Dispose()
+            } catch {
+              $global:writable = $false
+            }
+            $global:deletable = $true
+            try {
+              [IO.File]::Delete($package)
+            } catch {
+              $global:deletable = $false
+            }
+            [pscustomobject]@{ ExitCode = 0 }
+          }
+          function Assert-NothingLeft {
+            if (Get-ChildItem -LiteralPath $global:testTemp -Recurse -Filter '*.msi') {
+              throw "an .msi is left in $global:testTemp"
+            }
+          }
+
+          # What the script writes to [Console]::Error, which runs in this process: the writer is
+          # swapped for one the test reads.
+          function Invoke-Captured {
+            param([string]$Script, [hashtable]$Arguments = @{})
+            $writer = New-Object IO.StringWriter
+            $stderr = [Console]::Error
+            [Console]::SetError($writer)
+            try {
+              & (Join-Path $global:testDir $Script) @Arguments
+              $global:code = $LASTEXITCODE
+            } finally {
+              [Console]::SetError($stderr)
+            }
+            $writer.ToString()
+          }
+
+          # Another architecture: refused before any download, naming the release's archives.
+          $global:fetched = $false
+          $global:started = $null
+          $arch = $env:PROCESSOR_ARCHITECTURE
+          $env:PROCESSOR_ARCHITECTURE = 'ARM64'
+          try {
+            $said = Invoke-Captured 'match.ps1'
+          } finally {
+            $env:PROCESSOR_ARCHITECTURE = $arch
+          }
+          $archives = 'supervisor_0.0.0_<os>_<arch>.tar.gz of https://example.invalid/release'
+          if ($global:code -eq 0 -or $global:fetched -or $null -ne $global:started `
+              -or -not $said.Contains($archives)) {
+            throw "ARM64: exit $global:code, msiexec given $global:started, said: $said"
+          }
+
+          # A mirror over plain HTTP: refused before any download.
+          $global:fetched = $false
+          $global:started = $null
+          $env:OPAMP_FLEET_DOWNLOAD_BASE = 'http://example.invalid'
+          try {
+            & (Join-Path $testDir 'match.ps1')
+            $code = $LASTEXITCODE
+          } finally {
+            Remove-Item -LiteralPath Env:OPAMP_FLEET_DOWNLOAD_BASE
+          }
+          if ($code -eq 0 -or $global:fetched -or $null -ne $global:started) {
+            throw "HTTP mirror: exit $code, msiexec given $global:started"
+          }
+
+          # Without elevation: a throwaway standard user runs limited.ps1 in a process of its own,
+          # which the functions above do not reach. The script must refuse at the elevation check.
+          # Past it, limited.ps1's plain-HTTP base refuses before any download, with another
+          # message, and msiexec starts only after a download. The child's output goes to files.
+          $user = 'installps1-limited'
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N')
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          $limitedDir = Join-Path $env:SystemDrive 'installps1-limited'
+          New-LocalUser -Name $user -Password $secure -AccountNeverExpires | Out-Null
+          try {
+            # Users (S-1-5-32-545) may log on; a new account may already be in it.
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $limitedDir | Out-Null
+            Copy-Item -LiteralPath (Join-Path $testDir 'limited.ps1') -Destination $limitedDir
+            icacls $limitedDir /grant "${user}:(OI)(CI)RX" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls: exit $LASTEXITCODE" }
+            $out = Join-Path $testDir 'limited.out'
+            $err = Join-Path $testDir 'limited.err'
+            $credential = New-Object Management.Automation.PSCredential($user, $secure)
+            $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                           '-File', (Join-Path $limitedDir 'limited.ps1'))
+            # The cmdlet, by its module's name: the function above would take the call.
+            $child = Microsoft.PowerShell.Management\Start-Process -FilePath $powershell `
+              -ArgumentList $arguments -Credential $credential -WorkingDirectory $limitedDir `
+              -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+            # An empty file reads as $null; the string holds both either way.
+            $said = "$(Get-Content -Raw -LiteralPath $out)$(Get-Content -Raw -LiteralPath $err)"
+            Write-Output "without elevation: exit $($child.ExitCode), said: $said"
+            if ($child.ExitCode -eq 0 -or -not $said.Contains('run it as an administrator') `
+                -or $said.Contains('downloading') -or $said.Contains('not HTTPS')) {
+              throw "without elevation: exit $($child.ExitCode), said: $said"
+            }
+          } finally {
+            Remove-LocalUser -Name $user
+            if (Test-Path -LiteralPath $limitedDir) {
+              Remove-Item -LiteralPath $limitedDir -Recurse -Force
+            }
+          }
+
+          # A mismatch: downloaded, removed, never handed to msiexec, and a non-zero exit.
+          $global:fetched = $false
+          & (Join-Path $testDir 'mismatch.ps1') -Endpoint $endpoint
+          if ($LASTEXITCODE -eq 0 -or -not $global:fetched -or $null -ne $global:started) {
+            throw "mismatch: exit $LASTEXITCODE, msiexec given $global:started"
+          }
+          Assert-NothingLeft
+
+          # An -Endpoint with a character no URL holds: refused before any download. A quote would
+          # pass further properties; a space and a line break have no place in a URL, a final one
+          # included, before which .NET's `$` would match.
+          $bads = @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx", "$endpoint`n")
+          foreach ($bad in $bads) {
+            $global:fetched = $false
+            $global:started = $null
+            & (Join-Path $testDir 'match.ps1') -Endpoint $bad
+            if ($LASTEXITCODE -eq 0 -or $global:fetched -or $null -ne $global:started) {
+              throw "endpoint ${bad}: exit $LASTEXITCODE, msiexec given $global:started"
+            }
+          }
+
+          # CLT-install-and-uninstall: -FleetFiles and -BootstrapPasswordFile, each refused before
+          # any download, by the check its message names: without -Endpoint, the password file
+          # without -FleetFiles, with a quote, a line break or another control character, as a
+          # relative path that exists from the working directory, or where it names nothing of
+          # its kind.
+          $fleet = Join-Path $testDir 'fleet files'
+          New-Item -ItemType Directory -Path $fleet | Out-Null
+          $passFile = Join-Path $fleet 'bootstrap.pass'
+          Set-Content -LiteralPath $passFile -Value 'not a password of any fleet'
+          $needsEndpoint = 'needs -Endpoint'
+          $quote = 'holds a quote or a control character'
+          $absolute = 'must name an absolute path'
+          $refusals = @(
+            @{ Said = "-FleetFiles $needsEndpoint"; With = @{ FleetFiles = $fleet } },
+            @{ Said = "-BootstrapPasswordFile $needsEndpoint"
+               With = @{ BootstrapPasswordFile = $passFile } },
+            @{ Said = '-BootstrapPasswordFile needs -FleetFiles'
+               With = @{ Endpoint = $endpoint; BootstrapPasswordFile = $passFile } },
+            @{ Said = "-FleetFiles $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`"" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`r`n" } },
+            @{ Said = "-FleetFiles $absolute"; With = @{ Endpoint = $endpoint; FleetFiles = 'fleet files' } },
+            @{ Said = "-BootstrapPasswordFile $absolute"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = 'fleet files\bootstrap.pass' } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = (Join-Path $testDir 'no such directory') } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = (Join-Path $fleet 'no such file') } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = $passFile } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = $fleet } }
+          )
+          # The relative paths name what exists from here, so only the absolute-path check refuses
+          # them.
+          Push-Location $testDir
+          try {
+            foreach ($refusal in $refusals) {
+              $global:fetched = $false
+              $global:started = $null
+              $said = Invoke-Captured 'match.ps1' $refusal.With
+              if ($global:code -eq 0 -or $global:fetched -or $null -ne $global:started `
+                  -or -not $said.Contains("install.ps1: $($refusal.Said)")) {
+                $named = ($refusal.With.GetEnumerator() |
+                  ForEach-Object { "-$($_.Key) $($_.Value)" }) -join ' '
+                throw "${named}: exit $global:code, msiexec given $global:started, said: $said"
+              }
+            }
+          } finally {
+            Pop-Location
+          }
+
+          # Both, with the directory's trailing backslash: msiexec gets ENDPOINT, FLEETFILES and
+          # BOOTSTRAPPASSWORDFILE, the paths as given, and no other property.
+          & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -FleetFiles "$fleet\" `
+            -BootstrapPasswordFile $passFile
+          if ($LASTEXITCODE -ne 0) { throw "fleet files: exit $LASTEXITCODE" }
+          $started = $global:started
+          if ($started.Count -ne 8 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
+              -or $started[2] -notlike "`"$testTemp\*\supervisor_0.0.0_windows_amd64.msi`"" `
+              -or $started[3] -ne '/qn' -or $started[4] -ne '/norestart' `
+              -or $started[5] -ne "ENDPOINT=`"$endpoint`"" `
+              -or $started[6] -ne "FLEETFILES=`"$fleet\`"" `
+              -or $started[7] -ne "BOOTSTRAPPASSWORDFILE=`"$passFile`"") {
+            throw "msiexec was given: $($started -join ' ')"
+          }
+          Assert-NothingLeft
+
+          # A match: msiexec gets the file, /qn, /norestart and the two properties asked for, and
+          # nothing else, and the file cannot be written or deleted while msiexec runs.
+          & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -NoSelfUpdate
+          if ($LASTEXITCODE -ne 0) { throw "match: exit $LASTEXITCODE" }
+          $started = $global:started
+          if ($started.Count -ne 7 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
+              -or $started[2] -notlike "`"$testTemp\*\supervisor_0.0.0_windows_amd64.msi`"" `
+              -or $started[3] -ne '/qn' -or $started[4] -ne '/norestart' `
+              -or $started[5] -ne "ENDPOINT=`"$endpoint`"" -or $started[6] -ne 'SELFUPDATE=0') {
+            throw "msiexec was given: $($started -join ' ')"
+          }
+          if ($global:writable) { throw 'the .msi could be written while msiexec ran' }
+          if ($global:deletable) { throw 'the .msi could be deleted while msiexec ran' }
+          Assert-NothingLeft
+
+          # The real msiexec refuses the dummy, and the script exits with msiexec's code. That is
+          # 1620, an invalid package: msiexec read the file the script holds. A file it could not
+          # open would be 1619. 1618 says another installation is in progress on the runner: the
+          # run is tried again, up to five times, 30 seconds apart.
+          Remove-Item -LiteralPath function:Start-Process
+          foreach ($try in 1..5) {
+            & (Join-Path $testDir 'match.ps1')
+            $code = $LASTEXITCODE
+            if ($code -ne 1618) { break }
+            Write-Output "msiexec is busy with another installation (try $try); waiting"
+            Start-Sleep -Seconds 30
+          }
+          if ($code -ne 1620) { throw "msiexec on the dummy: exit $code" }
+          Write-Output "msiexec refused the dummy with $code, and install.ps1 exited with it"
+          Assert-NothingLeft
+          exit 0
+
+  client-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
+      # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.152
+      # The scripts need bash 4.4 or later (NUC-checks-are-bash §1), and macOS ships 3.2.
+      - name: Install bash
+        run: brew install bash
+      # macOS configures 127.0.0.1 alone; hivevm-transport's named-address test connects from 127.0.0.7.
+      - name: Alias a second loopback address
+        run: sudo ifconfig lo0 alias 127.0.0.7 up
+      - name: Clippy and test
+        run: bash scripts/check-client-platform.sh
+
+  # SRV-state-stores-contract-pair §20: the S3 store's tests, which a plain `cargo test` skips, run here against a
+  # rustfs service, its image pinned by digest. The key pair is the throwaway one of this job's
+  # own container, not a secret. The tests make a prefix of their own and leave the bucket empty.
+  s3-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      rustfs:
+        image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+        env:
+          RUSTFS_ACCESS_KEY: fleet-ci
+          RUSTFS_SECRET_KEY: fleet-ci-secret
+        ports:
+          - 9000:9000
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Create the bucket
+        # The Server creates none (SRV-state-stores-contract-pair §16). curl signs the request itself; the service
+        # may still be starting, so the first attempts are allowed to fail.
+        run: |
+          empty="$(printf '' | sha256sum | cut -d' ' -f1)"
+          for _ in $(seq 1 30); do
+            if curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user fleet-ci:fleet-ci-secret \
+                -H "x-amz-content-sha256: $empty" -X PUT http://127.0.0.1:9000/fleet; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "rustfs did not create the bucket" >&2
+          exit 1
+      - name: Write the secret key file
+        run: (umask 077 && printf '%s' fleet-ci-secret > "$RUNNER_TEMP/s3-secret")
+      # Skipped is not passed: the store is named, so every S3 test must reach it.
+      - name: Test against rustfs
+        env:
+          FLEET_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+          FLEET_TEST_S3_BUCKET: fleet
+          FLEET_TEST_S3_ACCESS_KEY_ID: fleet-ci
+          FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE: ${{ runner.temp }}/s3-secret
+        run: bash scripts/check-store.sh s3
+
+  postgres-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A bucket beside the database, for the test of a Server on PostgreSQL and S3, which keeps
+    # nothing on its disk (SRV-state-stores-contract-pair §1).
+    services:
+      rustfs:
+        image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+        env:
+          RUSTFS_ACCESS_KEY: fleet-ci
+          RUSTFS_SECRET_KEY: fleet-ci-secret
+        ports:
+          - 9000:9000
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The token the tests of several instances on one PKCS#11 token run against.
+      - name: Install SoftHSM2
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
+      - name: Start PostgreSQL with TLS
+        # The connection the Server makes: TLS 1.3, the database's certificate verified against
+        # the CA made here and its name checked (SRV-state-stores-contract-pair §24). Started by `docker run`
+        # rather than as a service, so that it starts after its certificate is made.
+        run: |
+          set -euo pipefail
+          certs="$RUNNER_TEMP/postgres-tls"
+          mkdir -p "$certs"
+          cd "$certs"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
+            -subj "/CN=fleet CI database CA" -keyout ca.key -out ca.pem
+          openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+            -subj "/CN=localhost" -keyout server.key -out server.csr
+          printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' > ext.cnf
+          openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 \
+            -extfile ext.cnf -out server.pem
+          # PostgreSQL reads its key only when the server's account owns it, alone.
+          sudo chown 999:999 server.key server.pem
+          sudo chmod 600 server.key
+          docker run -d --name postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_USER=fleet -e POSTGRES_PASSWORD=fleet-ci -e POSTGRES_DB=fleet \
+            -v "$certs/server.pem:/tls/server.pem:ro" -v "$certs/server.key:/tls/server.key:ro" \
+            postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
+            -c ssl=on -c ssl_cert_file=/tls/server.pem -c ssl_key_file=/tls/server.key \
+            -c ssl_min_protocol_version=TLSv1.3
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready --host 127.0.0.1 --username fleet --dbname fleet; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs postgres >&2
+          exit 1
+      - name: Write the password file
+        run: (umask 077 && printf '%s' fleet-ci > "$RUNNER_TEMP/postgres-password")
+      - name: Create the bucket
+        run: |
+          empty="$(printf '' | sha256sum | cut -d' ' -f1)"
+          for _ in $(seq 1 30); do
+            if curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 --user fleet-ci:fleet-ci-secret \
+                -H "x-amz-content-sha256: $empty" -X PUT http://127.0.0.1:9000/fleet; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "rustfs did not create the bucket" >&2
+          exit 1
+      - name: Write the secret key file
+        run: (umask 077 && printf '%s' fleet-ci-secret > "$RUNNER_TEMP/s3-secret")
+      # Both images of packaging/container/Containerfile, around the binary of the tests' own
+      # profile. The tests run the Server's read-only and with no volume
+      # (SRV-state-stores-contract-pair §1). The debug information is stripped, so the images stay
+      # small. They stay in the runner's Docker; nothing is pushed.
+      - name: Build the Servers' images
+        run: |
+          set -euo pipefail
+          cargo build -p fleet-server -p fleet-server-ha --bin server --bin server-ha --locked
+          mkdir -p "$RUNNER_TEMP/image"
+          for program in server server-ha; do
+            strip -o "$RUNNER_TEMP/image/$program-linux-amd64" "target/debug/$program"
+            docker build --file packaging/container/Containerfile --target "$program" \
+              --tag "opamp-fleet-$program:ci" "$RUNNER_TEMP/image"
+            docker run --rm "opamp-fleet-$program:ci" --version
+          done
+      - name: Test against PostgreSQL
+        # Over TLS against the CA above; each test works in a schema of its own
+        # (SRV-state-stores-contract-pair §25). Skipped is not passed: the database is named, so every PostgreSQL
+        # test must reach it.
+        env:
+          FLEET_TEST_POSTGRES_HOST: 127.0.0.1
+          FLEET_TEST_POSTGRES_PORT: "5432"
+          FLEET_TEST_POSTGRES_DBNAME: fleet
+          FLEET_TEST_POSTGRES_USER: fleet
+          FLEET_TEST_POSTGRES_PASSWORD_FILE: ${{ runner.temp }}/postgres-password
+          FLEET_TEST_POSTGRES_CA_FILE: ${{ runner.temp }}/postgres-tls/ca.pem
+          FLEET_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+          FLEET_TEST_S3_BUCKET: fleet
+          FLEET_TEST_S3_ACCESS_KEY_ID: fleet-ci
+          FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE: ${{ runner.temp }}/s3-secret
+          FLEET_TEST_SERVER_IMAGE: opamp-fleet-server-ha:ci
+        run: bash scripts/check-store.sh postgres

@@ -27,17 +27,17 @@ The reviewer runs in a context that did not write the change and is handed only:
 - [`docs/CONVENTIONS.md`](../../../docs/CONVENTIONS.md);
 - the golden path named in [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md);
 - the ADRs in force whose *Applies to* the diff touches: those that name a path of the diff, as
-  [`scripts/sensor-binding-adrs.sh`](../../../scripts/sensor-binding-adrs.sh) `--sections`
+  `nuc sense binding-adrs` `--sections`
   lists them with the parts a session reads, and those whose *Applies to* is prose, which it
   prints from the ADR files, the `NUC-` ones included;
 - for each of those ADRs that chose a concept of the catalogue in
   [`propose-adr`](../propose-adr/concepts/README.md), that entry's *Does not fit* and *The rule a
   test decides*: what the tests decide is checked there, and the rest is checked here;
 - the output of the sensors the toolchain ADR names, and of
-  [`scripts/check-all.sh`](../../../scripts/check-all.sh) `--verbose`, whose tests-kept sensor
+  `nuc gate` `--verbose`, whose tests-kept sensor
   lists the test files deleted and the skip markers added since the base;
-- the report of [`scripts/sensor-plain-rules.sh`](../../../scripts/sensor-plain-rules.sh) on the
-  change's commits, run by itself: `check-all.sh` passes a long sentence outside a proposed
+- the report of `nuc sense plain-rules` on the
+  change's commits, run by itself: `nuc gate` passes a long sentence outside a proposed
   project ADR, and its report stands among a long output;
 - for a normalization, its map and its clause table, and the record at the base commit
   ([NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
@@ -81,11 +81,11 @@ not met, or met by a test that does not decide it. Scope the task did not ask fo
    applies, in its order. Of the tests, also whether they take their expected values from the
    criterion rather than from the code under test.
 3. The conventions, the ADRs, and the sensor output. A sensor finding the implementer suppressed
-   is a finding here. A script that enters or leaves the runner or an `On instruction:`
-   line is searched across documents: two stale mentions slipped by.
+   is a finding here. A check that enters or leaves `nuc.toml`, or a script that runs on
+   instruction, is searched across documents: two stale mentions slipped by.
 4. Of each statement the change adds to the rules, whether it is one sentence
    ([`AGENTS.md` §4](../../../AGENTS.md#4-working-style)). Each sentence the plain-rules report
-   names on a line the change adds to a proposed project ADR fails `check-all.sh` and must be
+   names on a line the change adds to a proposed project ADR fails `nuc gate` and must be
    split. In an accepted project ADR it is a lesser finding: only a superseding ADR or a
    normalization shortens it.
 5. Last, the *Doubts*, in their four fields:
@@ -119,14 +119,14 @@ It gives no account of what is in order, and it applies no fixes. For example:
 
 ```markdown
 **Does it do what was asked?**
-1. Must fix — `scripts/foo.sh:42`: criterion 2 is met by a test that does not decide it.
+1. Must fix — `src/foo.sh:42`: criterion 2 is met by a test that does not decide it.
    Scenario: an empty input still exits 0.
 
 **Does it meet the bar?**
-2. Must fix — `scripts/foo.sh:57`: the `--force` flag nothing asked for; delete it.
+2. Must fix — `src/foo.sh:57`: the `--force` flag nothing asked for; delete it.
    Scenario: a caller passes `--force` and skips the check.
    Class: an option that skips a check. Looked at `foo.sh` only, not at the other scripts.
-3. Lesser — `scripts/test-foo.sh:12`: the expected value is copied from the output, not the
+3. Lesser — `src/test-foo.sh:12`: the expected value is copied from the output, not the
    criterion.
 
 **Could not verify:** the timing claim under *Unsure*; no measure was handed over.

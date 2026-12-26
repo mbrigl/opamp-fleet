@@ -38,7 +38,7 @@ Before any non-trivial work, the agent must read the decisions that bind it. Of 
 read only what the work needs.
 
 1. **The ADRs.** The agent must run
-   [`scripts/sensor-binding-adrs.sh`](scripts/sensor-binding-adrs.sh) `--sections`, with a
+   `nuc sense binding-adrs` `--sections`, with a
    `--path` for each path the work will touch while nothing has changed yet. It must read what
    the sensor prints and match the prose it lists against the work by hand.
    - Accepted ADRs are binding
@@ -115,7 +115,7 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   - The author must state a duty with *must* or *must not*, and a permission with *may*. *Should*,
     *could*, *might*, and *ideally* leave the reader guessing.
 
-  [`scripts/sensor-plain-rules.sh`](scripts/sensor-plain-rules.sh) reports what breaks this on
+  `nuc sense plain-rules` reports what breaks this on
   the lines a change adds. With `--require`, it fails on a project ADR, under the keys `rules/`
   ([NUC-documents-are-fixed](docs/adr/NUC-documents-are-fixed.md), *Enforcement*).
 - **Plan work larger than one session:**
@@ -160,7 +160,7 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
 
 - **A change is done only when it builds, its tests pass, and linters and formatters are clean,**
   locally and in CI. Nobody may hand off a red change or propose merging it.
-- **Run [`scripts/check-all.sh`](scripts/check-all.sh) before pushing.** It runs the repository's
+- **Run `nuc gate` before pushing.** It runs the repository's
   checks and the build, test, and lint commands of the README's **Build, Test & Run** section.
   CI runs the same on every pull request. Where `nuc` is installed, the git hooks run the checks
   before a commit, a merge, and a push ([NUC-checks-are-bash §6](docs/adr/NUC-checks-are-bash.md)).
@@ -190,7 +190,7 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
     `Reviewed-base:` name what the review saw, and the review binds while the branch keeps both.
     [NUC-main-only-via-pr §8](docs/adr/NUC-main-only-via-pr.md) decides this and which change
     gets a light review.
-    [`scripts/sensor-review-binding.sh`](scripts/sensor-review-binding.sh) lists each commit the
+    `nuc sense review-binding` lists each commit the
     review did not see.
   - A sensor reports and fails nothing until a decision makes it a check
     ([NUC-checks-are-bash §4](docs/adr/NUC-checks-are-bash.md)).

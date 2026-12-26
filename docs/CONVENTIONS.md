@@ -28,7 +28,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   that meets it. A case expects a key, a rule identifier and a reason word that the message ends
   in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that
   rewording a message breaks no port. That a check has a table and its self-test reads it is the
-  rule `docs/check-tables` of `scripts/check-docs.sh`.
+  rule `docs/check-tables`.
 - **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
   or a process, since a case timed in seconds breaks on a loaded runner, as one of the runner's did
   (#78). A time bound only fails a run that hangs.
@@ -78,7 +78,7 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
   it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address
-  the `client-macos` job of `checks.yml` aliases to `lo0`. It waits for an event that cannot
+  the `client-macos` job of `ci.yml` aliases to `lo0`. It waits for an event that cannot
   reverse, never for a first `Pending`, and states the platforms on which a full buffer holds.
   Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21, f9ca7ac9a,
   e7293c985), or raced under load (97b3f88db, f28bee294). A test that provokes a failed move
@@ -158,3 +158,8 @@ none. Few entries that hold beat many that are skimmed; which go is
   `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
   certificate's PEM carried now and then. It was filed as a possible leak (64bd85c46) and was a
   defect of the test (c19900e50).
+- **A skill points at the gate's sensor line** — a skill reads a sensor from its line in
+  `nuc gate --verbose`, and names `nuc sense <name>` only to pass another option, to run it on
+  instruction, to read its report apart from the gate's, as the plain-rules sensor is (#104), or
+  to read it in a loop where a run of the gate costs many times the sensor's, as the dispatcher
+  reads the frontier once per wave.

@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Start PostgreSQL with TLS
-        # As the postgres-store job of checks.yml starts it: TLS 1.3, the certificate verified
+        # As the postgres-store job of ci.yml starts it: TLS 1.3, the certificate verified
         # against the CA made here and its name checked (SRV-state-stores-contract-pair §24).
         run: |
           set -euo pipefail
@@ -100,4 +100,4 @@ jobs:
           FLEET_TEST_S3_BUCKET: fleet
           FLEET_TEST_S3_ACCESS_KEY_ID: fleet-ci
           FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE: ${{ runner.temp }}/s3-secret
-        run: bash scripts/check-all.sh --only "G-20 failover and load"
+        run: bash scripts/check-g20.sh

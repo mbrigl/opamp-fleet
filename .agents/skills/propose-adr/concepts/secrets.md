@@ -27,7 +27,7 @@ repository's configuration does and where it stops.
 
 - A scanner as the only measure: it finds a secret after it was written, and rotation is still
   the remedy.
-- A regex scan written by hand in `scripts/`: false confidence, it misses most real leaks.
+- A regex scan written by hand: false confidence, it misses most real leaks.
 - A secret manager for a project with two credentials and one developer: an operation to run for
   nothing.
 

@@ -12,8 +12,7 @@ when an ADR is written, how it is developed, who flips its status, and that an a
 immutable. [NUC-adrs-are-named-by-category](NUC-adrs-are-named-by-category.md) decides how it is
 named, cited, superseded, and indexed. [NUC-base-is-fixed](NUC-base-is-fixed.md) decides the fixed
 base. This section carries only the mechanics of the record;
-[`scripts/check-docs.sh`](../../scripts/check-docs.sh) names in its header which of them it
-verifies.
+the rules `docs/adr-` hold them.
 
 - **File.** Copy [`template.md`](template.md) to `<CAT>-<slug>.md` and head it
   `# <CAT>-<slug>: <title>`, the category from the [list](#categories). The identifier follows

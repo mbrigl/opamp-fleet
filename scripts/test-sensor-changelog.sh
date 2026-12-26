@@ -11,10 +11,10 @@
 # fix to Cargo.lock and to a crate's static/, a breaking change of another type by '!' and by its
 # footer, commits of the types refactor, test, docs and chore, a fix that touches only tests,
 # docs/ or scripts/, a merge that brings in a fix, nothing to compare, and a base or a head that
-# does not resolve. Last, the hand-off form's 'CHANGELOG.md:' line and the two lines of
-# scripts/check-all.sh that run the sensor.
+# does not resolve. Last, the hand-off form's 'CHANGELOG.md:' line and the two tables of
+# nuc.toml that declare the sensor.
 #
-# Inputs: scripts/sensor-changelog.sh scripts/lib/ scripts/check-all.sh .agents/skills/review/handoff.md
+# Inputs: scripts/sensor-changelog.sh scripts/lib/ nuc.toml .agents/skills/review/handoff.md
 #
 # Usage:
 #     scripts/test-sensor-changelog.sh
@@ -163,10 +163,9 @@ check "the hand-off form has a 'CHANGELOG.md:' line under Documents and decision
   grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Documents and decisions/,/^## /p' \
     "$ROOT/.agents/skills/review/handoff.md")
 # shellcheck disable=SC2016 # the line's range is the text the runner holds, not expanded here
-check "check-all.sh runs the sensor" grep -qxF -- 'run "Changelog sensor" scripts/sensor-changelog.sh "${range_base[@]}"' \
-  "$ROOT/scripts/check-all.sh"
-check "check-all.sh runs the self-test" \
-  grep -qx -- 'run "Changelog sensor self-test" scripts/test-sensor-changelog.sh' \
-  "$ROOT/scripts/check-all.sh"
+check "nuc.toml declares the sensor, which reads its default base" \
+  declared "Changelog sensor" bash scripts/sensor-changelog.sh
+check "nuc.toml declares the self-test" \
+  declared "Changelog sensor self-test" bash scripts/test-sensor-changelog.sh
 
 summary "Changelog sensor self-test"

@@ -174,11 +174,11 @@ A project may choose:
 
 ## Enforcement
 
-[`scripts/check-docs.sh`](../../scripts/check-docs.sh) holds clause 3, and its self-test cites
+`scripts/check-docs.sh` holds clause 3, and its self-test cites
 this ADR. Its rule `docs/links` fails on a relative link that does not resolve. Its rule
 `docs/section-refs` fails on a section reference that names no section of the rule file.
 
-[`scripts/sensor-plain-rules.sh`](../../scripts/sensor-plain-rules.sh) holds clause 5 and the
+`scripts/sensor-plain-rules.sh` holds clause 5 and the
 writing rule of the rule file ([`AGENTS.md` §4](../../AGENTS.md#4-working-style)) on the lines a
 change adds to the rules. Its self-test cites this ADR. It reports each soft modal verb, each
 word an _Avoid:_ list names, and each sentence over 25 words. `scripts/check-all.sh` runs it with

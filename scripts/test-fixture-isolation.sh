@@ -9,9 +9,9 @@
 # sentinel's config, index, refs and HEAD must come out as they went in.
 #
 # The inputs are the self-tests it runs, and what each of them reads: its check or sensor, the
-# libraries, the hooks, the fixture tables, and the files of the tree they copy or read.
+# libraries, the fixture tables, and the files of the tree they copy or read.
 #
-# Inputs: scripts/test-git-hooks.sh scripts/test-sensor-revision-due.sh scripts/test-sensor-tests-kept.sh scripts/test-check-docs.sh scripts/test-check-traceability.sh scripts/test-sensor-review-binding.sh scripts/sensor-revision-due.sh scripts/sensor-tests-kept.sh scripts/check-docs.sh scripts/check-traceability.sh scripts/sensor-review-binding.sh scripts/lib/ scripts/fixtures/ .githooks/ .gitattributes .agents/skills/propose-adr/concepts/toolchain.md docs/adr/NUC-checks-are-bash.md
+# Inputs: scripts/test-sensor-changelog.sh scripts/test-sensor-implements-adrs.sh scripts/test-sensor-cited-commits.sh scripts/test-sensor-timed-waits.sh scripts/test-check-moved-paths.sh scripts/test-check-comment-width.sh scripts/test-check-named-tests.sh scripts/sensor-changelog.sh scripts/sensor-implements-adrs.sh scripts/sensor-cited-commits.sh scripts/sensor-timed-waits.sh scripts/check-moved-paths.sh scripts/check-comment-width.sh scripts/check-named-tests.sh scripts/lib/ scripts/fixtures/ .agents/skills/review/handoff.md
 #
 # Usage:
 #     scripts/test-fixture-isolation.sh
@@ -24,9 +24,12 @@ mapfile -t git_env < <(git rev-parse --local-env-vars)
 unset "${git_env[@]}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The project's own self-tests that build throwaway git repositories; those of the template left
+# with its scripts/ at template release v0.15.0.
 SELF_TESTS=(
-  test-git-hooks.sh test-sensor-revision-due.sh test-sensor-tests-kept.sh test-check-docs.sh
-  test-check-traceability.sh test-sensor-review-binding.sh
+  test-sensor-changelog.sh test-sensor-implements-adrs.sh test-sensor-cited-commits.sh
+  test-sensor-timed-waits.sh test-check-moved-paths.sh test-check-comment-width.sh
+  test-check-named-tests.sh
 )
 
 work="$(mktemp -d)"

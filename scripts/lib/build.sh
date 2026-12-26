@@ -1,9 +1,9 @@
 # shellcheck shell=bash
-# What a script that builds with Cargo does first in a run of the gate, whether 'nuc gate' or
-# scripts/check-all.sh started it: neither can do it for the script, since 'nuc gate' reads only
-# the 'run' lines of the list. Sourced after scripts/lib/root.sh, whose enter_root stands in the
-# root of the checkout. A script started by hand, outside a run, does none of it, nor does
-# a job of CI, which builds one thing from a fresh checkout.
+# What a script that builds with Cargo does first in a run of the gate, started by 'nuc gate': the
+# gate cannot do it for the script, since it reads only the 'run' lines of nuc.toml. Sourced after
+# scripts/lib/root.sh, whose enter_root stands in the root of the checkout. A script started by
+# hand, outside a run, does none of it, nor does a job of CI, which builds one thing from a fresh
+# checkout.
 #
 #   space    A full disk fails the build with a linker bus error or ENOSPC, which reads as a
 #            failure of the code. So the first build of a run reads the free space of the file
@@ -86,7 +86,7 @@ build_first() {
 # holds the gate's lock and by the second it started, since a process id comes back. The lock and
 # the state lie in the git directory of the checkout, and the lock goes when the script ends.
 enter_build() {
-  local holder="${NUC_GATE_LOCK_HOLDER:-${CHECK_ALL_LOCK_HOLDER:-}}" dir run state
+  local holder="${NUC_GATE_LOCK_HOLDER:-}" dir run state
   [[ -n "$holder" && "${CI:-}" != true ]] || return 0
   dir="$(git rev-parse --absolute-git-dir)/build-gate"
   mkdir -p "$dir"

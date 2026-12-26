@@ -41,7 +41,7 @@ scope_paths() {
     WHOLE="no merge base with origin/main or main"
     return 0
   fi
-  # NUL-separated, as scripts/check-all.sh reads them: on lines, git quotes a special character.
+  # NUL-separated: on lines, git quotes a special character.
   mapfile -d '' -t CHANGED < <(git diff -z --name-only --no-renames "$base" --
     git ls-files -z --others --exclude-standard)
   for path in ${CHANGED[@]+"${CHANGED[@]}"}; do

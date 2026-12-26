@@ -41,7 +41,9 @@ adapter, which a project on another host deletes.
 4. **One CI job.** The host's CI runs the list of `scripts/check-all.sh` in one job, with the range
    of the pull request, by `nuc gate --ci` or by the runner itself. A project sets its toolchain
    up as steps of that job, or makes the job a matrix. The required checks name that job, or its
-   matrix entries.
+   matrix entries. The step that runs the list has no `if:`, `continue-on-error:`, `shell:`, or
+   `working-directory:` of its own, and its job has no `if:`, `continue-on-error:`, or `needs:`. A
+   gate that is skipped, or that fails and still passes, decides nothing.
 5. **Boundary.** A core script must not call the host's CLI or name the adapter's directory. The
    boundary check holds this under its own key.
 6. **Another host.** A project on another host deletes the GitHub adapter. It writes one CI file

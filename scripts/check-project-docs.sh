@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #
-# Documentation checks of this project's own, beside the template's scripts/check-docs.sh.
+# Documentation checks of this project's own, beside the docs rules of nuc check.
 #
-# The rules below stood in scripts/check-docs.sh until the design revision of 2026-11-19 moved
-# them here, so that the template's file is the template's again and the take-up of a template
-# release replaces it whole. The template's checks offer no point where a project's rule runs on
-# what they have parsed, so this script reads the documents again for itself: the text files of
-# the repository and the Status line of each ADR. Each check is named by its rule key, which every
-# finding it reports ends in, '[<key>:<reason>]', and which its function carries,
-# 'check_<name>() {  # <key>', as in scripts/check-docs.sh, so that the binding ADRs sensor routes
+# The rules below stood in the template's scripts/check-docs.sh until the design revision of
+# 2026-11-19 moved them here, so that the template's file was the template's again; template release
+# v0.15.0 moved the template's rules into nuc. Those rules offer no point where a project's rule
+# runs on what they have parsed, so this script reads the documents again for itself: the text files
+# of the repository and the Status line of each ADR. Each check is named by its rule key, which
+# every finding it reports ends in, '[<key>:<reason>]', and which its function carries,
+# 'check_<name>() {  # <key>', as the template's checks did, so that the binding ADRs sensor routes
 # a change by it. The keys keep the area 'docs/' they had there.
 #
 #   docs/named-sections
@@ -41,11 +41,11 @@
 #      'bullet', 'step', 'section', the older word 'clause', or the section sign after a link,
 #      before a number and after an identifier, and 'clause N of' an identifier. The base's own text
 #      is the template's, and only its clause numbers are read. An identifier that names no ADR is
-#      the rule docs/adr-refs' of scripts/check-docs.sh. Superseded and rejected ADRs are not read,
+#      the rule docs/adr-refs' of nuc check. Superseded and rejected ADRs are not read,
 #      nor is the template.
 #
-# Pure bash + coreutils/grep/sed/awk/find, plus git to enumerate the repository's files, as
-# scripts/check-docs.sh needs (NUC-checks-are-bash §1).
+# Pure bash + coreutils/grep/sed/awk/find, plus git to enumerate the repository's files
+# (NUC-checks-are-bash §1).
 #
 # Usage:
 #     scripts/check-project-docs.sh [--root <dir>]
@@ -71,8 +71,8 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 ADR_DIR="$ROOT/docs/adr"
 ADR_INDEX="$ADR_DIR/README.md"
 
-# TEXT_FILES — every text file the repository consists of, absolute paths, sorted, collected as
-# scripts/check-docs.sh collects them: tracked files plus new, not-yet-added ones, minus everything
+# TEXT_FILES — every text file the repository consists of, absolute paths, sorted, collected as the
+# docs rules of nuc check collect them: tracked files plus new, not-yet-added ones, minus everything
 # .gitignore excludes, and a plain walk outside a work tree. grep -I drops a binary file.
 TEXT_FILES=()
 collect_text_files() {
@@ -107,7 +107,7 @@ read_adrs() {
 }
 
 # is_inactive_adr <file> — true for an ADR whose status is ⚪ superseded or 🔴 rejected, as
-# scripts/check-docs.sh reads it: both describe a repository state that does not exist, so their
+# nuc check reads it: both describe a repository state that does not exist, so their
 # references are not held against the tree.
 is_inactive_adr() {
   [[ "$1" == "$ADR_DIR"/* ]] || return 1
@@ -144,7 +144,7 @@ check_named_sections() {  # docs/named-sections
   local file lineno up name heading rel doc
   while IFS=$'\x1f' read -r file lineno up name heading; do
     # '<Heading>' is the placeholder a sentence about these references writes, as '<CAT>' is
-    # for an ADR's category (docs/links of scripts/check-docs.sh).
+    # for an ADR's category (docs/links of nuc check).
     [[ "$heading" == '<'*'>' ]] && continue
     rel="${file#"$ROOT"/}"
     f="${file%/*}"
