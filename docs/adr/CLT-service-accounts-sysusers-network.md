@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager/`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/platform/win32.rs` and `crates/fleet-agent/src/platform/win32/`, the no-follow adapter `crates/hivevm-nofollow/src/lib.rs` and the state the Client keeps through it in `crates/fleet-agent/src/platform/storage.rs`, `crates/fleet-agent/src/connection/csr.rs`, `crates/fleet-agent/src/connection/settings.rs` and `crates/fleet-agent/src/connection/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config/init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/observability/logging.rs`, the lint of the maintainer scripts in `scripts/check-shell-lint.sh` and its self-test `scripts/test-check-shell-lint.sh`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
+- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager/`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/platform/win32.rs` and `crates/fleet-agent/src/platform/win32/`, the no-follow adapter `crates/hivevm-nofollow/src/lib.rs` and the state the Client keeps through it in `crates/fleet-agent/src/platform/storage.rs`, `crates/fleet-agent/src/connection/csr.rs`, `crates/fleet-agent/src/connection/settings.rs` and `crates/fleet-agent/src/connection/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config/init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/observability/logging.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
 - **Supersedes:** [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)
 
 ## Context
@@ -11,9 +11,9 @@
 **Why this successor.** Template release v0.15.0 removes `scripts/check-shell.sh`, which linted the
 Linux packages' maintainer scripts. `scripts/check-shell-lint.sh` lints them now, as `nuc.toml`
 declares it. This ADR restates CLT-accounts-network-and-sysusers with that change, and changes
-nothing else it decided. Its *Enforcement* names that check, and its *Applies to* names it too. It
-cites CLT-install-uninstall-scripts where it cited the ADR CLT-install-uninstall-scripts supersedes.
-It splits each sentence that ran past 25 words, with its meaning kept.
+nothing else it decided. Its *Enforcement* names that check. It cites CLT-install-uninstall-scripts
+where it cited the ADR CLT-install-uninstall-scripts supersedes. It splits each sentence that ran
+past 25 words, with its meaning kept.
 
 The Client runs as a system service. Every program its Supervisors start runs under the account
 that starts it. So does every command their configuration language can name: an exec input, a
@@ -185,10 +185,10 @@ placed.
        service's program, arguments and start type. It sets the logon account only by the
        `sc config obj=` step of `windows_config`. What clause 7 and `windows_config` set follows
        as on a first registration.
-   - **A unit or plist that names no account, on a data root a non-root account owns,** comes from a
-     re-registration that dropped its account. The install takes the account that owns the data
-     root. It prints that it did so, naming the data root. Every other registration that names no
-     account stays root.
+   - **A unit or plist that names no account, on a data root a non-root account owns,** was
+     rewritten by a re-registration that dropped its account. The install takes the account that
+     owns the data root. It prints that it did so, naming the data root. Every other registration
+     that names no account stays root.
    - **A first registration** is one where no unit, plist or SCM entry exists. It runs as root
      under systemd and launchd. Under the SCM it runs as the service's own virtual account
      `NT SERVICE\<PRODUCT_NAME>`. The Linux packages name their account themselves (clause 3).
@@ -1755,8 +1755,7 @@ Tests that carry `Verifies: CLT-service-accounts-sysusers-network`:
   `current_names_the_version_it_points_at_and_no_other`,
   `a_pointer_that_does_not_resolve_names_no_other_version` and
   `the_layout_is_found_from_the_pointer_the_service_was_registered_against`.
-- `scripts/check-shell-lint.sh` lints `packaging/linux/*` as POSIX `sh`, and its self-test
-  `scripts/test-check-shell-lint.sh` shows that a maintainer script fails it. In
+- `scripts/check-shell-lint.sh` lints `packaging/linux/*` as POSIX `sh`. In
   `.github/workflows/release.yml`, the release job has the step "The RPM carries its scriptlets,
   not their file names". It asserts with `rpm -qp --scripts` that the package holds
   `service install`, `service uninstall`, `ln -sfn`, `useradd`, `--run-as`, and the layout-root
