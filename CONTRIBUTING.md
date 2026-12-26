@@ -78,12 +78,12 @@ scripts/check-*.sh    # the project's own checks: each fails on what breaks a ru
                       # declares each, and nuc gate runs it
 scripts/sensor-*.sh   # the project's own sensors: report for the reviewer
 scripts/test-*.sh     # self-tests of the project's own checks, sensors, and dev tools
-scripts/lib/          # what the project's scripts share: the bash floor (bash.sh), the ADR header
-                      # (adr.sh), the findings of a check (check.sh), git (git.sh), the root a
-                      # script reads (root.sh), the self-tests (selftest.sh), copies of the
-                      # library of template release v0.14.5; the scope of
-                      # a local Cargo check (scope.sh), what a script that builds does first
-                      # (build.sh), and the stores, the token, and the Collector of the checks
+scripts/lib/          # what the project's scripts share beside the template's .agents/lib/,
+                      # whose bash floor and root they source: the ADR header (adr.sh), the
+                      # findings of a check (check.sh), git (git.sh), what the self-tests add
+                      # to the template's (selftest.sh); the scope of a local Cargo check
+                      # (scope.sh), what a script that builds does first (build.sh), and the
+                      # stores, the token, and the Collector of the checks
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
 scripts/host/github/  # the project's checks of what GitHub reads, each with its self-test
 scripts/*.sh          # run by hand: the dev tools
@@ -117,12 +117,11 @@ and runs `nuc gate --ci`
 `boundary/core` fails on a core script that calls the host's CLI or
 names the adapter's directory.
 
-A script `scripts/*.sh` of the project, other than its self-tests, takes its root as the
-template's do ([NUC-checks-are-bash §9](docs/adr/NUC-checks-are-bash.md)): it reads its own
-repository, or another one only as `--root <dir>`, through `enter_root` of `scripts/lib/root.sh`,
-and `rest_args` refuses an argument it does not read. The rule `shell/mode` of `nuc check` fails
-on a tracked
-script `scripts/*.sh` or `.agents/skills/<name>/*.sh` whose mode in the index is not 100755
+A script `scripts/*.sh` of the project, other than its self-tests, takes its root as the template's
+do ([NUC-checks-are-bash §9](docs/adr/NUC-checks-are-bash.md)): it reads its own repository, or
+another one only as `--root <dir>`, through `enter_root` of `.agents/lib/root.sh`, and `rest_args`
+refuses an argument it does not read. The rule `shell/mode` of `nuc check` fails on a tracked script
+`scripts/*.sh` or `.agents/skills/<name>/*.sh` whose mode in the index is not 100755
 ([NUC-checks-are-bash §9](docs/adr/NUC-checks-are-bash.md)).
 
 ## Dev Container

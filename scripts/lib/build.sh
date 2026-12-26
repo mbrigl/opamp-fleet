@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # What a script that builds with Cargo does first in a run of the gate, started by 'nuc gate': the
 # gate cannot do it for the script, since it reads only the 'run' lines of nuc.toml. Sourced after
-# scripts/lib/root.sh, whose enter_root stands in the root of the checkout. A script started by
+# .agents/lib/root.sh, whose enter_root stands in the root of the checkout. A script started by
 # hand, outside a run, does none of it, nor does a job of CI, which builds one thing from a fresh
 # checkout.
 #

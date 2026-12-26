@@ -20,8 +20,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/check-protocol-baseline.sh [--root <dir>] [conformance file]"
 # A conformance file named by a relative path is read from where the check was started, which
 # enter_root leaves.

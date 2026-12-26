@@ -61,8 +61,8 @@
 
 set -euo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/seed_test_configs.sh [--root <dir>] [server-url | --offline [data-dir] | --enrol [server-url]]"
 # A path it is given is read from where it was started, so it returns there after enter_root.
 started="$PWD"

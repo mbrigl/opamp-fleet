@@ -15,7 +15,7 @@
 # `ci.yml` workflow runs it without, and that it skips where the checks job sets
 # FLEET_GATE_SKIPS_PRODUCT.
 #
-# Inputs: scripts/check-release-build.sh scripts/lib/ nuc.toml .github/workflows/ci.yml
+# Inputs: scripts/check-release-build.sh scripts/lib/ .agents/lib/ nuc.toml .github/workflows/ci.yml
 #
 # Usage:
 #     scripts/test-check-release-build.sh
@@ -38,10 +38,11 @@ g() {
 GRAPH_QUERY="tree --workspace --locked -e normal,build --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
 
 repo="$work/repo"
-mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
+mkdir -p "$repo/scripts/lib" "$repo/.agents/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" \
-  "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
+cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" \
+  "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -138,7 +139,7 @@ builds "without --changed" fleet-agent
 check "without --changed, the graph is not read" test "$(grep -c -- '--depth 1' <<< "$CALLS")" -eq 0
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml \
-  scripts/check-release-build.sh scripts/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh \
+  scripts/check-release-build.sh .agents/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh \
   scripts/lib/build.sh; do
   branch "$path"
   release --changed fleet-server

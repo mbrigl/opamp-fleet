@@ -7,11 +7,12 @@
 # program links.
 
 # scope_own_inputs <script> — prints the script, as a path from the root, and each library under
-# scripts/lib/ it sources, read from the shellcheck directive above each 'source'. A change to one
-# of them makes a run whole.
+# scripts/lib/ or .agents/lib/ it sources, read from the shellcheck directive above each 'source'.
+# A change to one of them makes a run whole.
 scope_own_inputs() {
   echo "scripts/$(basename "$1")"
-  sed -n 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' "$1"
+  sed -n -e 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' \
+    -e 's|^[[:space:]]*# shellcheck .*source=\.\./\(\.agents/lib/[A-Za-z0-9_.-]*\).*|\1|p' "$1"
 }
 
 # scope_members — sets MEMBERS to the workspace's member directories, as the root Cargo.toml
