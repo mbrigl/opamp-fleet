@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-named-tests.sh. Verifies: NUC-decisions-cite-tests NUC-checks-run-by-nuc
+# Self-test of scripts/check-named-tests.sh.
+# Verifies: NUC-decisions-cite-tests NUC-checks-run-by-nuc
 #
 # The cases stand in the table scripts/fixtures/check-named-tests.txt: each builds a throwaway git
 # repository with an ADR whose Enforcement names tests and the files that define them or do not,
