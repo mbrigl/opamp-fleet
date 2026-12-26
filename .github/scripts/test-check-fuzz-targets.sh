@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/host/github/check-fuzz-targets.sh.
+# Self-test of .github/scripts/check-fuzz-targets.sh.
+# Verifies: NUC-checks-run-by-nuc
 #
 # Each case writes a fuzz/Cargo.toml, a .github/workflows/fuzz.yml and fuzz/seeds/ of its own
 # under a temporary directory, runs the check against it, and asserts the exit code and, for a
@@ -8,18 +9,18 @@
 # every other case but the last leaves one of them out of one place. The last ones write a seed:
 # one that '.gitattributes' marks binary passes, and one git would convert fails, named.
 #
-# Inputs: scripts/host/github/check-fuzz-targets.sh scripts/lib/
+# Inputs: .github/scripts/check-fuzz-targets.sh scripts/lib/
 #
 # Usage:
-#     scripts/host/github/test-check-fuzz-targets.sh
+#     .github/scripts/test-check-fuzz-targets.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../../lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=../../scripts/lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/selftest.sh"
 
-CHECK="$ROOT/scripts/host/github/check-fuzz-targets.sh"
+CHECK="$ROOT/.github/scripts/check-fuzz-targets.sh"
 
 # repo <name> <bins> <matrix> <seeds> — a repository whose fuzz/Cargo.toml declares the
 # space-separated bins, whose fuzz.yml matrix lists the targets, and whose fuzz/seeds/ holds a

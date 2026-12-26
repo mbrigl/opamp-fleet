@@ -2,7 +2,7 @@
 # The scaffolding every check shares: its findings, collected so that one run reports all of
 # them, and a membership test. Sourced by scripts/check-manual.sh,
 # scripts/check-project-docs.sh, scripts/check-adr-backlog-links.sh, scripts/check-named-tests.sh,
-# and scripts/host/github/check-fuzz-targets.sh, each of which prints and counts the findings its
+# and .github/scripts/check-fuzz-targets.sh, each of which prints and counts the findings its
 # own way.
 
 errors=()

@@ -234,31 +234,31 @@ run = ["bash", "scripts/test-check-glibc-floor.sh"]
 label = "Store check self-test"
 run = ["bash", "scripts/test-check-store.sh"]
 
-# The checks of the GitHub adapter's files, under scripts/host/github/ (NUC-host-is-an-adapter §3).
+# The checks of the GitHub adapter's files, under .github/scripts/ (NUC-host-is-an-adapter §3).
 
 [[check]]
 label = "github: test-check-action-refs.sh"
-run = ["bash", "scripts/host/github/test-check-action-refs.sh"]
+run = ["bash", ".github/scripts/test-check-action-refs.sh"]
 
 [[check]]
 label = "github: check-action-refs.sh"
-run = ["bash", "scripts/host/github/check-action-refs.sh"]
+run = ["bash", ".github/scripts/check-action-refs.sh"]
 
 [[check]]
 label = "github: test-check-build-hardening.sh"
-run = ["bash", "scripts/host/github/test-check-build-hardening.sh"]
+run = ["bash", ".github/scripts/test-check-build-hardening.sh"]
 
 [[check]]
 label = "github: check-build-hardening.sh"
-run = ["bash", "scripts/host/github/check-build-hardening.sh"]
+run = ["bash", ".github/scripts/check-build-hardening.sh"]
 
 [[check]]
 label = "github: test-check-fuzz-targets.sh"
-run = ["bash", "scripts/host/github/test-check-fuzz-targets.sh"]
+run = ["bash", ".github/scripts/test-check-fuzz-targets.sh"]
 
 [[check]]
 label = "github: check-fuzz-targets.sh"
-run = ["bash", "scripts/host/github/check-fuzz-targets.sh"]
+run = ["bash", ".github/scripts/check-fuzz-targets.sh"]
 
 # ShellCheck on every shell script git lists, the packages' maintainer scripts among them, as the
 # template's shell lint held them (CLT-service-accounts-sysusers-network).

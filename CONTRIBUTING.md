@@ -86,7 +86,6 @@ scripts/lib/          # what the project's scripts share beside the template's .
                       # (scope.sh), what a script that builds does first (build.sh), and the
                       # stores, the token, and the Collector of the checks
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
-scripts/host/github/  # the project's checks of what GitHub reads, each with its self-test
 scripts/*.sh          # run by hand: the dev tools
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
@@ -97,7 +96,8 @@ nuc.toml              # the minimum nuc the hooks need, the rules it runs: the h
                       # for each check that builds the product; the project's release, interop,
                       # fuzz, and smoke workflows
 .github/              # Dependabot, issue & pull request templates, code owners, and the
-                      # sensor of the repository settings under .github/scripts/
+                      # sensor of the repository settings under .github/scripts/, beside the
+                      # project's checks of what GitHub reads, each with its self-test
 .devcontainer/        # the Dev Container definition
 .vscode/              # shared editor settings
 .agents/skills/       # the procedures of AGENTS.md as Agent Skills, one directory each
@@ -112,9 +112,9 @@ The git hooks, the scripts of the skills with their library, and a project's own
 `scripts/` are the core. It needs git and bash, and no host or its CLI. Its hooks hand their work
 to `nuc` where it is installed
 ([NUC-hooks-run-nuc](docs/adr/NUC-hooks-run-nuc.md)). The host adapter is what the host
-reads and the scripts that call the host: for GitHub, `.github/` and `scripts/host/github/`. A
-project on another host deletes that adapter and writes one CI file of its own that installs `nuc`
-and runs `nuc gate --ci`
+reads and the scripts that call the host: for GitHub, `.github/`, its scripts under
+`.github/scripts/`. A project on another host deletes that adapter and writes one CI file of its
+own that installs `nuc` and runs `nuc gate --ci`
 ([NUC-host-is-an-adapter](docs/adr/NUC-host-is-an-adapter.md)). The rule
 `boundary/core` fails on a core script that calls the host's CLI or
 names the adapter's directory.

@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       # The version the advisories job of release.yml gates a tag with and the Dev Container
-      # installs, so all read the advisory database alike. scripts/host/github/check-build-hardening.sh fails
+      # installs, so all read the advisory database alike. .github/scripts/check-build-hardening.sh fails
       # where they differ.
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:

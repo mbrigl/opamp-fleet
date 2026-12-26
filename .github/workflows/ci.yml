@@ -103,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check that the release tag of each pinned action still points to its commit
-        run: bash scripts/host/github/check-action-refs.sh --resolve
+        run: bash .github/scripts/check-action-refs.sh --resolve
 
   rust:
     runs-on: ubuntu-latest

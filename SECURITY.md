@@ -77,7 +77,7 @@ from in a `# vX.Y.Z` comment on the same line, and CI resolves that release's ta
 points to the pinned commit. A first-party action (`actions/*`) stays on its major version tag, a
 mutable reference accepted with its risk in
 [OPS-actions-pinned-to-commit-sha](docs/adr/OPS-actions-pinned-to-commit-sha.md). Both are held by
-[`scripts/host/github/check-action-refs.sh`](scripts/host/github/check-action-refs.sh), and
+[`.github/scripts/check-action-refs.sh`](.github/scripts/check-action-refs.sh), and
 Dependabot raises both.
 
 ## Fleet trust model

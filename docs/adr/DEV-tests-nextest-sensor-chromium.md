@@ -426,7 +426,7 @@ None.
   <https://nexte.st/docs/configuration/test-groups/>
 - The golden path for a pinned Cargo tool: cargo-deny in `.devcontainer/devcontainer.json`, in the
   workflows through `taiki-e/install-action`, and clause 8 of
-  `scripts/host/github/check-build-hardening.sh`.
+  `.github/scripts/check-build-hardening.sh`.
 - [NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md) and
   [NUC-checks-run-by-nuc §3](NUC-checks-run-by-nuc.md): sensors, checks, and the three lists.
 - [NUC-documents-are-fixed](NUC-documents-are-fixed.md), its *Enforcement*: the plain-rules sensor
