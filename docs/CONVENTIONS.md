@@ -158,8 +158,3 @@ none. Few entries that hold beat many that are skimmed; which go is
   `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
   certificate's PEM carried now and then. It was filed as a possible leak (64bd85c46) and was a
   defect of the test (c19900e50).
-- **A skill points at the gate's sensor line** — a skill reads a sensor from its line in
-  `nuc gate --verbose`, and names `nuc sense <name>` only to pass another option, to run it on
-  instruction, to read its report apart from the gate's, as the plain-rules sensor is (#104), or
-  to read it in a loop where a run of the gate costs many times the sensor's, as the dispatcher
-  reads the frontier once per wave.
