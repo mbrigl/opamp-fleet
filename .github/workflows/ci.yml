@@ -120,7 +120,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
       # The runner of the workspace's tests, at the version the Dev Container installs
       # (DEV-tests-nextest-sensor-chromium); scripts/test-check-rust.sh fails where they differ.
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.152
       # The browser tests of the bundled UI start the runner's preinstalled /usr/bin/chromium,
@@ -151,7 +151,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
       # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.152
       # Git Bash: the runner's default shell is PowerShell, where 'bash' may name WSL's.
@@ -455,7 +455,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
       # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.152
       # The scripts source the bash floor of 4.4 (NUC-checks-run-by-nuc §6), and macOS ships 3.2.
