@@ -7,8 +7,6 @@
 # them, runs the check against it, and asserts the exit code, the rule key, and the record and the
 # test the finding names. Last, the two tables of nuc.toml that declare the check.
 #
-# Inputs: scripts/check-named-test-markers.sh scripts/fixtures/ scripts/lib/ nuc.toml
-#
 # Usage:
 #     scripts/test-check-named-test-markers.sh
 # Exit code 0 when every case passes, 1 otherwise.

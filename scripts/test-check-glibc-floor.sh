@@ -7,8 +7,6 @@
 # versions compare as versions, so GLIBC_2.3 is below the floor and GLIBC_2.29 above it, and a
 # binary that names no glibc version fails.
 #
-# Inputs: scripts/check-glibc-floor.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-check-glibc-floor.sh
 # Exit code 0 when every case passes, 1 otherwise.

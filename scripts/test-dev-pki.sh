@@ -12,8 +12,6 @@
 # refusal of the create path; a set that names its own place; no set; an argument the script does
 # not read.
 #
-# Inputs: scripts/dev-pki.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-dev-pki.sh
 # Exit code 0 when every case passes, 1 otherwise.

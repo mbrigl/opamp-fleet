@@ -27,8 +27,6 @@
 #
 # The line below names every input at once.
 #
-# Inputs: scripts/check-rust.sh scripts/lib/ .agents/lib/ nuc.toml .github/workflows/checks.yml .github/workflows/ci.yml .config/nextest.toml .devcontainer/devcontainer.json rust-toolchain.toml
-#
 # Usage:
 #     scripts/test-check-rust.sh
 # Exit code 0 when every case passes, 1 otherwise.

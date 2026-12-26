@@ -18,8 +18,6 @@
 # cargo-nextest. A case reads that the jobs client-windows and client-macos of ci.yml install
 # the cargo-nextest the Dev Container pins.
 #
-# Inputs: scripts/check-client-platform.sh scripts/lib/ .github/workflows/ci.yml .devcontainer/devcontainer.json rust-toolchain.toml crates/
-#
 # Usage:
 #     scripts/test-check-client-platform.sh
 # Exit code 0 when every case passes, 1 otherwise.

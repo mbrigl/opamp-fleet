@@ -9,8 +9,6 @@
 # The baseline passes; every other case loosens one thing the check holds, or writes it in a form
 # the check has to read like the plain one.
 #
-# Inputs: .github/scripts/check-build-hardening.sh scripts/lib/
-#
 # Usage:
 #     .github/scripts/test-check-build-hardening.sh
 # Exit code 0 when every case passes, 1 otherwise.

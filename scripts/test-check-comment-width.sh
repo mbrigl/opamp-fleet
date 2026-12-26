@@ -13,8 +13,6 @@
 # a git hook. Last, base and head the same commit, an
 # argument the check does not read, and the tables of nuc.toml that declare it.
 #
-# Inputs: scripts/check-comment-width.sh scripts/lib/ nuc.toml
-#
 # Usage:
 #     scripts/test-check-comment-width.sh
 # Exit code 0 when every case passes, 1 otherwise.
@@ -115,11 +113,10 @@ mkdir -p "$d/crates/x/src" "$d/scripts"
   echo "/// [a link whose text has spaces]($(unbroken 110 "https://example.invalid")),"
 } > "$d/crates/x/src/lib.rs"
 {
-  wide 150 "# Inputs: scripts/a.sh scripts/lib/ nuc.toml"
   wide 130 "# shellcheck disable=SC2016 # the backticks are the comment's own, not a command"
 } > "$d/scripts/a.sh"
 commit "$d" "lines that cannot break"
-expect 0 "a link or a path alone, a link with spaces in its text, Inputs and a directive pass" \
+expect 0 "a link or a path alone, a link with spaces in its text, and a directive pass" \
   "$d" "no comment line added over 100 columns"
 
 d="$(repo stood-before)"

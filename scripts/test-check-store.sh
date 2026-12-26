@@ -12,8 +12,6 @@
 # them. The cases assert the exit code, the message, the marker, and the probes made. The
 # self-test does not exercise /dev/tcp itself; nothing reaches the network.
 #
-# Inputs: scripts/check-store.sh scripts/lib/
-#
 # Usage:
 #     scripts/test-check-store.sh
 # Exit code 0 when every case passes, 1 otherwise.

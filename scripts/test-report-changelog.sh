@@ -14,8 +14,6 @@
 # does not resolve. Last, the hand-off form's 'CHANGELOG.md:' line and the two tables of
 # nuc.toml that declare the sensor.
 #
-# Inputs: scripts/report-changelog.sh scripts/lib/ nuc.toml .agents/skills/review/handoff.md
-#
 # Usage:
 #     scripts/test-report-changelog.sh
 # Exit code 0 when every case passes, 1 otherwise.

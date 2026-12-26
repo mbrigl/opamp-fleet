@@ -12,8 +12,6 @@
 #   - a .conf file under packaging/linux/ and a script git ignores are not linted;
 #   - a root that is no git repository fails, and an argument the check does not read exits 2.
 #
-# Inputs: scripts/check-shell-lint.sh scripts/lib/ .agents/lib/
-#
 # Usage:
 #     scripts/test-check-shell-lint.sh
 # Exit code 0 when every case passes, 1 otherwise.
