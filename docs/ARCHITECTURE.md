@@ -305,7 +305,9 @@ Twelve crates in one workspace
   adapter `ending::read`, for both programs and the running Server, what a certificate is called
   (`naming`),
   the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
-  of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
+  of the Server's and the Client's audit chains, the read once more of a record that breaks while
+  a running program writes it, and the check of the entry that closes a torn end, which both
+  verify commands call (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`), a library's error printed with the causes it leaves to `source()`
   (`error::with_causes`), which the module `error` of the Server, the Client and the operator tool

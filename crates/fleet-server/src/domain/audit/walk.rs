@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use fleet_core::audit_chain::{check_repair, Repair, RepairFault};
+
 use super::{line_hash, GENESIS};
 
 /// A chain [`verify`] found to hold.
@@ -83,33 +85,38 @@ pub fn verify<'a>(lines: impl IntoIterator<Item = (String, &'a str)>) -> Result<
             .ok_or_else(|| format!("{place}: no prev"))?;
         if let Some(run) = torn.take() {
             let torn_place = &run.place;
-            if value.get("event").and_then(Value::as_str) != Some("audit.chain_broken")
-                || stated != run.hash
-            {
-                return Err(format!(
-                    "{torn_place}: not an audit entry: {}, and the entry after it does not \
-                     record it as audit.chain_broken",
-                    run.why
-                ));
-            }
-            match (value.get("last_whole").and_then(Value::as_str), &prev) {
-                (None, _) if run.lines > 1 => {
+            // Nothing before the torn line is held where no entry comes before it, as the first
+            // line's `prev` is not checked either (§3: "wherever the files hold one").
+            match check_repair(
+                value.get("event").and_then(Value::as_str),
+                stated,
+                &run.hash,
+                value.get("last_whole").and_then(Value::as_str),
+                prev.as_deref(),
+            ) {
+                Err(RepairFault::NotARepair) => {
+                    return Err(format!(
+                        "{torn_place}: not an audit entry: {}, and the entry after it does not \
+                         record it as audit.chain_broken",
+                        run.why
+                    ));
+                }
+                Err(RepairFault::LastWhole { named }) => {
+                    return Err(format!(
+                        "{place}: the repair of the torn line {torn_place} names last_whole \
+                         {named}, not the entry before the torn line ({})",
+                        prev.as_deref().unwrap_or_default()
+                    ));
+                }
+                Ok(Repair::Unlinked) if run.lines > 1 => {
                     return Err(format!(
                         "{torn_place}: {} torn lines in a row, and the repair after them, {place}, \
                          names no last_whole",
                         run.lines
                     ));
                 }
-                (None, _) => held.unlinked.push(place.clone()),
-                (Some(last_whole), Some(prev)) if last_whole != prev => {
-                    return Err(format!(
-                        "{place}: the repair of the torn line {torn_place} names last_whole \
-                         {last_whole}, not the entry before the torn line ({prev})"
-                    ));
-                }
-                // Nothing before the torn line is held, as the first line's `prev` is not
-                // checked either.
-                (Some(_), _) => {}
+                Ok(Repair::Unlinked) => held.unlinked.push(place.clone()),
+                Ok(Repair::Linked) => {}
             }
         } else if let Some(prev) = &prev {
             if stated != prev {
