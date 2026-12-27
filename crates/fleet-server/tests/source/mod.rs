@@ -1,6 +1,6 @@
 //! The production code of a crate, read as a syntax tree: the reader this crate's structural tests
-//! share, and which `crates/fleet-core/tests/dependency_direction.rs` includes by `#[path]`. The
-//! cut is the one every structural test of the workspace takes.
+//! share, and which other tests include by `#[path]`. The cut is the one every structural test of
+//! the workspace takes.
 
 use std::path::{Path, PathBuf};
 
@@ -44,6 +44,23 @@ pub fn crates_left_out(crates: &Path, read: &[&str], exempt: &[&str]) -> Vec<Str
     left.sort();
     left
 }
+
+/// The crates that hold no code of the Server: a check that reads only `fleet-server` and
+/// `fleet-server-ha` exempts these by name.
+// Each test binary that includes this module uses only some of these.
+#[allow(dead_code)]
+pub const NOT_THE_SERVER: [&str; 10] = [
+    "fleet-agent",
+    "fleet-core",
+    "fleet-tools",
+    "hivevm-archive",
+    "hivevm-nofollow",
+    "hivevm-opamp",
+    "hivevm-opamp-connect",
+    "hivevm-pki",
+    "hivevm-tls",
+    "hivevm-transport",
+];
 
 // --- The production code of a crate -------------------------------------------------------------
 

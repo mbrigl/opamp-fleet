@@ -4568,22 +4568,7 @@ fn only_the_crate_root_names_the_stores() {
 #[test]
 fn the_stores_declare_no_port() {
     const READ: [&str; 2] = ["fleet-server", "fleet-server-ha"];
-    let left_out = source::crates_left_out(
-        &crates_dir(),
-        &READ,
-        &[
-            "fleet-agent",
-            "fleet-core",
-            "fleet-tools",
-            "hivevm-archive",
-            "hivevm-nofollow",
-            "hivevm-opamp",
-            "hivevm-opamp-connect",
-            "hivevm-pki",
-            "hivevm-tls",
-            "hivevm-transport",
-        ],
-    );
+    let left_out = source::crates_left_out(&crates_dir(), &READ, &source::NOT_THE_SERVER);
     assert!(left_out.is_empty(), "name each crate: {left_out:#?}");
     let mut found = Vec::new();
     for krate in READ {
