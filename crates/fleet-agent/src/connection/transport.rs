@@ -171,20 +171,18 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 /// (DEV-shared-communication-libraries): what the reply left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP
-/// settings end the
-///    connection; an offer applied in place owes its acknowledgement now.
+///    settings end the connection; an offer applied in place owes its acknowledgement now.
 /// 2. Ask for a certificate, now that the Server's capabilities are known and an offered
 ///    certificate is in force (SEC-admission-bootstrap-ca-optional).
 /// 3. The floors are fetched when they are due — at the first reply, once an hour, and within the
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified
-/// (PKG-signed-packages-and-delivery).
+///    (PKG-signed-packages-and-delivery).
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
 ///    package step just owed is the last thing this version says (CLT-self-update-one-lifecycle).
-/// It ends the run, so
-///    `AfterReply::End` means exactly this.
+///    It ends the run, so `AfterReply::End` means exactly this.
 /// 5. The self-Agent's Supervisor set (CLT-supervisor-set-and-log-level), whose retired Agents'
-/// goodbyes go out with it.
+///    goodbyes go out with it.
 ///
 /// While `enrolling` over plain HTTP the request rides the enrolment report instead
 /// (CLT-modes-and-gateway-bounds).
@@ -412,10 +410,9 @@ pub enum OfferOutcome {
 ///
 /// 1. **The OpAMP half, only when there is one.** It is verified by actually connecting, which is
 ///    SEC-connection-settings-never-plaintext's MUST and is scoped to this half alone — the
-/// Baseline puts that requirement under
-///    `ConnectionSettingsOffers.opamp` and justifies it by not losing access to the *Server*. A
-///    telemetry destination cannot be proved that way and is not: a receiver that is momentarily
-///    down is not an offer that is wrong.
+///    Baseline puts that requirement under `ConnectionSettingsOffers.opamp` and justifies it by not
+///    losing access to the *Server*. A telemetry destination cannot be proved that way and is not:
+///    a receiver that is momentarily down is not an offer that is wrong.
 /// 2. **Persist, then apply telemetry from what was persisted** — never from the raw offer. An
 ///    offer that says nothing about telemetry — an endpoint move, a heartbeat, a certificate —
 ///    would otherwise compare against `metrics: None, traces: None, logs: None` and
@@ -423,9 +420,8 @@ pub enum OfferOutcome {
 ///    longer puts back is a signal left out of an offer that *does* name one: that is a stop, and
 ///    CLT-client-measures is where the difference is decided.
 /// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7).
-/// The Baseline hashes all
-///    settings together, so the Agent answers the message, not its parts: a single status whose
-///    `error_message` names everything dropped across both halves.
+///    The Baseline hashes all settings together, so the Agent answers the message, not its parts: a
+///    single status whose `error_message` names everything dropped across both halves.
 ///
 /// A failed verification of the OpAMP half persists and applies **nothing**, telemetry included,
 /// and reports `FAILED`. Half-applying an offer whose other half was rejected would leave the
