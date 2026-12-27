@@ -116,9 +116,9 @@ whole workspace and builds all programs on every pull request
   `chromium` on `PATH`, or the executable `CHROME` names, and fail without it
   ([DEV-tests-nextest-sensor-chromium](docs/adr/DEV-tests-nextest-sensor-chromium.md)).
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
-- **Before a commit:** `scripts/check-staged.sh` reads what is staged, in seconds: the comment
-  width, the manual, and the role of a new module. `nuc gate` does not run it, since it reads the
-  index and not the commits a push sends; the gate runs each of those checks whole.
+- **Before a commit:** `scripts/check-staged.sh` reads what is staged, in seconds: the manual and
+  the role of a new module. `nuc gate` does not run it, since it reads the index and not the
+  commits a push sends; the gate runs each of those checks whole.
 - **Make development certificates:** `scripts/dev-pki.sh` writes them, a `server.toml` and a
   `supervisor.toml` to `.dev-pki/`; `scripts/seed_test_configs.sh --enrol` approves the development
   Client's enrolment; `scripts/dev-pki.sh --repoint` repoints a set that moved with the checkout
