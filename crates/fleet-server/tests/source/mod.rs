@@ -45,6 +45,23 @@ pub fn crates_left_out(crates: &Path, read: &[&str], exempt: &[&str]) -> Vec<Str
     left
 }
 
+/// The crates that hold no code of the Server: a check that reads only `fleet-server` and
+/// `fleet-server-ha` exempts these by name.
+// Each test binary that includes this module uses only some of these.
+#[allow(dead_code)]
+pub const NOT_THE_SERVER: [&str; 10] = [
+    "fleet-agent",
+    "fleet-core",
+    "fleet-tools",
+    "hivevm-archive",
+    "hivevm-nofollow",
+    "hivevm-opamp",
+    "hivevm-opamp-connect",
+    "hivevm-pki",
+    "hivevm-tls",
+    "hivevm-transport",
+];
+
 // --- The production code of a crate -------------------------------------------------------------
 
 /// The production code of the crate whose sources are under `src`, as tokens separated by

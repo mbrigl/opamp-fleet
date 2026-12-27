@@ -1449,6 +1449,10 @@ pub fn is_client_auth_leaf(certificate: &X509Certificate<'_>) -> bool {
 }
 
 #[cfg(test)]
+#[path = "../../tests/source/mod.rs"]
+mod source;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use rcgen::{ExtendedKeyUsagePurpose, KeyUsagePurpose};
@@ -2331,31 +2335,11 @@ mod tests {
             "hivevm-tls",
             "hivevm-transport",
         ];
-        let mut left_out = Vec::new();
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(crates).expect("the crates") {
-            let path = entry.expect("a crate").path();
-            if path.join("Cargo.toml").is_file() {
-                let name = path
-                    .file_name()
-                    .expect("a name")
-                    .to_string_lossy()
-                    .into_owned();
-                let read = TREES
-                    .iter()
-                    .any(|tree| tree.split('/').next() == Some(&name));
-                if !read && !EXEMPT.contains(&name.as_str()) {
-                    left_out.push(format!("{name}: neither read nor exempt"));
-                }
-                found.push(name);
-            }
-        }
-        left_out.extend(
-            EXEMPT
-                .iter()
-                .filter(|name| !found.iter().any(|f| f == *name))
-                .map(|name| format!("{name}: exempt, and no crate")),
-        );
+        let read: Vec<&str> = TREES
+            .iter()
+            .map(|tree| tree.split('/').next().expect("a crate"))
+            .collect();
+        let left_out = source::crates_left_out(crates, &read, &EXEMPT);
         assert!(left_out.is_empty(), "name each crate: {left_out:#?}");
         let the_reader = crates.join("hivevm-pki/src/csr.rs");
         let mut files = Vec::new();
