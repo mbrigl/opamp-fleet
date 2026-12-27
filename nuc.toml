@@ -89,9 +89,9 @@ run = [
 
 # The project's own checks, sensors, and self-tests under scripts/, each with the label the runner
 # gave it. A check that read a range of the runner reads its default: the merge base with
-# origin/main. A script that runs on instruction has no table: scripts/check-staged.sh, which a
-# contributor runs before a commit, scripts/dev-pki.sh, scripts/install_tools.sh,
-# scripts/seed_test_configs.sh, and scripts/vendor-shiki.sh.
+# origin/main. A script that runs on instruction has no table: scripts/dev-pki.sh,
+# scripts/install_tools.sh, scripts/seed_test_configs.sh, and scripts/vendor-shiki.sh. Nor has
+# scripts/check-staged.sh, the README's command before a commit (NUC-checks-run-by-nuc §2).
 
 [[check]]
 label = "Protocol Baseline self-test"
