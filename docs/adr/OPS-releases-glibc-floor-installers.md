@@ -96,7 +96,7 @@ The self-update picks an archive by `<os>` and `<arch>` alone
 keeps the platform as it is.
 
 An operator also installs with one command
-([CLT-install-and-uninstall](CLT-install-and-uninstall.md)). The install script and the
+([CLT-install-uninstall-scripts](CLT-install-uninstall-scripts.md)). The install script and the
 winget manifest name the checksums of other files of the same release. So the release run renders
 them after those checksums are known, and they are files of the release like the rest.
 
@@ -107,7 +107,7 @@ them finds the reasons here.
 Constraints from other decisions and from the specification:
 
 - Third-party actions are pinned to a SHA, and a first-party action (`actions/*`) stays on its
-  major tag ([OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)).
+  major tag ([OPS-actions-pinned-to-commit-sha](OPS-actions-pinned-to-commit-sha.md)).
 - The release workflow installs every tool that writes what ships at an exact version, raised by a
   reviewed commit (`cargo install --locked cargo-deb@3.8.0 …`).
   [`.github/scripts/check-build-hardening.sh`](../../.github/scripts/check-build-hardening.sh)
@@ -211,7 +211,7 @@ release nothing that does not verify. The run ships:
      `x86_64`/`aarch64`). The packaging tool derives it. Nothing resolves a package by its file
      name.
    - Two kinds of file keep the name their tool requires, outside this grammar
-     ([CLT-install-and-uninstall](CLT-install-and-uninstall.md)):
+     ([CLT-install-uninstall-scripts](CLT-install-uninstall-scripts.md)):
      - the install script `install.sh`, whose URL under `releases/latest/download/` names no
        version;
      - the three files of the winget manifest, named `OpAMPFleet.Agent*.yaml` as the winget
@@ -309,7 +309,7 @@ release nothing that does not verify. The run ships:
 9. **One build-provenance attestation covers every file of the release, and one covers each image.**
    - After `SHA256SUMS` is assembled and before the release is created, the `publish` job runs
      `actions/attest@v4` in provenance mode, on its major tag
-     ([OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)).
+     ([OPS-actions-pinned-to-commit-sha](OPS-actions-pinned-to-commit-sha.md)).
    - Its subjects are every file the job then releases and `SHA256SUMS` itself. The files are the
      `.tar.gz` archives, the `.deb`, `.rpm` and `.msi`, the `.cdx.json` SBOMs, `install.sh` and the
      winget manifest's `.yaml` files.
@@ -504,7 +504,8 @@ None.
   `generator_generic_slsa3.yml`). It reaches Build Level 3: a reusable workflow that the calling
   job cannot influence signs the provenance. It must be referenced by its version tag, not by a
   SHA, because its verifier checks the builder's ref (recalled, not re-read). That contradicts the
-  SHA pinning of third-party workflows ([OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)).
+  SHA pinning of third-party workflows
+  ([OPS-actions-pinned-to-commit-sha](OPS-actions-pinned-to-commit-sha.md)).
   It also adds an `.intoto.jsonl` file and `slsa-verifier` as the operator's tool. Rejected; Level
   3 stays open.
 - **`actions/attest-build-provenance@v4` instead of `actions/attest@v4`.** As of v4 it is a wrapper

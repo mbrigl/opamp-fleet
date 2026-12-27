@@ -18,7 +18,7 @@ Other ADRs decide the machinery around a self-update:
 - the versioned side-by-side layout with its `current` pointer, the per-version `manifest.toml`
   and the restart-on-failure registration
   ([CLT-installed-service-and-layout §17](CLT-installed-service-and-layout.md),
-  [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md));
+  [CLT-service-accounts-sysusers-network §6](CLT-service-accounts-sysusers-network.md));
 - the verified download and the archive handling of package delivery
   ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) to
   [PKG-signed-packages-and-delivery §57](PKG-signed-packages-and-delivery.md));
@@ -306,7 +306,7 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
       the switch.
     - Only the Client's account may read and write it, as every file of the Client in the state
       directory
-      ([CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §21](CLT-service-accounts-sysusers-network.md)).
     - No other file holds the self-update's state. The Client writes no `update-marker.json`,
       `update-outcome.json`, `update-retry.json` or `update-echo.json`.
 

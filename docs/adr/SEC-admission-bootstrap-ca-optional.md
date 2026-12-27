@@ -108,7 +108,7 @@ whatever it carries.
 records how it is met. This project's Client puts its `service.instance.name` in the common name
 and no `instance_uid` anywhere, so it never triggers that check. A peer implementation may, and
 interoperability with one is a stated target
-([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)). The difficulty is
+([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md)). The difficulty is
 recognising a claim without reading an ordinary descriptive subject as one. The Baseline's
 `instance_uid` is 16 bytes and SHOULD be a UUID v7. Its textual form is the canonical
 8-4-4-4-12 hexadecimal form of RFC 9562, which a host name or a product name does not take by
@@ -208,7 +208,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      them ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - The Client logs a `401` as an admission failure and retries with the transport's backoff.
    - The communication layer refuses `ws://` and `http://` to a host that is not LOOPBACK
-     ([DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md)).
+     ([DEV-shared-communication-libraries §7](DEV-shared-communication-libraries.md)).
 4. **What the Server offers reaches only admitted members.** The Server sends a
    connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
    whose certificate the client CA issued. An enrolment connection

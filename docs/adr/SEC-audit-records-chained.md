@@ -41,10 +41,11 @@ security decision like any other and waits for its record as admission does.
 
 The specification puts security before convenience and holds that no vulnerability can be ruled
 out (Strategy *Security before convenience*). Its *Threats & Forbidden Actions* name the Server's
-audit record among what the project protects. A record that an intruder on the Server host can
-quietly edit is worth little against exactly that intruder. A record whose entries each carry the
-hash of the one before at least makes an edit or a removal visible to whoever checks it against a
-copy taken earlier.
+audit record among what the project protects. Q-9 asks the Server and each Client to record every
+security decision, refusals included, in a hash-chained record without secrets. A record that an
+intruder on the Server host can quietly edit is worth little against exactly that intruder. A
+record whose entries each carry the hash of the one before at least makes an edit or a removal
+visible to whoever checks it against a copy taken earlier.
 
 Two forces bound the Server's design:
 

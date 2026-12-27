@@ -154,7 +154,7 @@ OpenTelemetry context, so the log appender picks up the trace context with no fe
 
 **OTLP has a reference implementation, and it is the standard's own.** This project vendors the
 OpAMP schema because it owns that wire contract
-([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)). OTLP is not its
+([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md)). OTLP is not its
 protocol: its wire format, semantic conventions and versioning are maintained upstream, and
 `opentelemetry-otlp` is where that maintenance lands.
 
@@ -165,7 +165,7 @@ address space ([RFC 1918](https://www.rfc-editor.org/rfc/rfc1918)'s three IPv4 r
 [RFC 4193](https://www.rfc-editor.org/rfc/rfc4193)'s `fc00::/7`) is not routable across the public
 internet, but a stream sent into it crosses every switch, VLAN and tenant between the host and the
 Collector. A name is not an address: `localhost` resolves wherever the host's resolver says.
-[DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md) draws the same
+[DEV-shared-communication-libraries](DEV-shared-communication-libraries.md) draws the same
 line for the OpAMP connection, at the literals `127.0.0.1` and `::1`, and builds every rustls
 configuration for TLS 1.3 alone.
 
@@ -177,7 +177,7 @@ implements these fields, `opampsupervisor`, reads them otherwise. It builds its 
 section from each received message alone, drops a signal whose endpoint is absent or empty, and
 logs "Disabling own telemetry pipeline in the config" when nothing is left. It enters that path only
 when the message names at least one of the three. `opamp-go` is the oracle of both ends
-([API-protocol-checked-by-two-oracles §9](API-protocol-checked-by-two-oracles.md)); the literal
+([API-protocol-held-by-two-oracles §9](API-protocol-held-by-two-oracles.md)); the literal
 reading would leave both ends unable to drive each other.
 
 How an offer is applied, acknowledged and persisted is
@@ -366,7 +366,7 @@ telemetry, measures and certificates' time left to the destinations the Server o
     - `tracing-opentelemetry` joins them at the version built against them: `0.34` against
       `opentelemetry` `0.33`. That pairing is a decision, not a range to widen.
     - No OTLP schema is vendored
-      ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md) covers OpAMP
+      ([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md) covers OpAMP
       only).
 
 13. **Names come from the standard where it has them.**
@@ -535,7 +535,7 @@ telemetry, measures and certificates' time left to the destinations the Server o
     - The Client escapes the line, so a program cannot pass a line off as one of the Client's.
     - This holds whether the Client started the program itself, or the second service started it
       and relayed its output
-      ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)).
     - The Client logs a line longer than 16 KiB in pieces.
     - The Client reads both streams at all times. A program therefore waits on its pipe only while
       the Client's own log waits, as on a slow terminal.
@@ -643,7 +643,7 @@ telemetry, measures and certificates' time left to the destinations the Server o
       plaintext.
     - It speaks TLS 1.3 alone, with TLS 1.3 as its minimum and the three TLS 1.3 suites of the ring
       provider. Every rustls configuration of this project does the same
-      ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
+      ([DEV-shared-communication-libraries](DEV-shared-communication-libraries.md)).
     - A destination that speaks only TLS 1.2 or older fails the handshake, and that export fails.
     - The client carries a 5 s timeout, half the reporting interval. Neither the periodic reader nor
       a client handed to `opentelemetry-otlp` bounds an export. A destination that stops answering
@@ -771,7 +771,7 @@ telemetry, measures and certificates' time left to the destinations the Server o
   ([CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md));
 - what a Managed Process can read on its host, which includes the Client's `state_dir` and key
   while both run under one account
-  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md));
+  ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md));
 - `service.version`, which stays the process's word;
 - what a compromised Client reports, since its code builds the whole description and no rule on
   the Client binds it;
@@ -955,7 +955,7 @@ None.
 - **Admit `localhost` by name.** It is loopback by convention
   ([RFC 6761](https://www.rfc-editor.org/rfc/rfc6761)), but what it resolves to is the host
   resolver's answer, not the URL's, and the OpAMP connection refuses it for the same reason
-  ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
+  ([DEV-shared-communication-libraries](DEV-shared-communication-libraries.md)).
 - **Resolve names and admit those that resolve to the loopback.** The answer would depend on what
   DNS said when the offer arrived, and the name can be re-pointed afterwards without any offer
   changing.

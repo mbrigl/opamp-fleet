@@ -542,7 +542,7 @@ mod tests {
     /// follows the one before; an altered entry, one removed from the end of a closed chain, an
     /// entry after its `audit.chain_closed`, and a closing the record does not hold each fail,
     /// naming the chain and the entry; an open chain is reported open with its last entry.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn a_chain_of_a_lease_fails_where_it_was_cut_or_changed() {
         let open = lease_chain(3, false);

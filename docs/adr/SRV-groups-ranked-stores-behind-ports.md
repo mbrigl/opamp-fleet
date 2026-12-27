@@ -18,7 +18,7 @@ Several concerns are apart in the code:
 - one storage port per domain, with adapters for the filesystem, PostgreSQL and S3
   ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
 - the protocol in a crate of its own without state
-  ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md));
+  ([DEV-shared-communication-libraries](DEV-shared-communication-libraries.md));
 - one use-case module per plane, between its endpoints and the core;
 - the contexts of the core module `fleet`.
 

@@ -4,18 +4,9 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** every design revision of this project, the tickets and backlog entries it files, the `Last deep design revision` line of `docs/ARCHITECTURE.md`, and the backlog entry `docs/backlog/process-candidates-of-light-revisions.md`
-- **Supersedes:** [DEV-design-revision-light-by-default](DEV-design-revision-light-by-default.md)
 - **Narrows:** NUC-design-is-revised §3
 
 ## Context
-
-**Why this successor.** Template release v0.16.0 changes the meaning of
-[NUC-design-is-revised §3](NUC-design-is-revised.md), the clause this decision narrows: a commit
-that was red alone is no longer evidence for a finding about the shape of the code. A project ADR
-that cites a clause changed in meaning is superseded, not moved
-([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
-This ADR restates DEV-design-revision-light-by-default against the clause as it reads now. It
-changes nothing else it decided, since no clause of it relied on the evidence that left.
 
 [NUC-design-is-revised §3](NUC-design-is-revised.md) has a revision file every finding that
 names its evidence, and the `design-revision` skill also audits every rule added since the last
@@ -73,6 +64,10 @@ None.
 - **A cap on tickets per revision.** A number does not say which finding matters; the line
   between product and process does.
 - **Fork the template to edit the clause.** Out of proportion for a narrowing the base allows.
+- **Narrow [NUC-design-is-revised §3](NUC-design-is-revised.md) as it read before v0.16.0** (the
+  decision of 2026-12-02). That clause still counted a commit that was red alone as evidence.
+  Template release v0.16.0 took that evidence out, and no clause of this decision relied on it, so
+  each stands as it was.
 
 ## Sources / Prior art
 

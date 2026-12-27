@@ -4,17 +4,9 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/check-rust.sh` and its self-test, `scripts/check-release-build.sh` and its self-test, the libraries under `scripts/lib/` both source for the scope, their `[[check]]` tables in `nuc.toml`, the `rust` and `release-build` jobs of `.github/workflows/ci.yml`, and every document that says what the local gate builds and tests
-- **Supersedes:** [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md)
 - **Narrows:** NUC-checks-run-by-nuc §3
 
 ## Context
-
-**Why this successor.** Template release v0.15.0 removes the runner `scripts/check-all.sh`, whose
-changed mode passed `--changed` to both scripts and whose lines named them. `nuc gate` runs the
-checks `nuc.toml` declares instead, each with the fixed arguments of its table, and passes it no
-mode. OPS-product-checks-in-ci-workflow moves the `rust` job from `checks.yml` to `ci.yml`. This
-ADR restates DEV-local-pq-tests-what-differs with that mechanism, and changes nothing else it
-decided: clauses 1, 2 and 10 name `nuc.toml`, `nuc gate` and `ci.yml`.
 
 **How the local gate came to its scope.** On 2026-12-07 the human scoped the local run of
 `scripts/check-rust.sh` to the crates a branch affects. On 2026-12-09 the human took three runs that
@@ -232,6 +224,10 @@ None.
   does, for many build systems. It adds a Node.js tool to a lean Dev Container
   ([NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md)), where Cargo already
   reports the graph.
+- **Scope the run by the changed mode of `scripts/check-all.sh`** (the decision of 2026-12-09). The
+  template's runner passed `--changed` to both scripts. Template release v0.15.0 removed it, and
+  each `[[check]]` table of `nuc.toml` carries `--changed` as a fixed argument. The `rust` job stood
+  in `checks.yml` until OPS-product-checks-in-ci-workflow moved it to `ci.yml`.
 
 ## Sources / Prior art
 

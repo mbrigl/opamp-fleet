@@ -2660,7 +2660,7 @@ mod tests {
 
     /// An offered Supervisor set the Client refuses is on the audit record, with its hash and the
     /// reason.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[tokio::test]
     async fn a_refused_configuration_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");

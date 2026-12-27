@@ -4,17 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** the runtime, the log and the HTTP stack of `crates/fleet-server/`, `crates/fleet-server-ha/` and `crates/fleet-agent/`, the bundled UI under crates/fleet-server/static/, crates/fleet-agent/src/lib.rs and main.rs, the visibility of an item in `crates/fleet-agent/`, the stubs under `crates/fleet-agent/src/bin/`, the strict parse of server.toml and supervisor.toml and of every file a binary reads at startup to restore its state, the `tokio`, `tracing` and `axum` entries of Cargo.toml, and the build, the tests and the lints of the workspace in `scripts/check-rust.sh` and `.github/workflows/ci.yml`
-- **Supersedes:** [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)
 
 ## Context
-
-**Why this successor.** OPS-product-checks-in-ci-workflow moves the jobs `rust`, `client-windows`
-and `client-macos` from `checks.yml` to `ci.yml`, and DEV-tests-nextest-sensor-chromium supersedes
-DEV-tests-nextest-events-chromium. This ADR restates DEV-programs-on-tokio-and-axum with that
-change, and changes nothing else it decided. Its *Enforcement* names `ci.yml`, and clause 2 cites
-DEV-tests-nextest-sensor-chromium. It cites DEV-shared-communication-libraries where it cited the
-ADR DEV-shared-communication-libraries supersedes. It splits each sentence that ran past 25 words,
-with its meaning kept.
 
 The Server and the Client are network programs that hold many connections at once. Both serve OpAMP:
 the Server on its Agent plane, the Client on the Gateway and the Supervisor Endpoint. The Server
@@ -124,6 +115,9 @@ None.
 - **JSON, or environment variables and flags only.** JSON has no comments. Flags cannot carry the
   Client's per-Supervisor structure, and a file is what an installer lays down and an operator
   diffs.
+- **Hold the stack in the jobs `rust`, `client-windows` and `client-macos` of `checks.yml`** (the
+  decision of 2026-12-12). OPS-product-checks-in-ci-workflow moved those jobs to `ci.yml`, beside
+  the other jobs that build the product.
 
 ## Sources / Prior art
 

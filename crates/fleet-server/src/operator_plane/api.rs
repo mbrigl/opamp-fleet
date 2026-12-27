@@ -690,7 +690,7 @@ mod tests {
     /// so its place is written with the outcome `unknown` and what it was asked to do, and a
     /// restore repeats it; a window closed here is closed whatever its store answers, so its entry
     /// says `closed`.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[tokio::test]
     async fn an_act_withdrawing_trust_whose_store_answered_an_error_is_recorded_all_the_same() {
         let dir = tempfile::tempdir().expect("tempdir");

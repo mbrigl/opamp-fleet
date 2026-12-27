@@ -57,7 +57,7 @@ The forces of the bootstrap certificate:
   on Linux. Its post-install must not enrol: the enrolment waits for an operator, and `apt` or
   `dnf` would hold the package database while it waits. The `.msi` takes the fleet's files and
   leaves the enrolment to the service, which
-  [CLT-install-and-uninstall](CLT-install-and-uninstall.md) decides.
+  [CLT-install-uninstall-scripts](CLT-install-uninstall-scripts.md) decides.
 - **A request's id is its key's fingerprint, and the Client re-sends it until it is answered.** A
   rejection the queue forgets when its window closes lets the same key wait again in the next
   window. A database restored from before an approval no longer knows it, and the host sends the
@@ -524,7 +524,7 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
     - The Client holds the key and the certificate in memory for the enrolment and never writes the
       decrypted key to disk.
     - The one exception is `service install --no-wait`
-      ([CLT-install-and-uninstall §13](CLT-install-and-uninstall.md)). It leaves the opened
+      ([CLT-install-uninstall-scripts §13](CLT-install-uninstall-scripts.md)). It leaves the opened
       certificate and key in the state directory for the service to enrol with. The service deletes
       them once the issued certificate is stored, and `service uninstall` deletes them too.
     - The identity the enrolment then makes and stores is the Client's own (clause 14), as with the
@@ -576,7 +576,7 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
     - A copy left by an earlier answer is replaced.
     - The copy is handed over to the service account with the file, as the install hands over the
       configuration
-      ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §1](CLT-service-accounts-sysusers-network.md)).
     - The questionnaire asks nothing about the self-update. The file carries
       `[packages] self_update = true`, and the verification key decides whether that takes effect
       ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
@@ -628,7 +628,7 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
       key fingerprint, waits until an operator approves it or the wait is interrupted, and stores
       the issued certificate. It needs no terminal.
     - With `--no-wait` it leaves the enrolment to the service, as
-      [CLT-install-and-uninstall §13](CLT-install-and-uninstall.md) decides.
+      [CLT-install-uninstall-scripts §13](CLT-install-uninstall-scripts.md) decides.
     - An installer that runs the program without `--no-wait` from a directory holding a bootstrap
       identity therefore waits for an approval. One that runs it from where none lies does not.
     - **For `bootstrap.p12` the password comes from
@@ -644,10 +644,10 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
 30. **A host installed from a Linux package enrols in a step after the package.**
     - The post-install of the `.deb` and the `.rpm` runs `service install` from the payload path,
       as the install of the Linux packages states
-      ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §4](CLT-service-accounts-sysusers-network.md)).
       It finds no fleet files and enrols nothing. So `apt` and `dnf` never wait for an approval.
     - The step the post-install prints enrols the host
-      ([CLT-accounts-network-and-sysusers §9](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §9](CLT-service-accounts-sysusers-network.md)).
       That step runs interactively, or as a script. The script puts the fleet's files in a
       directory, names it with `--fleet-files`, and runs the non-interactive install of clause 29:
 
@@ -661,8 +661,9 @@ its CSR only on an operator's approval into a client certificate of at most 90 d
       tool runs it as a task that may wait.
     - Removing the directory afterwards is the script's.
     - The `.msi` enrols in its own way.
-      [CLT-install-and-uninstall §13](CLT-install-and-uninstall.md) and
-      [CLT-install-and-uninstall §14](CLT-install-and-uninstall.md) decide it: the install leaves
+      [CLT-install-uninstall-scripts §13](CLT-install-uninstall-scripts.md) and
+      [CLT-install-uninstall-scripts §14](CLT-install-uninstall-scripts.md) decide it: the install
+      leaves
       the bootstrap identity to the service, and the service enrols when it starts.
 
 31. **The Client enrols with a token from a file.**
@@ -776,7 +777,7 @@ None.
   password protects nothing the file's mode does not. Enrolling with the pair named in
   `supervisor.toml` is rejected as well. Where the service enrols when it starts, it does so with
   an identity the install opened and left in the state directory, never with a password
-  ([CLT-install-and-uninstall §14](CLT-install-and-uninstall.md)).
+  ([CLT-install-uninstall-scripts §14](CLT-install-uninstall-scripts.md)).
 - **Preseeding the post-install (debconf, RPM macros).** debconf exists for the `.deb` only and
   keeps its answers in its database. The post-install would wait for the approval while it holds
   the package database.
@@ -882,8 +883,9 @@ None.
   Operator plane, revocation), [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)
   (approval through a proved bootstrap certificate, renewal, enrolment through a Gateway),
   [CLT-installed-service-and-layout](CLT-installed-service-and-layout.md) and
-  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) (the installed service
-  and the Linux packages), [CLT-install-and-uninstall](CLT-install-and-uninstall.md) (the
+  [CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md) (the installed
+  service
+  and the Linux packages), [CLT-install-uninstall-scripts](CLT-install-uninstall-scripts.md) (the
   `.msi` and the service that enrols when it starts),
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) (the record of issued
   bootstrap certificates),

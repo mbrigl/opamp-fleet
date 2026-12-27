@@ -1789,7 +1789,7 @@ mod tests {
 
     /// A signature that does not verify is on the audit record, naming the check, the Agent, the
     /// package and its version.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn a_refused_signature_is_on_the_audit_record() {
         let (keypair, public) = keypair();

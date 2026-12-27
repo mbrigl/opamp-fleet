@@ -237,7 +237,7 @@ None.
   as one pair.
 - **No prefix (`PRODUCT_VERSION`).** Common in other toolchains, so an ambient value would set the
   version. `OPAMP_` is the prefix the build uses for `OPAMP_BASELINE`
-  ([DEV-communication-in-shared-libraries §1](DEV-communication-in-shared-libraries.md)). It names
+  ([DEV-shared-communication-libraries §1](DEV-shared-communication-libraries.md)). It names
   the protocol, not the product, so it holds in every variant.
 
 ## Sources / Prior art

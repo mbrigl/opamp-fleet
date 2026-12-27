@@ -4,14 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** every `uses:` reference in `.github/workflows/`, `.github/dependabot.yml`, `.github/scripts/check-action-refs.sh` and `.github/scripts/test-check-action-refs.sh`, the `actions` job of `.github/workflows/ci.yml`, and the section *Actions in the workflows* of `SECURITY.md`
-- **Supersedes:** [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md)
 
 ## Context
-
-**Why this successor.** OPS-product-checks-in-ci-workflow moves the jobs `actions`, `rust`,
-`client-windows`, `client-macos`, `s3-store` and `postgres-store` from `checks.yml` to `ci.yml`.
-This ADR restates OPS-actions-pinned-by-sha with that change, and changes nothing else it decided.
-Its *Applies to*, its *Context* and its *Enforcement* name `ci.yml`.
 
 Every `uses:` line in [`.github/workflows/`](../../.github/workflows/) runs code from another
 repository with this repository's token. How the reference is written decides how current that
@@ -140,6 +134,9 @@ None.
   removes the dependency rather than pinning it. It costs build minutes in every CI job, and a
   cache key of our own is code to maintain. The release workflow already installs its packaging
   tools this way. Not chosen for CI. A later decision may still take it for a single action.
+- **Name the jobs of `checks.yml` that use `Swatinem/rust-cache`** (the decision of 2026-10-19).
+  OPS-product-checks-in-ci-workflow moved those jobs to `ci.yml`. The pinning they follow did not
+  change.
 
 ## Sources / Prior art
 

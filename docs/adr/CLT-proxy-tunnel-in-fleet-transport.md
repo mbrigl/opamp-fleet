@@ -44,7 +44,7 @@ of the locked crates:
 
 **Where the proxy lives.** On 2026-12-07 the human decided that the protocol-neutral transport
 layer leaves `hivevm-opamp` for `hivevm-transport`, and that the proxy lands there
-([DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md)). The one
+([DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md)). The one
 proxy decision, its `Proxy-Authorization` value and the `CONNECT` exchange of a WebSocket are
 therefore `hivevm-transport`'s (clauses 7 and 9).
 
@@ -72,9 +72,9 @@ therefore `hivevm-transport`'s (clauses 7 and 9).
 - Opening a WebSocket is bounded address by address
   ([SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md)).
 - `hivevm_opamp_connect::client::Connection` is the one description a connection is built from
-  ([DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md)). The
+  ([DEV-shared-communication-libraries §7](DEV-shared-communication-libraries.md)). The
   `client` feature names its dependencies
-  ([DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md)).
+  ([DEV-shared-communication-libraries §2](DEV-shared-communication-libraries.md)).
 - A password the Client keeps beyond one call is held in its locked buffer
   ([SEC-client-secrets-kept-close §5](SEC-client-secrets-kept-close.md)).
 - `cargo deny` bans `aws-lc-rs`, `aws-lc-sys`, `openssl` and `native-tls`, and admits a list of
@@ -92,7 +92,7 @@ and no `NUC-` clause is touched.
 - [SEC-tls13-transports-bounded §36](SEC-tls13-transports-bounded.md) resolves the endpoint's
   name. Through a proxy the Client resolves the proxy's name instead, and the proxy resolves the
   endpoint's. The bounds stay the same, per address of the proxy (clause 6).
-- [DEV-communication-in-shared-libraries §7](DEV-communication-in-shared-libraries.md) lists what
+- [DEV-shared-communication-libraries §7](DEV-shared-communication-libraries.md) lists what
   the description holds. The proxy is part of it (clause 9).
 - [SRV-configuration-toml-and-environment §1](SRV-configuration-toml-and-environment.md) holds for
   the proxy variables too (clause 8).

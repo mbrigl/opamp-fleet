@@ -4,14 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** docs/CONFORMANCE.md, crates/hivevm-opamp/build.rs, crates/hivevm-opamp/proto/, scripts/check-protocol-baseline.sh, interop/, crates/fleet-agent/tests/interop_opamp_go.rs, crates/fleet-agent/tests/interop_collector.rs, scripts/check-interop.sh, scripts/lib/otelcol.sh, scripts/install_tools.sh, .github/workflows/interop.yml, and every change that adds or alters protocol behaviour
-- **Supersedes:** [API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)
 
 ## Context
-
-**Why this successor.** Template release v0.15.0 removes the runner `scripts/check-all.sh`, in
-which clause 4 ran the check of the Baseline. `nuc gate` runs the checks `nuc.toml` declares
-instead. This ADR restates API-protocol-checked-by-two-oracles with that mechanism, and changes
-nothing else it decided: clause 4 names `nuc.toml` and the `checks` job of `checks.yml`.
 
 Until 2026-12-09 `opamp-go` was the only oracle. Clauses 1 to 17 keep the numbers they had then.
 Clause 9 names two oracles since, and clauses 18 to 21 add the Collector.
@@ -321,6 +315,9 @@ None.
 - **The extension pointed at the Server directly.** It could present a client certificate. But no
   installation of this project connects a Collector to the Server. G-16 runs through the
   Supervisor Endpoint.
+- **Run the check of the Baseline in `scripts/check-all.sh`** (the decision of 2026-12-09). Clause 4
+  named the template's runner and the `docs` job. Template release v0.15.0 removed the runner, and
+  `nuc gate` runs the checks `nuc.toml` declares.
 
 ## Sources / Prior art
 

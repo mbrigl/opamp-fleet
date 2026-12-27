@@ -744,7 +744,7 @@ mod tests {
 
     /// Each entry holds its `seq`, its time, its event, its outcome and its Agent, and names the
     /// hash of the line before it; the first names 64 zeros. A text field is cut at 256 bytes.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn each_entry_chains_on_the_one_before() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -962,7 +962,7 @@ mod tests {
 
     /// An edited line, a removed line, and a torn line no repair follows each break the chain,
     /// and the walk names the file and the line where it breaks.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn verify_names_the_first_line_that_breaks_the_chain() {
         let state = tempfile::tempdir().expect("tempdir");
@@ -1021,7 +1021,7 @@ mod tests {
 
     /// The port an Agent's decisions reach the record through writes each refusal as an entry,
     /// naming the Supervisor, or the Client where it names none.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn an_agents_refusals_are_written_through_the_port() {
         use crate::supervisor::ports::AuditRecord as _;

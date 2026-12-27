@@ -8,7 +8,7 @@
 ## Context
 
 `opamp-spec` v0.21.0, the next Protocol Baseline
-([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), adds two package
+([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md)), adds two package
 statuses: `Uninstalling` while an Agent removes a package, and `UninstallFailed` when it could
 not. The protocol has no uninstall command. A package is removed when the Server offers a set that
 lacks it: "if the Agent has any packages that are not offered by the Server the packages SHOULD be
@@ -26,7 +26,8 @@ echoing its hash.
 A Supervisor removed from the Supervisor set is stopped, its Plugin receives `Uninstall`, and the
 core purges its directory, the files of a process account included
 ([CLT-plugins-act-through-the-core §9](CLT-plugins-act-through-the-core.md),
-[CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). The second service
+[CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)). The second
+service
 deletes only a tombstone, a directory moved aside beside the Supervisor's, and that check is a
 security boundary. A Supervisor that is only changed is stopped, never uninstalled.
 

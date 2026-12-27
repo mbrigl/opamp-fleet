@@ -4,15 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/hivevm-opamp/` (its manifest, `build.rs` and `src/`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/` and `tests/`), `crates/hivevm-transport/`, `crates/hivevm-tls/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`
-- **Supersedes:** [DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)
 
 ## Context
-
-**Why this successor.** OPS-product-checks-in-ci-workflow moves the `rust` job from `checks.yml` to
-`ci.yml`, and API-protocol-held-by-two-oracles supersedes API-protocol-checked-by-two-oracles. This
-ADR restates DEV-communication-in-shared-libraries with that change, and changes nothing else it
-decided. Its *Enforcement* names `ci.yml`, and clause 4 cites API-protocol-held-by-two-oracles. It
-splits each sentence that ran past 25 words, with its meaning kept.
 
 **What the human asked for on 2026-12-09.** The OpAMP protocol, and the transport with its TLS and
 certificates, each stand on their own, with a layer of their own that joins them. The aim then was
@@ -488,6 +481,9 @@ None.
   version and break together, and a types-only user would pull both dependency sets.
 - **Depend on an existing crate.** None fits: `otel-opamp-rs` follows a 2023 draft and is dormant,
   and `newrelic-opamp-rs` is licensed for New Relic's service only.
+- **Hold the libraries in the `rust` job of `checks.yml`** (the decision of 2026-12-12).
+  OPS-product-checks-in-ci-workflow moved that job to `ci.yml`, beside the other jobs that build
+  the product.
 
 ## Sources / Prior art
 

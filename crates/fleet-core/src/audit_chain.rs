@@ -167,7 +167,7 @@ mod tests {
     }
 
     /// The genesis is as long as a hash, and a line hashes to the SHA-256 of its bytes.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn a_line_hashes_to_its_sha256_and_the_genesis_is_as_long() {
         assert_eq!(GENESIS.len(), line_hash(b"").len());
