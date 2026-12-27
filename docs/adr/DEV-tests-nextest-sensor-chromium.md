@@ -405,7 +405,8 @@ None.
   `sudo sysctl` in the job, and it protects nothing the tests load: the page is the Server's own.
 - **Run the timed-waits sensor from `scripts/check-all.sh`, with the pull request's base** (the
   decision of 2026-12-11). Template release v0.15.0 removed the runner. `nuc gate` runs the sensor
-  with the fixed arguments of its table, so it reads the merge base with `origin/main`.
+  with the fixed arguments of its table, so it reads the merge base with `origin/main`. The `rust`
+  job stood in `checks.yml` until OPS-product-checks-in-ci-workflow moved it to `ci.yml`.
 
 ## Sources / Prior art
 

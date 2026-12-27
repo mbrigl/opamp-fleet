@@ -226,7 +226,8 @@ None.
   reports the graph.
 - **Scope the run by the changed mode of `scripts/check-all.sh`** (the decision of 2026-12-09). The
   template's runner passed `--changed` to both scripts. Template release v0.15.0 removed it, and
-  each `[[check]]` table of `nuc.toml` carries `--changed` as a fixed argument.
+  each `[[check]]` table of `nuc.toml` carries `--changed` as a fixed argument. The `rust` job stood
+  in `checks.yml` until OPS-product-checks-in-ci-workflow moved it to `ci.yml`.
 
 ## Sources / Prior art
 

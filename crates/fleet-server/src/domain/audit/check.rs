@@ -733,7 +733,7 @@ mod tests {
 
     /// A chain rewritten from a head on, its tail cut, a chain removed whole, or a checkpoint whose
     /// signature does not verify each fail naming the chain and the checkpoint.
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn a_cut_a_rewrite_a_removed_chain_and_a_bad_signature_fail_naming_them() {
         let record = two_chains();

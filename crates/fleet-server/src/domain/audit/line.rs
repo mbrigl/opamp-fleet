@@ -168,7 +168,7 @@ mod tests {
     /// The line as the record has always written it: one JSON object, its keys in the order
     /// `serde_json` writes them, which every hash of the chain covers
     /// (SRV-groups-ranked-stores-behind-ports §19).
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn a_line_is_one_json_object_chained_to_the_one_before() {
         let entry = Entry::new("admission.admitted", "admitted").with("n", 3u32);

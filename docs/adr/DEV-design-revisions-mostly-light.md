@@ -64,10 +64,10 @@ None.
 - **A cap on tickets per revision.** A number does not say which finding matters; the line
   between product and process does.
 - **Fork the template to edit the clause.** Out of proportion for a narrowing the base allows.
-- **Take a commit that was red alone as evidence** (the decision of 2026-12-02, which narrowed
-  [NUC-design-is-revised §3](NUC-design-is-revised.md) as it then read). Template release v0.16.0
-  took that evidence out of the clause. No clause of this decision relied on it, so each stands as
-  it was.
+- **Narrow [NUC-design-is-revised §3](NUC-design-is-revised.md) as it read before v0.16.0** (the
+  decision of 2026-12-02). That clause still counted a commit that was red alone as evidence.
+  Template release v0.16.0 took that evidence out, and no clause of this decision relied on it, so
+  each stands as it was.
 
 ## Sources / Prior art
 

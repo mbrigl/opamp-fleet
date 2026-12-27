@@ -3007,7 +3007,7 @@ fn named<'a>(entries: &'a [serde_json::Value], event: &str) -> Vec<&'a serde_jso
 
 /// A WebSocket admission and a refusal each leave exactly one entry, the refusal naming the
 /// check that refused — here a revoked certificate.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn an_admission_and_its_refusal_each_leave_one_entry() {
     let pki = Pki::new();
@@ -3048,7 +3048,7 @@ async fn an_admission_and_its_refusal_each_leave_one_entry() {
 
 /// An `Authorization` header a Client of the previous version sends is never written to the
 /// record, neither its value nor any hash of it: the admission entry holds the certificate alone.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn an_authorization_an_older_client_sends_is_never_written() {
     use sha2::Digest as _;
@@ -3098,7 +3098,7 @@ async fn an_authorization_an_older_client_sends_is_never_written() {
 }
 
 /// A renewal is recorded with the certificate it issued and the one it renewed.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn an_issued_certificate_is_recorded_with_its_predecessor() {
     let pki = Pki::new();
@@ -3246,7 +3246,7 @@ async fn a_revocation_whose_entry_cannot_be_queued_is_not_made() {
 
 /// A revocation answered `201` leaves an entry naming its certificate by `authority` and `serial`,
 /// under the `id` the answer gives.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn a_revocation_is_recorded_with_its_certificate() {
     let pki = Pki::new();
@@ -3513,7 +3513,7 @@ async fn a_revocation_whose_file_stays_is_recorded_all_the_same() {
 
 /// An operator's act is recorded with the operator's name before it runs and with its outcome
 /// after, and a refused sign-in is recorded too.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn an_operator_act_names_the_operator() {
     let pki = Pki::new();
@@ -3795,7 +3795,7 @@ async fn fetch_list(
 
 /// A member whose host is not marked as a Gateway and asks for the list is refused, and the refusal
 /// is recorded with the host that asked.
-/// Verifies: SEC-audit-records-chained
+/// Verifies: SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn an_unmarked_member_asking_for_the_list_leaves_a_refusal() {
     let pki = Pki::new();
@@ -4756,7 +4756,7 @@ async fn a_certificate_naming_no_host_fetches_nothing() {
 /// A fetch that is not offered leaves one `download.refused` entry naming the check, the host, the
 /// certificate's serial and the artifact asked for; it is no failure the admission throttle counts,
 /// which here backs off after one.
-/// Verifies: PKG-signed-packages-and-delivery, SEC-audit-records-chained
+/// Verifies: PKG-signed-packages-and-delivery, SEC-audit-records-chained, Q-9
 #[tokio::test]
 async fn a_refused_fetch_leaves_one_download_refused_entry_naming_its_check() {
     let pki = Pki::new();

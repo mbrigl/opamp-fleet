@@ -1581,7 +1581,7 @@ mod tests {
         assert_eq!(taken.lines(), memory.lines()[1..].to_vec());
     }
 
-    /// Verifies: SEC-audit-records-chained
+    /// Verifies: SEC-audit-records-chained, Q-9
     #[test]
     fn each_entry_carries_the_hash_of_the_one_before() {
         let memory = Memory::default();
