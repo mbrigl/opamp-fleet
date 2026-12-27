@@ -70,6 +70,11 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in the crate that held the calls, and the Client's tests never ran it
   (17e0754ef).
+- **A test reaches a binary of the workspace by `CARGO_BIN_EXE_<name>` alone** — never by a path
+  beside its own binary, which Cargo may move. The harness of the Supervisor kinds looked for
+  `stub_agent` one directory up from `deps/`; Cargo 1.100 builds a test binary elsewhere, and every
+  kind's test failed (c7a9ede33, #358, whose checks took 791 s). A test that runs itself again
+  takes `std::env::current_exe()`.
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
   it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address

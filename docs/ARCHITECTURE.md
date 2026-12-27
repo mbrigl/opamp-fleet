@@ -15,7 +15,7 @@
 > the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 >
-> **Last deep design revision:** 2026-12-13. A revision is light unless three revisions have
+> **Last deep design revision:** 2026-12-27. A revision is light unless three revisions have
 > moved the line above since this one moved, or the human asks for a deep one; a deep revision
 > moves this date
 > ([DEV-design-revisions-mostly-light §3](adr/DEV-design-revisions-mostly-light.md)).
@@ -503,8 +503,7 @@ role nowhere and the test does not exempt it.
      holds ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)), and the
      act that uninstalls a Package from a Deployment by its agent type, with the end of the removals
      a press pinned once a Package of that type is put back
-     ([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md),
-     [PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)) — are
+     ([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)) — are
      the core module `fleet::delivery`, behind the same `AppState` entry points.
   5. Configurations, Deployments and rollouts — the catalogue of Configurations, what a Deployment
      releases, the rollout acts that assign it, what waits for an Agent's next press and the types
@@ -1034,8 +1033,7 @@ reports `UninstallFailed` with the reason, recorded in `package-echo.json` acros
 Plugin is not told and keeps running; the Client's own Agent only echoes the offer. The Server
 audits each outcome, and putting a Package of that type into the Deployment again ends the mark and
 the removals it pinned
-([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md),
-[PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)).
+([PKG-uninstall-explicit-until-put-back](adr/PKG-uninstall-explicit-until-put-back.md)).
 
 **A restart reports how it went.** `POST /api/v1/agents/{instance_uid}/restart` queues a restart
 command with a fresh identifier, the Agent's last command in the core module `commands`, and
