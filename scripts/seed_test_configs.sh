@@ -142,8 +142,7 @@ fi
 
 # seed <name> <file> <service_name> <deployment> <selector-json>
 #   service_name   the Agent type this Configuration is for (SRV-deployments-and-pinned-rollouts);
-# it fits the Configuration
-#                  to the Agents of its Deployment that report it
+#                  it fits the Configuration to the Agents of its Deployment that report it
 #   deployment     the Deployment that holds it; its Selector aims it
 #   selector-json  the Deployment's Selector, equality pairs as a JSON object, never empty
 seed() {

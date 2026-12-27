@@ -22,8 +22,8 @@
 //!
 //! Interactive by default; every prompt has a flag, so the same tool serves a pipeline:
 //!   opamp-fleetctl package fetch                          # asks for everything
-//!   opamp-fleetctl package fetch --agent otelcol-contrib --version 0.158.0 --platform linux/amd64
-//! --no-upload
+//!   opamp-fleetctl package fetch --agent otelcol-contrib --version 0.158.0 \
+//!     --platform linux/amd64 --no-upload
 
 use crate::package::sha256_file;
 use clap::ValueEnum;

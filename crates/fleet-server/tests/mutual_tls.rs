@@ -4513,7 +4513,6 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
 }
 
 // ---- A host fetches only what is offered to its own Agents (PKG-signed-packages-and-delivery)
-// ----
 
 /// The Agent type the delivery tests release.
 const OTELCOL: &str = "otelcol";

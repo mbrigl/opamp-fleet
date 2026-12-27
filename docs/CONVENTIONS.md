@@ -14,8 +14,9 @@ none. Few entries that hold beat many that are skimmed; which go is
   same change. A link check sees the anchor, never a sentence that restates it.
 - **A comment wraps at 100 columns** — as Markdown prose does, so a diff shows the sentence that
   changed; a link or a path that does not fit stands on a line of its own. The rule
-  `comments/width` of `nuc check` holds every comment line of the tree, and the commit hook runs it;
-  review holds a comment after code.
+  `comments/width` of `nuc check` holds the comment lines of the file types that
+  `nuc explain comments/width` names, and the commit hook runs it; review holds a comment after
+  code and one in another file type.
 - **A commit runs the staged checks first** — a contributor runs `scripts/check-staged.sh` before a
   commit, as the README names it; it reads what is staged, in seconds, for the manual and the role
   of a new module. The commit hook runs the documentation check alone, and
