@@ -794,7 +794,7 @@ a restart put back once the Agent reports a status for it.
       ([SRV-configuration-toml-and-environment §3](SRV-configuration-toml-and-environment.md),
       [SRV-configuration-toml-and-environment §4](SRV-configuration-toml-and-environment.md)).
     - A release that does not know `planes` refuses it as an unknown key
-      ([DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md)).
+      ([DEV-programs-run-on-tokio-axum §8](DEV-programs-run-on-tokio-axum.md)).
     - The operator must not set `planes` before every instance of the fleet runs a release that
       knows it. Until then every instance opens both planes, also during a rolling update
       (clause 16).

@@ -40,7 +40,8 @@ with placeholders expanded in both
 ([CLT-plugins-act-through-the-core §31](CLT-plugins-act-through-the-core.md)). A Server could
 deliver a shared object as a configuration entry and then a block with `LD_PRELOAD` pointing at it.
 The loader would run that object as the account the Managed Process runs under
-([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). Any signed program
+([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)). Any signed
+program
 that loads a plugin or a script named in its arguments reaches as far. A kind setting that names a
 file the Supervisor reads reaches as far as the host's files. A kind that reads such a file and
 sends its content to a peer the block names sends whatever file a delivered block points it at, to
@@ -377,7 +378,7 @@ within host-set bounds, with reports that outlast restarts.
       permission.
     - The purge renamed the directory to a tombstone before deleting it. The next start and the
       next purge remove the tombstone again
-      ([CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §25](CLT-service-accounts-sysusers-network.md)).
 
 15. **An offer of the hash applying or applied is a report, not an apply.**
     - The Agent may hold a status `APPLYING` or `APPLIED`. A remote configuration whose
@@ -428,7 +429,7 @@ within host-set bounds, with reports that outlast restarts.
     - `true` is the behaviour clauses 1 to 14 describe. It includes the purge of a removed
       Supervisor ([PKG-versions-high-water-mark-floor §13](PKG-versions-high-water-mark-floor.md))
       and the orphaned directories of
-      [CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md).
+      [CLT-service-accounts-sysusers-network §25](CLT-service-accounts-sysusers-network.md).
     - The Client reads it when the configuration is loaded, like every key of the file.
     - The Client never takes it from the Server, since the Supervisor-set apply replaces only the
       `[[supervisor]]` array (clauses 1 and 10).
@@ -503,7 +504,7 @@ within host-set bounds, with reports that outlast restarts.
       a `command` kind's program reads.
       - Where a process account is registered, that is the process account. It cannot write
         `supervisor.toml`
-        ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
+        ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)).
       - Where none is, it is the Client's account. What the key holds against the Server then holds
         only while `remote_config_disabled` names every Supervisor whose configuration language can
         run commands.
@@ -788,7 +789,7 @@ None.
 - **Reaping orphaned directories at startup.** Startup cannot tell a leftover from a deliberate
   hand edit. The destructive reading deletes an identity that was not meant to go. The orphaned
   directories are reported as
-  [CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md) decides.
+  [CLT-service-accounts-sysusers-network §25](CLT-service-accounts-sysusers-network.md) decides.
 - **Default `false` for `server_manages_set`.** Every existing Client would stop following the
   Server's set at upgrade, including hosts that took one. G-1's loop would no longer close for
   Supervisor sets until each host's file says so. The switch is an operator's narrowing of what
@@ -856,11 +857,12 @@ None.
 - **Leave a directory the purge cannot delete as an orphan.** The orphan stays beneath the
   Supervisors' root with nothing to remove it. The purge renames the directory to a tombstone
   first, which the next start and the next purge remove again
-  ([CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md); clause 14).
+  ([CLT-service-accounts-sysusers-network §25](CLT-service-accounts-sysusers-network.md); clause
+  14).
 - **Run every command a configuration can run as the Client's account.** Where a process account is
   registered, that puts a command a Server can deliver above the Managed Process it belongs to. It
   runs as its Managed Process's account instead
-  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md); clause 26).
+  ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md); clause 26).
 - **A field in `installed-package.json` for a failed package.** One file fewer. The record names
   what the Agent runs, and removing it means the Agent has no package. A failure beside it would
   change both meanings.

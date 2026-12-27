@@ -23,7 +23,7 @@ the Server-facing side speaking OpAMP, and the Managed-Process side (lifecycle, 
 health). Plugins are the adapters, so a new process type is a new Plugin (G-8).
 [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) keeps such seams as
 modules until a need makes them crates.
-[DEV-programs-on-tokio-and-axum §8](DEV-programs-on-tokio-and-axum.md) requires a typo in the
+[DEV-programs-run-on-tokio-axum §8](DEV-programs-run-on-tokio-axum.md) requires a typo in the
 hand-edited TOML to fail loudly at startup. serde cannot combine `#[serde(flatten)]` with
 `deny_unknown_fields` (serde-rs/serde#1547), so a block whose kind-specific keys sit beside the
 common ones cannot be one strict struct. The Server-managed set, its two switches and the repeated
@@ -35,7 +35,8 @@ kind. Q-5 keeps a Plugin, as it keeps a remote configuration, inside its Supervi
 files, processes, the host and the network only through the core. A kind that reads and writes
 files with `std::fs`, starts its own subcommands, resolves names or runs `id` itself escapes every
 check the core makes on paths. It also cannot keep
-[CLT-accounts-network-and-sysusers §18](CLT-accounts-network-and-sysusers.md): every program a
+[CLT-service-accounts-sysusers-network §18](CLT-service-accounts-sysusers-network.md): every program
+a
 Supervisor starts is started by the second service. The human asked for the boundary: a Plugin
 holds what is specific to its agent, and every access to files, processes, the host and the network
 goes through the core. The same boundary is to make a Plugin compiled to WebAssembly possible later,
@@ -78,7 +79,8 @@ then a kill after a timeout. It watchdog-restarts it with exponential backoff. I
 agent generically, an absolute `agent.executable` plus `args`, because it supervises a binary
 somebody else installed. This Client is in the opposite position. It installs every program it
 supervises into a directory it owns
-([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) lays the directory out),
+([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md) lays the
+directory out),
 from an artifact this project packs (clause 29). It is the one end that can know an agent's layout,
 and `opamp-fleetctl package fetch` already carries per-agent knowledge (service name, release
 source, default Configuration names). Writing that knowledge into every host's TOML by hand, one
@@ -180,13 +182,15 @@ core grants.
    - A relative path is a list of plain names separated by `/`. It must not be absolute, and no
      name may be empty, `.` or `..`. The empty path names the root itself.
    - The core opens every path inside its root through the no-follow adapter
-     ([CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md)). A path that
+     ([CLT-service-accounts-sysusers-network §15](CLT-service-accounts-sysusers-network.md)). A path
+     that
      would leave its root fails the call.
    - A path the core hands a program, in a process specification or a probe, it checks by these
      rules alone. The program opens it.
    - The `state` root lies in the Supervisor's directory. It is the Client's alone, as everything
      there is that
-     [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md) does not name.
+     [CLT-service-accounts-sysusers-network §21](CLT-service-accounts-sysusers-network.md) does not
+     name.
    - In a process specification an argument, an environment value or the working directory may
      be a root-relative path. The core expands it to an absolute path when it starts the program.
    - An argument may also be a fixed text followed by such a path, as an agent's syntax joins an
@@ -465,7 +469,7 @@ core grants.
     - An operator cannot state one: `[attributes]` refuses every `supervisor.*` key at startup
       ([CLT-client-measures §10](CLT-client-measures.md)).
     - `AvailableComponents` is not used for this. The message is *Development* in the pinned
-      Baseline ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), and
+      Baseline ([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md)), and
       Selectors do not match it.
 
 25. **A kind binds itself to one artifact's shape.** The derived paths are those of the artifact
@@ -543,8 +547,8 @@ core grants.
     - Leading a group is opt-in per kind. Kinds with one process keep signalling the pid.
     - On Windows a program the second service starts runs in a job of its own. A stop ends the job
       with everything in it
-      ([CLT-accounts-network-and-sysusers §19](CLT-accounts-network-and-sysusers.md),
-      [CLT-accounts-network-and-sysusers §20](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §19](CLT-service-accounts-sysusers-network.md),
+      [CLT-service-accounts-sysusers-network §20](CLT-service-accounts-sysusers-network.md)).
     - A program the Client starts itself on Windows has no group, and its stop ends the pid alone.
 
 33. **A package is proved to run before it is installed.**
@@ -723,7 +727,7 @@ None.
   a capability.
 - **A separate `bin_dir`, or a `supervisor_dir` per block.** Two knobs for a separation nobody has
   asked for; one root per Client, laid out by
-  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md), matches how the
+  [CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md), matches how the
   Client's own root is treated.
 - **Keeping a bare name as a `$PATH` lookup and requiring `./` for the owned meaning.** A fourth
   case, noise in TOML, to keep behaviour fragile under a service manager's minimal `PATH`.
@@ -879,7 +883,8 @@ None.
   before it lands; one that needs only a process specification and a reload signal changes its
   wiring only.
 - Negative / trade-offs: each Supervisor's directory holds two more directories, `data` and
-  `state` ([CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)), and the
+  `state` ([CLT-service-accounts-sysusers-network §24](CLT-service-accounts-sysusers-network.md)),
+  and the
   module roles a fourth, `Plugin` ([DEV-ports-and-adapters](DEV-ports-and-adapters.md)).
 - Follow-ups (by topic): the ADR that loads a WebAssembly Plugin, with runtime, interface
   versioning and the trust in a component; the ADR that builds take-over; a host function for an
@@ -947,7 +952,8 @@ None.
 - `scripts/check-rust.sh` lints `fleet-agent` on Linux with each wrapped kind its `[features]`
   table names alone. While that table names at least one wrapped kind, it also lints `fleet-agent`
   without any wrapped kind and runs its tests so
-  ([DEV-local-pq-tests-what-differs §6](DEV-local-pq-tests-what-differs.md)). A smaller build thus
+  ([DEV-local-gate-scopes-affected-crates §6](DEV-local-gate-scopes-affected-crates.md)). A smaller
+  build thus
   stays compiling, and `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides
   something.
 - `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` and
@@ -1007,7 +1013,7 @@ None.
 - Directory and program, in `crates/fleet-agent/src/config/mod.rs`:
   `the_supervisor_root_defaults_under_the_state_dir_and_is_relocatable` and
   `a_relative_state_dir_yields_absolute_directories` (the root of
-  [CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)),
+  [CLT-service-accounts-sysusers-network §24](CLT-service-accounts-sysusers-network.md)),
   `a_bare_name_resolves_and_everything_else_is_refused`,
   `an_absolute_program_path_is_refused_and_names_the_way_across`,
   `the_retired_package_keys_are_refused`, `a_program_path_must_stay_inside_the_package`.
@@ -1017,7 +1023,7 @@ None.
   `a_tree_supervisor_prepares_its_root_and_leaves_the_tree_to_the_package`,
   `a_program_path_that_is_neither_fails_the_build`, `a_block_without_a_program_fails_the_build`,
   `an_orphaned_supervisor_directory_is_not_reaped_at_startup`
-  ([CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network §25](CLT-service-accounts-sysusers-network.md)).
 - Placeholders: `the_placeholders_name_this_supervisors_own_directories` and
   `an_unknown_placeholder_is_passed_through_untouched`
   (`crates/fleet-agent/src/supervisor/host/files.rs`),

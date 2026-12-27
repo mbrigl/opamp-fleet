@@ -152,7 +152,8 @@ The `post-quantum` feature keeps unaudited ML-KEM and ML-DSA code out of a defau
 compile switch through eight crates: on 2026-12-10, 270 lines in the products named it, 63 of
 them logic branches. `scripts/check-rust.sh` therefore built, tested and linted the workspace a
 second time with the feature. That pass's tests took about 127 s
-([DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md)), and the run left about
+([DEV-local-gate-scopes-affected-crates](DEV-local-gate-scopes-affected-crates.md)), and the run
+left about
 150 GB in `target/debug`, which made the `pre-push` hook fail twice on 2026-12-09.
 
 The products' logic branches ask one question of the build: does it carry ML-DSA-65. Whether the
@@ -181,13 +182,14 @@ group and the ML-DSA chains:
 - [SEC-tls13-transports-bounded §5](SEC-tls13-transports-bounded.md): TLS 1.3
   alone, rustls, the three suites, `ring` for everything but the hybrid group and ML-DSA, no
   OpenSSL and no `aws-lc-rs`;
-- [DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md),
+- [DEV-shared-communication-libraries §2](DEV-shared-communication-libraries.md),
   [DEV-crates-cut-by-concern §7](DEV-crates-cut-by-concern.md),
-  [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md),
-  [DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md): the feature
+  [DEV-shared-communication-libraries §10](DEV-shared-communication-libraries.md),
+  [DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md): the feature
   sets of the crates, `ml_dsa` of `hivevm-pki` and of `hivevm-tls`, the group behind the feature of
   `hivevm-tls`, and the listener's second identity;
-- [DEV-local-pq-tests-what-differs §6, §10 and §11](DEV-local-pq-tests-what-differs.md): the one
+- [DEV-local-gate-scopes-affected-crates §6, §10 and §11](DEV-local-gate-scopes-affected-crates.md):
+  the one
   pass and the runs beside it;
 - [SEC-admission-bootstrap-ca-optional §5 and §8](SEC-admission-bootstrap-ca-optional.md) and
   [SEC-admission-bootstrap-ca-optional §37 and §41](SEC-admission-bootstrap-ca-optional.md);
@@ -1155,7 +1157,8 @@ None.
 - A research session on commit b1b0f63af, 2026-12-10, read-only: the sites per crate and class,
   the capabilities, the dependencies, the tests of the products under the feature, and the
   scripts and the release. Its notes stay outside the tree.
-- [DEV-local-pq-tests-what-differs](DEV-local-pq-tests-what-differs.md): the time of the tests of
+- [DEV-local-gate-scopes-affected-crates](DEV-local-gate-scopes-affected-crates.md): the time of the
+  tests of
   the `post-quantum` pass.
 - The code read for the certificates: the client CA, the listener material and the CSR flow of
   the Server, the Client's CSR, renewal, trust and the copy of `server-ca.pem` its install writes,

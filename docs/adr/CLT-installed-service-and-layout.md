@@ -32,7 +32,7 @@ Forces:
 - **What the service points at decides how an update works.** Registering the binary's own path
   would force a re-registration on every update, and Windows locks a running `.exe`. A stable
   pointer into side-by-side version directories makes an update a pointer switch. The layout itself
-  is [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)'s.
+  is [CLT-service-accounts-sysusers-network §6](CLT-service-accounts-sysusers-network.md)'s.
 - **The daemon itself rewrites the layout at run time.** The layout must therefore stand where the
   platform lets the service execute it *and* where the service's own account may write it.
   - On Fedora, RHEL and openSUSE Leap 16 / SLES 16, the SELinux targeted policy is enforcing by
@@ -48,7 +48,7 @@ Forces:
   name and a directory name on every platform.
 - **Nothing ships the configuration.** A release artifact is the bare binary. The Client loads
   defaults when its file is absent
-  ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)). A service
+  ([DEV-programs-run-on-tokio-axum](DEV-programs-run-on-tokio-axum.md)). A service
   installed without a file therefore starts, dials the development default, and manages nothing,
   silently. `install` is also the command an Ansible play, an MDM profile or an MSI invokes: a
   prompt there does not fail, it hangs. A first configuration names a client identity: files
@@ -79,11 +79,14 @@ Forces:
   without a new dependency.
 - **On Windows the layout root can be swapped between two steps.** The layout root holds
   `versions/` and the `current` junction
-  ([CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)). The service's
+  ([CLT-service-accounts-sysusers-network §6](CLT-service-accounts-sysusers-network.md)). The
+  service's
   account owns it, because the self-update stages versions there
-  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). On Windows the
+  ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)). On Windows
+  the
   account therefore holds delete on the root itself.
-  - [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) refuses a data
+  - [CLT-service-accounts-sysusers-network §13](CLT-service-accounts-sysusers-network.md) refuses a
+    data
     root or a layout root that is a reparse point. It holds the data root without
     `FILE_SHARE_DELETE` from the first write of `service install` and `service config` to the last.
     The layout root needs the same hold.
@@ -92,7 +95,8 @@ Forces:
     away and put a junction in its place. The next step then checks a different directory from the
     one the previous step wrote.
   - The walks beneath the root need nothing more. Every walk goes one handle at a time and enters
-    no junction ([CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)).
+    no junction
+    ([CLT-service-accounts-sysusers-network §21](CLT-service-accounts-sysusers-network.md)).
     No walk calls `icacls`; only the smoke test does, to read what a walk wrote.
 
 An operator also needs something to install. A host needs what its platform expects: for `apt` and
@@ -138,7 +142,7 @@ service and which native packages deliver. The program:
    - The global flags are `--config` (default `supervisor.toml`) and `--state-dir`. Every service
      verb takes `--user`.
    - There is no configuration by environment variable. The Client is file-configured
-     ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)). A registered
+     ([DEV-programs-run-on-tokio-axum](DEV-programs-run-on-tokio-axum.md)). A registered
      service carries the configuration's *path*, never its content.
    - clap's `version` is wired to `fleet_core::version::current()`
      ([OPS-cargo-decides-product-version §5](OPS-cargo-decides-product-version.md)).
@@ -206,7 +210,8 @@ service and which native packages deliver. The program:
 
    The product's name, not the program's, names what identifies an *installation*:
    - the install path;
-   - the service ([CLT-accounts-network-and-sysusers §17](CLT-accounts-network-and-sysusers.md));
+   - the service
+     ([CLT-service-accounts-sysusers-network §17](CLT-service-accounts-sysusers-network.md));
    - the dpkg/rpm package;
    - the `PATH` symlink (clauses 2 and 3).
 
@@ -290,12 +295,13 @@ service and which native packages deliver. The program:
         `service install` the command line would. That builds the layout and the data under
         `%ProgramData%\<PRODUCT_NAME>`.
       - The layout must not be put in `Program Files`. The service's own account must be able to
-        write it ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
+        write it
+        ([CLT-service-accounts-sysusers-network §1](CLT-service-accounts-sysusers-network.md)).
         Granting a low-privileged account modify rights on a tree `TrustedInstaller` holds, and
         that the account executes from, is a surface for privilege escalation.
       - The line is the one the Linux packages draw between the `/usr/libexec/<PRODUCT_NAME>/`
         payload the package holds and the `/opt` layout the program holds
-        ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md)).
+        ([CLT-service-accounts-sysusers-network §4](CLT-service-accounts-sysusers-network.md)).
       - The MSI passes no root flag, so no directory property reaches a command line. An MSI host
         and an archive host put the same things in the same places.
     - **Two flags.**
@@ -316,9 +322,9 @@ service and which native packages deliver. The program:
       registration has it (clause 14).
     - A re-registration rewrites the program path (`ExecStart`) and the rest of the unit or plist
       from the version that runs it. That includes the systemd unit's directives
-      ([CLT-accounts-network-and-sysusers §7](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §7](CLT-service-accounts-sysusers-network.md)).
     - The account stays the one the registration names
-      ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §1](CLT-service-accounts-sysusers-network.md)).
     - The instance's configuration, identity and state never move.
     - A change that would move the data root or the state directory of an installed host must bring
       its own migration. It carries the full weight of this rule.
@@ -335,7 +341,7 @@ service and which native packages deliver. The program:
        - Under the SCM it is the service's binary path name, read with `QueryServiceConfig`.
        - The install reads what the Client wrote. It never reads a drop-in or the manager's loaded
          state. The account a registration names is read the same way
-         ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
+         ([CLT-service-accounts-sysusers-network §1](CLT-service-accounts-sysusers-network.md)).
        - A registration that names no `--state-dir` offers none, and so does every user-scope
          registration. A user scope has no administrator between the file and the service.
     3. **The file's**: the absolute `state_dir` that `supervisor.toml` names, and only beneath the
@@ -362,7 +368,7 @@ service and which native packages deliver. The program:
 16. **A Supervisors' root outside the roots is the operator's.**
     - A `supervisor_dir` outside the data root, the layout root and the state directory stays as
       relocatable as the Supervisors' directories are made
-      ([CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)).
+      ([CLT-service-accounts-sysusers-network §24](CLT-service-accounts-sysusers-network.md)).
     - A system-scope install on Windows never creates, restricts or hands over such a root. It
       leaves the root as it is and names it in a warning.
     - On Linux and macOS an install never touches a Supervisors' root.
@@ -389,7 +395,7 @@ service and which native packages deliver. The program:
       `service start`. launchd `status` is advisory.
     - **`uninstall` deregisters only.** It never deletes the layout, the configuration or the
       state, unless the operator passes `--purge`
-      ([CLT-install-and-uninstall](CLT-install-and-uninstall.md)).
+      ([CLT-install-uninstall-scripts](CLT-install-uninstall-scripts.md)).
 
 18. **Under the manager the daemon is the same `run` loop.**
     - On Linux and macOS it is a plain foreground process.
@@ -574,11 +580,11 @@ service and which native packages deliver. The program:
 
 35. **Linux and macOS take no hold.** The layout root's name lies in a directory that only root
     writes there, and the name is followed
-    ([CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md)).
+    ([CLT-service-accounts-sysusers-network §13](CLT-service-accounts-sysusers-network.md)).
 
 **Out of scope:**
 
-- what [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) decides:
+- what [CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md) decides:
   - the versioned layout and its `current` pointer;
   - the service's name and the account it runs under;
   - what the Linux packages deliver and remove;
@@ -601,13 +607,14 @@ service and which native packages deliver. The program:
 - preseeding the endpoint on Linux;
 - a macOS `.pkg`, which needs a Developer ID and notarization;
 - the files an enrolment writes as root into the state directory, which no privileged step writes
-  through a link ([CLT-accounts-network-and-sysusers §11](CLT-accounts-network-and-sysusers.md));
+  through a link
+  ([CLT-service-accounts-sysusers-network §11](CLT-service-accounts-sysusers-network.md));
 - the `[tls]` files an enrolment reads as root;
 - `[logging] dir`, which only the service's own run uses;
 - the releases and the Server's image
   ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md));
 - the hold of the data root, which
-  [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) decides;
+  [CLT-service-accounts-sysusers-network §13](CLT-service-accounts-sysusers-network.md) decides;
 - the walks beneath the layout root, which already enter no junction;
 - what an administrator does to the layout root between two commands.
 
@@ -869,8 +876,8 @@ None.
   on Linux it resolves symbolic links. <https://doc.rust-lang.org/std/env/fn.current_exe.html>
 - The human's list for the next normalization, 2026-12-05, which dropped the check for
   `client.toml`. Commit cd654386a dropped it from the code.
-- [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md),
-  [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md).
+- [CLT-service-accounts-sysusers-network §13](CLT-service-accounts-sysusers-network.md),
+  [CLT-service-accounts-sysusers-network §21](CLT-service-accounts-sysusers-network.md).
 - Microsoft, `CreateFileW` and the sharing mode `FILE_SHARE_DELETE`:
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>.
 - James Forshaw, Windows symbolic link and junction attacks on privileged file operations,
@@ -977,7 +984,7 @@ None.
   `the_installed_command_line_parses`, `install_is_not_interactive_unless_asked`,
   `bare_invocation_has_no_subcommand`, `config_takes_the_install_roots`.
 - `crates/fleet-agent/src/service/layout.rs` (clause 6, and the layout of
-  [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)):
+  [CLT-service-accounts-sysusers-network §6](CLT-service-accounts-sysusers-network.md)):
   `the_directory_name_is_base_plus_hash_never_the_prerelease`,
   `set_current_points_and_repoints`, `stage_writes_binary_manifest_and_pointer`,
   `restaging_identical_bytes_leaves_the_staged_binary_untouched`,
@@ -985,7 +992,7 @@ None.
   `a_torn_pointer_is_healed_a_correct_one_left_alone`,
   `the_layout_is_found_from_the_pointer_the_service_was_registered_against`.
 - `crates/fleet-agent/src/service/run_as.rs` (the account of
-  [CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)):
+  [CLT-service-accounts-sysusers-network §1](CLT-service-accounts-sysusers-network.md)):
   `windows_forms_are_the_passwordless_ones`, `a_missing_account_is_refused_with_the_way_out`,
   `the_handover_walks_the_tree_and_skips_what_is_missing`.
 - `crates/fleet-agent/src/config/init.rs`:
@@ -1008,7 +1015,7 @@ None.
   `key_file`.
 - The tests below hold what
   [SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md) and
-  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) carry: the first
+  [CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md) carry: the first
   configuration's questions, `--endpoint`, the post-install's printed steps, and the MSI's dialogs
   and actions.
   - [`config/init.rs`](../../crates/fleet-agent/src/config/init.rs):
@@ -1104,7 +1111,7 @@ None.
   - `windows_rights.rs`: `a_supervisors_root_outside_the_installs_roots_is_left_untouched`,
     `only_the_default_data_root_is_taken_over_and_only_a_created_directory_is_cut`;
   - `windows_rights.rs`, the rights of a system-scope install on Windows, shared with
-    [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md):
+    [CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md):
     `a_data_root_someone_else_made_is_taken_over_before_it_is_cut_off`,
     `the_data_root_is_cut_off_from_what_every_local_user_inherits`,
     `on_windows_a_restricted_root_keeps_the_keepers_alone_and_enters_no_link`;

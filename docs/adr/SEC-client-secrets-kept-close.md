@@ -42,7 +42,7 @@ Four ways read a secret this project's code holds:
 - **A process of the same account.** On Linux, a process of the same uid may attach with
   `ptrace` and read the memory, unless `kernel.yama.ptrace_scope` forbids it. Its default differs
   by distribution. The standard install runs the Client and its Managed Processes under one
-  account ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). A
+  account ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)). A
   compromised Managed Process could thus read the Client's private key.
 
 Overwriting a buffer by hand does not hold against freed memory: the compiler may remove a write
@@ -69,7 +69,7 @@ What the crates around the secrets do, read in the locked sources:
   a `String`. Neither names `zeroize`.
 
 `hivevm_tls::Identity` carries the key as PEM into every connection
-([DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)). There the
+([DEV-shared-communication-libraries §3](DEV-shared-communication-libraries.md)). There the
 key is a `Zeroizing` buffer, wiped on drop but not locked.
 
 The human chose to lock the buffers of the Client's long-lived secrets, and to warn when the lock
@@ -84,7 +84,8 @@ fails. Two facts shape where the lock lives:
   nothing (clause 7).
 
 The second service already keeps itself out of dumps and out of reach
-([CLT-accounts-network-and-sysusers §19](CLT-accounts-network-and-sysusers.md)). It marks itself
+([CLT-service-accounts-sysusers-network §19](CLT-service-accounts-sysusers-network.md)). It marks
+itself
 not dumpable with `prctl(PR_SET_DUMPABLE, 0)` before anything else. `execve` resets the mark, so
 the programs it starts are dumpable as usual.
 
@@ -175,7 +176,8 @@ A secret here is any of these:
 9. **On Linux, every process of the Client is not dumpable.**
    - The Client must call `prctl(PR_SET_DUMPABLE, 0)`.
    - The second service keeps the check of
-     [CLT-accounts-network-and-sysusers §19](CLT-accounts-network-and-sysusers.md) that it is
+     [CLT-service-accounts-sysusers-network §19](CLT-service-accounts-sysusers-network.md) that it
+     is
      marked.
 10. **On Linux and macOS, the core limit is zero.**
     - The Client must set the soft `RLIMIT_CORE` to zero.
@@ -193,7 +195,7 @@ A secret here is any of these:
 
 **Out of scope:**
 
-- `hivevm-tls`. [DEV-communication-in-shared-libraries §3](DEV-communication-in-shared-libraries.md)
+- `hivevm-tls`. [DEV-shared-communication-libraries §3](DEV-shared-communication-libraries.md)
   wipes the key `hivevm_tls::Identity` carries. Locking it changes the publishable crate's interface
   again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
@@ -272,7 +274,8 @@ None.
   (`platform_disable_tracing`).
 - Microsoft, collecting user-mode dumps with WER `LocalDumps`:
   <https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps>.
-- [CLT-accounts-network-and-sysusers §19](CLT-accounts-network-and-sysusers.md), the same mark on
+- [CLT-service-accounts-sysusers-network §19](CLT-service-accounts-sysusers-network.md), the same
+  mark on
   the second service.
 
 ## Consequences

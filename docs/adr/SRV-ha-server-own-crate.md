@@ -123,7 +123,7 @@ We will build the Server as two programs: `server`, which keeps its state on fil
    - A test against PostgreSQL or S3 moves to `fleet-server-ha` and keeps its assertions, those
      inside `fleet` included.
    - Where such a test reaches a private item, the item becomes public by need
-     ([DEV-programs-on-tokio-and-axum §6](DEV-programs-on-tokio-and-axum.md)).
+     ([DEV-programs-run-on-tokio-axum §6](DEV-programs-run-on-tokio-axum.md)).
    - Where that would expose an invariant of `fleet`, a feature that only tests turn on exposes the
      item. No release build has that feature.
    - The scripts and CI jobs that run the suites of a shared store run them in the new crate.

@@ -4,15 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** the install scripts in `packaging/install/` (`install.sh`, `install.ps1` and their renderers `render.sh` and `render-ps1.sh`), the winget manifest templates and their renderer in `packaging/winget/`, the properties, dialogs and `service install` command lines of `packaging/windows/supervisor.wxs`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/platform/storage.rs` and `crates/fleet-agent/src/connection/tls.rs`, the machine `Path` entry of `service install` and `service uninstall` on Windows in `crates/fleet-agent/src/service/manager/` and `crates/fleet-agent/src/service/windows_config.rs`, `service uninstall` and its `--purge` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/manager/` and `crates/fleet-agent/src/service/layout.rs`, the tests of all these in `crates/fleet-tools/tests/` and `crates/fleet-agent/`, the release workflow that renders and attaches the scripts and the manifest, the Windows job `client-windows` of `.github/workflows/ci.yml`, and every document that tells an operator how to install, roll out, run on the command line, or remove the Client
-- **Supersedes:** [CLT-install-and-uninstall](CLT-install-and-uninstall.md)
 
 ## Context
-
-**Why this successor.** OPS-product-checks-in-ci-workflow moves the Windows job `client-windows`
-from `checks.yml` to `ci.yml`. This ADR restates CLT-install-and-uninstall with that change, and
-changes nothing else it decided. Its *Applies to* and its *Enforcement* name `ci.yml`. It cites
-CLT-service-accounts-sysusers-network where it cited the ADR CLT-service-accounts-sysusers-network
-supersedes. It splits each sentence that ran past 25 words, with its meaning kept.
 
 The native installers are a `.deb`, an `.rpm` and an `.msi`
 ([CLT-installed-service-and-layout](CLT-installed-service-and-layout.md)). Each ships the binary
@@ -437,6 +430,9 @@ None.
 - **Removing everything always on uninstall.** A reinstall would enrol anew and lose the
   operator's configuration. The default keeps them on purpose.
 - **No purge at all.** Removing an archive install for good stays a hunt for directories.
+- **Test the scripts on Windows in the `client-windows` job of `checks.yml`** (the decision of
+  2026-12-03). OPS-product-checks-in-ci-workflow moved that job to `ci.yml`, beside the other jobs
+  that build the product.
 
 ## Sources / Prior art
 

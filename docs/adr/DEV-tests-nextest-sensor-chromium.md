@@ -4,17 +4,8 @@
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl
 - **Applies to:** the test runs of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the installs of cargo-nextest and Chromium in `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/ci.yml`, the test commands of `README.md` (*Build, Test & Run*), `scripts/report-timed-waits.sh` and its self-test `scripts/test-report-timed-waits.sh` with their `[[check]]` tables in `nuc.toml`, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, every sleep and `Duration` literal a change adds to a Rust test under `crates/`, every test that runs the JavaScript of `crates/fleet-server/static/index.html`, the browser tests under `crates/fleet-server/tests/` and their helper, the CDP crate in `[workspace.dependencies]` of `Cargo.toml` and in the `[dev-dependencies]` of `crates/fleet-server/Cargo.toml`, and every document that says what the local gate needs installed
-- **Supersedes:** [DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)
 
 ## Context
-
-**Why this successor.** Template release v0.15.0 removes the runner `scripts/check-all.sh`,
-which ran the timed-waits sensor with `--require` and the pull request's base. `nuc gate` runs the
-checks `nuc.toml` declares instead, each with the fixed arguments of its table, so the sensor reads
-its default base, the merge base with `origin/main`. OPS-product-checks-in-ci-workflow moves the
-`rust` job from `checks.yml` to `ci.yml`. This ADR restates DEV-tests-nextest-events-chromium with
-that mechanism, and changes nothing else it decided: clauses 5, 8 and 16 name `nuc.toml` and
-`ci.yml`.
 
 This ADR decides how the workspace's tests run and what a test may lean on: the runner, the timed
 waits, and the browser that runs the bundled UI.
@@ -123,7 +114,7 @@ No criterion names the bundled UI. It serves one goal directly and touches two:
   holds either way; the update fails instead.
 - Q-3, touched: the CDP crate enters the dependency graph that `deny.toml` checks.
 - G-5, touched: the REST API is the contract for an external UI, and the bundled UI is one more
-  client of it ([DEV-programs-on-tokio-and-axum §3](DEV-programs-on-tokio-and-axum.md)).
+  client of it ([DEV-programs-run-on-tokio-axum §3](DEV-programs-run-on-tokio-axum.md)).
 
 The non-goal "Shipping a production UI" keeps the UI rudimentary. It does not release the UI from
 working.
@@ -144,7 +135,7 @@ Forces from the record:
   A further crate needs a need a module cannot meet.
   `crates/fleet-core/tests/dependency_direction.rs` reads the members and every crate's
   `[dev-dependencies]`.
-- [DEV-programs-on-tokio-and-axum §3](DEV-programs-on-tokio-and-axum.md) keeps the UI free of a
+- [DEV-programs-run-on-tokio-axum §3](DEV-programs-run-on-tokio-axum.md) keeps the UI free of a
   frontend toolchain. [SRV-ui-colours-with-shiki](SRV-ui-colours-with-shiki.md) keeps CI and the
   Dev Container free of `node`.
 - A change to `index.html` affects `fleet-server`, so the local run takes its browser tests
@@ -412,6 +403,9 @@ None.
   local gate then passes without running the UI. The human decided that the local gate stays full.
 - **Chromium's sandbox on, with the sysctl turned off in CI.** It keeps the sandbox. It needs a
   `sudo sysctl` in the job, and it protects nothing the tests load: the page is the Server's own.
+- **Run the timed-waits sensor from `scripts/check-all.sh`, with the pull request's base** (the
+  decision of 2026-12-11). Template release v0.15.0 removed the runner. `nuc gate` runs the sensor
+  with the fixed arguments of its table, so it reads the merge base with `origin/main`.
 
 ## Sources / Prior art
 
@@ -508,14 +502,15 @@ None.
   - This ADR takes up the runner that
     [DEV-local-gate-scopes-affected-crates](DEV-local-gate-scopes-affected-crates.md) leaves out of
     scope. It keeps that ADR's scope, modes and gates as they stand.
-  - [DEV-programs-on-tokio-and-axum §4](DEV-programs-on-tokio-and-axum.md) names this ADR's runner
+  - [DEV-programs-run-on-tokio-axum §4](DEV-programs-run-on-tokio-axum.md) names this ADR's runner
     for CI's tests on Linux, and `cargo test --doc` for the doctests. This ADR decides the runner of
     the workspace's tests, not what they gate.
   - It adds a kind of test, the browser test, to what
-    [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md) decides. It adds no crate to
+    [DEV-programs-run-on-tokio-axum](DEV-programs-run-on-tokio-axum.md) decides. It adds no crate to
     the workspace, so [DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md) stands.
   - The install of cargo-nextest uses an action pinned by
-    [OPS-actions-pinned-by-sha](OPS-actions-pinned-by-sha.md), which the workflows already use for
+    [OPS-actions-pinned-to-commit-sha](OPS-actions-pinned-to-commit-sha.md), which the workflows
+    already use for
     cargo-deny. It adds no third-party GitHub Action.
   - It extends or narrows no `NUC-` clause. The timed-waits check is the decision that
     [NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md) waits for.

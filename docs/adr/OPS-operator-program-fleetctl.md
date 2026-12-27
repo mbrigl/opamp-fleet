@@ -650,7 +650,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - writing the extracted key encrypted, extracting files other than the bootstrap form, and making
   a PKCS#12 file with the tool;
 - how the Client applies a tar's modes, which
-  [CLT-accounts-network-and-sysusers §23](CLT-accounts-network-and-sysusers.md) states;
+  [CLT-service-accounts-sysusers-network §23](CLT-service-accounts-sysusers-network.md) states;
 - a kind's own removal, before packing, of links it knows upstream leaves behind, as an AppImage's
   repack removes `.DirIcon`. Each kind states that where it is decided;
 - hard links, which are files of the tree;

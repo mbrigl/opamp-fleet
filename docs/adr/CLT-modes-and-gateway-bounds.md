@@ -201,7 +201,7 @@ and run the Gateway as a bounded hop applying the Server's admission and rate.
    - It enforces the Baseline's message size limit, protobuf media type and gzip rules per hop.
      It does so through the shared `hivevm_opamp::endpoint` helpers, which the
      `hivevm_opamp_connect::server` router applies
-     ([DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md)).
+     ([DEV-shared-communication-libraries](DEV-shared-communication-libraries.md)).
 
 6. **axum serves it, as an ordinary dependency of the Client crate behind no Cargo feature.**
    - The mode lives in `crates/fleet-agent/src/gateway/`, beside `supervisor/`: `mod.rs` the
@@ -439,7 +439,8 @@ and run the Gateway as a bounded hop applying the Server's admission and rate.
         writes the rewrite as a new file, synced and renamed over the old.
       - A store is at most 512 MiB.
       - The Gateway writes it as the Client writes into its state directory, without following a
-        link ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). It is
+        link ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)). It
+        is
         readable and writable by the Client's account alone: `0600` on Unix, under the restricted
         ACL the install gives the state directory on Windows.
     - **An unreadable store refuses every downstream Agent.** At start the Gateway reads the store

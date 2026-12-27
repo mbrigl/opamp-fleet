@@ -93,8 +93,8 @@ moved to a crate of its own, today `hivevm-tls`, and the certificate code to ano
 On 2026-12-09 the drivers moved to today's `hivevm-opamp-connect`. On 2026-12-12 the five libraries
 took their `hivevm-` names. Since 2026-12-12 one record held every clause. The normalization of
 2026-12-20 cut it by topic: this one holds the cut of the crates,
-[DEV-communication-in-shared-libraries](DEV-communication-in-shared-libraries.md) the protocol, the
-transport and the TLS, and [DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md) the
+[DEV-shared-communication-libraries](DEV-shared-communication-libraries.md) the protocol, the
+transport and the TLS, and [DEV-programs-run-on-tokio-axum](DEV-programs-run-on-tokio-axum.md) the
 stack of the programs.
 
 **The paths the splits moved.** Clause 10 lets a record that names an old path govern the code at
@@ -180,7 +180,7 @@ A library is a crate another project uses as it stands. The workspace holds:
    - Before the first `cargo publish` of `hivevm-opamp`, no registry user holds a version of it. A
      breaking change then lands at the version it has, as the move of the drivers into
      `hivevm-opamp-connect` did
-     ([DEV-communication-in-shared-libraries §12](DEV-communication-in-shared-libraries.md)).
+     ([DEV-shared-communication-libraries §12](DEV-shared-communication-libraries.md)).
    - `fleet-core`, `fleet-server`, `fleet-server-ha`, `fleet-agent` and `fleet-tools` set
      `publish = false`.
    - The maintainer decides the first `cargo publish` of each library.
@@ -206,8 +206,8 @@ A library is a crate another project uses as it stands. The workspace holds:
 3. **A library holds one concern, and an item enters by what it does.** Who uses an item never
    decides its crate. What the Baseline defines goes to `hivevm-opamp` or `hivevm-opamp-connect`
    (clause 4). What clause 7,
-   [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md) and
-   [DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md) name goes
+   [DEV-shared-communication-libraries §10](DEV-shared-communication-libraries.md) and
+   [DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md) name goes
    to `hivevm-pki`, `hivevm-tls` or `hivevm-transport`.
    - `fleet-core` holds what is this project's and is shared by two of the Server, the Client and
      the operator tool. The operator tool counts here, because it makes what an end must accept.
@@ -224,7 +224,7 @@ A library is a crate another project uses as it stands. The workspace holds:
 4. **What goes where.**
    - `hivevm-opamp`, always:
      - `proto` and `frame`, the generated types and the WebSocket framing
-       ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md));
+       ([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md));
      - `uid`, the `instance_uid` type;
      - `attributes`, constants for the attribute keys of the semantic conventions:
        - the keys this project matches on: `SERVICE_NAME`, `SERVICE_INSTANCE_NAME`,
@@ -247,15 +247,15 @@ A library is a crate another project uses as it stands. The workspace holds:
      - an Agent's connection, the two transports' drivers and the probe;
      - the framing of a WebSocket connection, by `hivevm-opamp`'s `frame`.
    - `hivevm-tls`, `hivevm-pki` and `hivevm-transport`: what clause 7,
-     [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md) and
-     [DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md) name. The
+     [DEV-shared-communication-libraries §10](DEV-shared-communication-libraries.md) and
+     [DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md) name. The
      path-based wrappers of their readers and the error wording stay in each end, where what the
      file means is known.
    - `hivevm-pki`, behind its `pkcs12` feature: the PKCS#12 codec, `seal` and `open` over bytes, and
      the PEM writer `pem_block`, which writes one PEM block in a buffer wiped on drop
      ([SEC-client-secrets-kept-close](SEC-client-secrets-kept-close.md)).
    - `hivevm-nofollow`: `nofollow`, the file operations that follow no link
-     ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
+     ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)).
    - `hivevm-archive`:
      - `archive`, the unpackers of a package's artifact and the 7z Unix-mode convention, by which
        the Client installs
@@ -406,10 +406,10 @@ A library is a crate another project uses as it stands. The workspace holds:
       crate or per module.
     - Two libraries write their error types by hand instead. `hivevm-opamp` depends on `prost`,
       `uuid` and `flate2` alone
-      ([DEV-communication-in-shared-libraries §1](DEV-communication-in-shared-libraries.md)). A
+      ([DEV-shared-communication-libraries §1](DEV-shared-communication-libraries.md)). A
       default build of `hivevm-transport` has no dependency, so
       `hivevm_transport::loopback::UrlError` is written by hand
-      ([DEV-communication-in-shared-libraries §11](DEV-communication-in-shared-libraries.md)).
+      ([DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md)).
     - A variant carries a dependency's error as its `source()`. Its message must not print that
       cause.
     - A variant with no words of its own is `#[error(transparent)]`.
@@ -496,7 +496,7 @@ None.
 - **Hold `[dev-dependencies]` to the same rule.** Rejected: the end-to-end tests of
   OPS-operator-program-fleetctl run the real Server and the real Client in-process.
   `CARGO_BIN_EXE_opamp-fleetctl` resolves only inside the crate that declares the binary
-  ([DEV-programs-on-tokio-and-axum §7](DEV-programs-on-tokio-and-axum.md)), so those tests cannot
+  ([DEV-programs-run-on-tokio-axum §7](DEV-programs-run-on-tokio-axum.md)), so those tests cannot
   move to another crate.
 - **The operator tool reads the PKCS#12 file and the password file with code of its own.** Rejected:
   two readers of one secret file that must agree on links, modes and size bounds drift apart, and
@@ -575,8 +575,8 @@ None.
 ## Enforcement
 
 The commands that build, test and lint the workspace are
-[DEV-programs-on-tokio-and-axum §4](DEV-programs-on-tokio-and-axum.md)'s, and the test runner is
-[DEV-tests-nextest-events-chromium](DEV-tests-nextest-events-chromium.md)'s. This record names the
+[DEV-programs-run-on-tokio-axum §4](DEV-programs-run-on-tokio-axum.md)'s, and the test runner is
+[DEV-tests-nextest-sensor-chromium](DEV-tests-nextest-sensor-chromium.md)'s. This record names the
 sensors of the crates and their dependencies.
 
 The tests below carry `Verifies: DEV-crates-cut-by-concern`.
@@ -587,7 +587,7 @@ The tests below carry `Verifies: DEV-crates-cut-by-concern`.
   `MAJOR.MINOR` and `hivevm_opamp::BASELINE` disagree (clause 1).
 - `cargo publish --dry-run` of `hivevm-pki`, `hivevm-tls`, `hivevm-transport`, `hivevm-opamp` and
   `hivevm-opamp-connect` together builds them from the packaged sources outside any checkout (clause
-  1 and [DEV-communication-in-shared-libraries §1](DEV-communication-in-shared-libraries.md)).
+  1 and [DEV-shared-communication-libraries §1](DEV-shared-communication-libraries.md)).
 - `crates/fleet-core/tests/dependency_direction.rs` holds clauses 8 and 9:
   - `each_crate_names_only_the_workspace_crates_below_it` reads the dependency tables of every
     manifest. It fails naming the crate and the dependency clause 8 does not allow.
@@ -664,7 +664,7 @@ The tests below carry `Verifies: DEV-crates-cut-by-concern`.
 - whether a library holds one concern (clause 3);
 - whether an item is generic enough for `hivevm-tls` or `hivevm-pki`, or means something to this
   project and stays in `fleet-core` (clauses 7 and 9 and
-  [DEV-communication-in-shared-libraries §10](DEV-communication-in-shared-libraries.md));
+  [DEV-shared-communication-libraries §10](DEV-shared-communication-libraries.md));
 - whether a doc comment uses Server, Client or Gateway as this project's roles (clause 9);
 - whether a session on a moved path read the ADRs of the old path (clause 10).
 
@@ -673,6 +673,6 @@ A test cannot tell a concern or a role from a word, so review judges both. The t
 
 No check compares the `[features]` table of `hivevm-pki` with clause 7. Review compares them. The
 lint runs each feature alone
-([DEV-communication-in-shared-libraries §2](DEV-communication-in-shared-libraries.md)), so a missing
+([DEV-shared-communication-libraries §2](DEV-shared-communication-libraries.md)), so a missing
 dependency fails it. [`scripts/check-deny.sh`](../../scripts/check-deny.sh) holds every dependency
 to `deny.toml`'s advisories, licences and sources.

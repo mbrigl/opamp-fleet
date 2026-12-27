@@ -91,7 +91,8 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
      `${file:...}` reference resolves.
    - Only the Client's account writes the entry.
    - No other account reads it, except the process account where one runs the Supervisor's
-     Managed Process. [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)
+     Managed Process.
+     [CLT-service-accounts-sysusers-network §21](CLT-service-accounts-sysusers-network.md)
      grants that read.
    - The Client records the role of every roled entry beside them in `.supplementary`, one
      `<name> <role>` per line. It writes that file only while some entry has a role.
@@ -109,7 +110,7 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
    - The API sits behind the plane's authentication
      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - It sits beside the rendered docs page
-     ([DEV-programs-on-tokio-and-axum](DEV-programs-on-tokio-and-axum.md)).
+     ([DEV-programs-run-on-tokio-axum](DEV-programs-run-on-tokio-axum.md)).
 
 **Out of scope:**
 

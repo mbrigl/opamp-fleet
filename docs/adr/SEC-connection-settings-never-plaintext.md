@@ -53,7 +53,7 @@ unproven, though: a `ws://` or `http://` endpoint has no TLS to verify.
 - That listener can send Supervisor sets and configurations whose language runs commands: an entry
   that runs a program, or whatever the configuration of a `command` kind's program makes it run.
   These run with the rights of the account the Client's service runs under
-  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
+  ([CLT-service-accounts-sysusers-network](CLT-service-accounts-sysusers-network.md)).
 - One such offer suffices, from a Server that is compromised or misconfigured. The real Server
   cannot undo the move, because the Client never connects to it again and the persisted endpoint
   outranks `supervisor.toml`.
@@ -64,7 +64,7 @@ into `supervisor.toml`, and the Client connects to a Server on the same host. Th
 Capability negotiation is symmetrical: *"after the Agent learns about the capabilities of the
 Server the Agent MUST stop using the capabilities that the Server does not support."* With
 `opamp-go` as the behavioural oracle
-([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), a third-party
+([API-protocol-held-by-two-oracles](API-protocol-held-by-two-oracles.md)), a third-party
 Server may implement only the required bits, and this Client has to notice. Applied literally,
 field by field, the rule deadlocks: a Server that sends an offer without declaring
 `OffersConnectionSettings` receives no acknowledgement and re-offers forever. One plausible gate,
