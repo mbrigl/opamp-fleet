@@ -152,14 +152,6 @@ label = "Timed waits check"
 run = ["bash", "scripts/report-timed-waits.sh", "--require"]
 
 [[check]]
-label = "Comment width self-test"
-run = ["bash", "scripts/test-check-comment-width.sh"]
-
-[[check]]
-label = "Comment width"
-run = ["bash", "scripts/check-comment-width.sh"]
-
-[[check]]
 label = "Staged checks self-test"
 run = ["bash", "scripts/test-check-staged.sh"]
 

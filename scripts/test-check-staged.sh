@@ -3,7 +3,7 @@
 # Self-test of scripts/check-staged.sh.
 #
 # Each case builds a throwaway git repository under a temporary directory: a copy of the check, of
-# the two checks it runs and of scripts/lib/, a ROLES table of two crates, and a first commit. It
+# the check it runs and of scripts/lib/, a ROLES table of two crates, and a first commit. It
 # stages a change, runs the check, and asserts the exit code and, for a failing case, the line it
 # names. A change left unstaged is not read.
 #
@@ -16,16 +16,12 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 
-# A comment line of 103 columns.
-WIDE="// $(printf 'word %.0s' {1..19})words"
-
 # repo <name> — a fixture with one commit, printed as its path.
 repo() {
   local d="$work/$1"
   mkdir -p "$d/scripts/lib" "$d/crates/fleet-core/tests" "$d/crates/fleet-core/src" \
     "$d/crates/other/src" "$d/docs/manual" "$d/docs/adr"
-  cp "$ROOT/scripts/check-staged.sh" "$ROOT/scripts/check-comment-width.sh" \
-    "$ROOT/scripts/check-manual.sh" "$d/scripts/"
+  cp "$ROOT/scripts/check-staged.sh" "$ROOT/scripts/check-manual.sh" "$d/scripts/"
   cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
   mkdir -p "$d/.agents/lib"
   cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
@@ -66,25 +62,6 @@ expect() {
 
 d="$(repo nothing)"
 expect pass "nothing staged" "$d"
-
-d="$(repo narrow)"
-echo "// A comment that fits." >> "$d/crates/fleet-core/src/stores.rs"
-git -C "$d" add -A
-expect pass "a staged comment that fits" "$d"
-
-d="$(repo wide)"
-echo "$WIDE" >> "$d/crates/fleet-core/src/stores.rs"
-git -C "$d" add -A
-expect fail "a staged comment over 100 columns, named by its line" "$d" \
-  "crates/fleet-core/src/stores.rs:2: 103 columns"
-
-d="$(repo wide-unstaged)"
-echo "$WIDE" >> "$d/crates/fleet-core/src/stores.rs"
-echo "// Staged." > "$d/crates/fleet-core/src/other.rs"
-git -C "$d" add crates/fleet-core/src/other.rs
-role "$d" other Core
-git -C "$d" add crates/fleet-core/tests/dependency_direction.rs
-expect pass "a wide comment left unstaged is not read" "$d"
 
 d="$(repo manual)"
 echo "See SEC-audit-records-chained for why." >> "$d/docs/manual/README.md"

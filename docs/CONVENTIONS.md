@@ -13,12 +13,12 @@ none. Few entries that hold beat many that are skimmed; which go is
   the tree for its old wording and for every citation of its anchor, and corrects them in the
   same change. A link check sees the anchor, never a sentence that restates it.
 - **A comment wraps at 100 columns** — as Markdown prose does, so a diff shows the sentence that
-  changed; a link or a path that does not fit stands on a line of its own.
-  `scripts/check-comment-width.sh` holds the comment lines a change adds; review holds a comment
-  after code.
+  changed; a link or a path that does not fit stands on a line of its own. The rule
+  `comments/width` of `nuc check` holds every comment line of the tree, and the commit hook runs it;
+  review holds a comment after code.
 - **A commit runs the staged checks first** — a contributor runs `scripts/check-staged.sh` before a
-  commit, as the README names it; it reads what is staged, in seconds, for the comment width, the
-  manual, and the role of a new module. The commit hook runs the documentation check alone, and
+  commit, as the README names it; it reads what is staged, in seconds, for the manual and the role
+  of a new module. The commit hook runs the documentation check alone, and
   `nuc gate` does not run it. The gate before the push found six such mistakes of
   `opamp-0-21` instead, each costing a further run of 330 to 770 s (cf33eadeb, b40c3a057,
   ea3f05165, 222c128a2). A commit that only moves files may skip them, as it may be red alone.
