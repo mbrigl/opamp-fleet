@@ -236,8 +236,8 @@ impl ClientTls {
     }
 
     /// The builder of an HTTPS client with this trust and identity, TLS 1.3 only, following no
-    /// redirect, through no proxy, bounded by `timeouts`: for a caller that adds to it before it builds, such as
-    /// default headers.
+    /// redirect, through no proxy, bounded by `timeouts`: for a caller that adds to it before it
+    /// builds, such as default headers.
     ///
     /// # Errors
     /// Returns an error when the CA or the identity cannot be used.

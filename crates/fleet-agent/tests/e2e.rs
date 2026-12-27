@@ -1,11 +1,11 @@
-//! End to end (CLT-plugins-act-through-the-core): the real Server in-process, the real Client binary with two
-//! Supervisors — a Collector-type on the stub and a command-type Foreign Agent — over one
-//! WebSocket connection. A configuration change reaches both Agents, restarts their processes
-//! on the written files, and comes back `APPLIED` and in sync. A Configuration typed for the
-//! Client itself then changes its Supervisor set at runtime (CLT-supervisor-set-and-log-level): an added block starts
-//! and appears as a new Agent, unchanged ones ride through untouched, a removed one stops,
-//! says goodbye, and its directory is purged (CLT-supervisor-set-and-log-level) — and `supervisor.toml` is rewritten around
-//! the operator's globals each time.
+//! End to end (CLT-plugins-act-through-the-core): the real Server in-process, the real Client
+//! binary with two Supervisors — a Collector-type on the stub and a command-type Foreign Agent —
+//! over one WebSocket connection. A configuration change reaches both Agents, restarts their
+//! processes on the written files, and comes back `APPLIED` and in sync. A Configuration typed for
+//! the Client itself then changes its Supervisor set at runtime (CLT-supervisor-set-and-log-level):
+//! an added block starts and appears as a new Agent, unchanged ones ride through untouched, a
+//! removed one stops, says goodbye, and its directory is purged (CLT-supervisor-set-and-log-level)
+//! — and `supervisor.toml` is rewritten around the operator's globals each time.
 
 mod common;
 
@@ -201,8 +201,8 @@ fn stub_pid(marker: &Path) -> Option<u32> {
 }
 
 /// Finds an Agent by the operator's name for it — `service.instance.name`, the `[[supervisor]]`
-/// block's `name` (CLT-client-measures). Deliberately not `service.name`: that is the Agent *type*, and both
-/// Supervisors below run the same stub program, so it does not tell them apart.
+/// block's `name` (CLT-client-measures). Deliberately not `service.name`: that is the Agent *type*,
+/// and both Supervisors below run the same stub program, so it does not tell them apart.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
@@ -212,8 +212,9 @@ const AGENTS: usize = 3;
 
 /// The stub binary's own file name — what a **bare** program name resolves to inside a Supervisor's
 /// owned `program/` directory. Blocks below name their program bare (not by absolute path), because
-/// a Server-delivered Supervisor set may run only a program this Client owns (CLT-supervisor-set-and-log-level), and the
-/// operator-local blocks use the same shape so the delivered set can restate them verbatim.
+/// a Server-delivered Supervisor set may run only a program this Client owns
+/// (CLT-supervisor-set-and-log-level), and the operator-local blocks use the same shape so the
+/// delivered set can restate them verbatim.
 fn stub_program_name() -> String {
     Path::new(env!("CARGO_BIN_EXE_stub_agent"))
         .file_name()
@@ -223,9 +224,9 @@ fn stub_program_name() -> String {
 }
 
 /// Places the stub binary where a bare program name resolves — `<state_dir>/supervisors/<name>/
-/// program/<program>` (CLT-plugins-act-through-the-core) — standing in for the package install that would normally put it
-/// there. A Supervisor whose owned program is present starts it; one whose program is absent waits
-/// for a package, which is not what this test exercises.
+/// program/<program>` (CLT-plugins-act-through-the-core) — standing in for the package install that
+/// would normally put it there. A Supervisor whose owned program is present starts it; one whose
+/// program is absent waits for a package, which is not what this test exercises.
 fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
     let program_dir = state_dir
         .join("supervisors")
@@ -304,7 +305,8 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         .expect("write supervisor.toml");
 
     // Both owned Supervisors have their program staged before the Client starts, so they run at
-    // once rather than waiting for a package (CLT-plugins-act-through-the-core makes the delivery path owned-only).
+    // once rather than waiting for a package (CLT-plugins-act-through-the-core makes the delivery
+    // path owned-only).
     stage_owned_program(&state_dir, "otelcol", &program);
     stage_owned_program(&state_dir, "stub", &program);
 
@@ -326,8 +328,8 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         "the Client is its own Agent (CLT-self-update-one-lifecycle)"
     );
     // The two Supervisors run the *same* stub program, so they report the same Agent type — which
-    // is what a type is for, and exactly why it cannot double as the name (CLT-client-measures). They stay
-    // apart because the operator's name is its own attribute, out of reach of the fold.
+    // is what a type is for, and exactly why it cannot double as the name (CLT-client-measures).
+    // They stay apart because the operator's name is its own attribute, out of reach of the fold.
     let otelcol_type = &view(&agents, "otelcol").expect("otelcol view").service_name;
     let stub_type = &view(&agents, "stub").expect("stub view").service_name;
     assert_eq!(
@@ -356,9 +358,9 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
 
     // The operator distributes a Configuration for the supervised type, and a YAML one typed for
     // the Client itself — saved, put into a Deployment claiming all three, then rolled out,
-    // because saving alone distributes nothing (SRV-deployments-and-pinned-rollouts); the act assigns every Agent
-    // the Deployment claims, fits each Configuration to its type, and the Server pushes the
-    // release over the socket.
+    // because saving alone distributes nothing (SRV-deployments-and-pinned-rollouts); the act
+    // assigns every Agent the Deployment claims, fits each Configuration to its type, and the
+    // Server pushes the release over the socket.
     //
     // The push is held back until each Supervisor's Agent has sent a heartbeat after the rollout.
     // Those heartbeats still name the old hash, so the Server answers them with the offer again,
@@ -393,8 +395,8 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
 
     // Both Supervisors acknowledge APPLIED and are in sync; the processes restarted on the
     // files. The Client's own Agent receives the one typed for it — its configuration is its
-    // Supervisor set (CLT-supervisor-set-and-log-level), and a YAML body is not one: the Client refuses it loudly rather
-    // than pretend it took effect.
+    // Supervisor set (CLT-supervisor-set-and-log-level), and a YAML body is not one: the Client
+    // refuses it loudly rather than pretend it took effect.
     common::wait_until("the supervised agents in sync, the client refusing", || {
         let snapshot = state.snapshot();
         let supervised = ["otelcol", "stub"].iter().all(|name| {
@@ -416,8 +418,8 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     .await;
     assert_ne!(restarted_stub_pid, first_stub_pid);
 
-    // The written entry files carry the Configuration's name (SRV-configurations-compose-one-map) and are what the
-    // processes were pointed at.
+    // The written entry files carry the Configuration's name (SRV-configurations-compose-one-map)
+    // and are what the processes were pointed at.
     let collector_argv = std::fs::read_to_string(&otelcol_marker).expect("collector marker");
     assert!(collector_argv.contains("--config"));
     let stub_config = state_dir.join("supervisors/stub/config/fleet");
@@ -446,7 +448,8 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     .await;
 
     // The Client's own Agent reports the Client's version instead — never a Managed Process's,
-    // because it has none (CLT-self-update-one-lifecycle makes it visible; OPS-cargo-decides-product-version supplies the version).
+    // because it has none (CLT-self-update-one-lifecycle makes it visible;
+    // OPS-cargo-decides-product-version supplies the version).
     let snapshot = state.snapshot();
     let client_agent = view(&snapshot, "Supervisor Agent").expect("the client's own agent");
     assert_ne!(client_agent.service_version, "9.9.9");
@@ -574,10 +577,11 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     // ——— The Server manages the Client's own Supervisor set (CLT-supervisor-set-and-log-level) ———
 
     // The YAML Configuration typed for the Client keeps poisoning its composed map. A pinned
-    // Configuration cannot be deleted (SRV-deployments-and-pinned-rollouts), and taking it out of the Deployment withdraws
-    // nothing already rolled out (SRV-deployments-and-pinned-rollouts) — the Client keeps its pinned assignment until the
-    // next press. So the recovery is to take it out and press the Deployments again: the Client's
-    // release drops it, while the Supervisors' revision — body and role unchanged — keeps its hash.
+    // Configuration cannot be deleted (SRV-deployments-and-pinned-rollouts), and taking it out of
+    // the Deployment withdraws nothing already rolled out (SRV-deployments-and-pinned-rollouts) —
+    // the Client keeps its pinned assignment until the next press. So the recovery is to take it
+    // out and press the Deployments again: the Client's release drops it, while the Supervisors'
+    // revision — body and role unchanged — keeps its hash.
     assert!(
         state.delete_configuration("client-yaml").is_err(),
         "a pinned Configuration is not deleted"
@@ -619,8 +623,9 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         program = program,
         added_marker = added_marker.to_string_lossy(),
     );
-    // The added Supervisor is owned too (CLT-supervisor-set-and-log-level): stage its program before the set is delivered,
-    // so the block the Server pushes starts a process instead of waiting for a package.
+    // The added Supervisor is owned too (CLT-supervisor-set-and-log-level): stage its program
+    // before the set is delivered, so the block the Server pushes starts a process instead of
+    // waiting for a package.
     stage_owned_program(&state_dir, "added", &program);
     let stub_pid_before = stub_pid(&stub_marker).expect("the stub runs");
     common::save(
@@ -685,8 +690,9 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         "the unchanged supervisors ride through the removal too"
     );
 
-    // A removed Supervisor is purged (CLT-plugins-act-through-the-core): its whole directory — identity, program, written
-    // configuration — goes with it, while the supervisors that stay keep theirs.
+    // A removed Supervisor is purged (CLT-plugins-act-through-the-core): its whole directory —
+    // identity, program, written configuration — goes with it, while the supervisors that stay keep
+    // theirs.
     common::wait_until("the removed supervisor's directory to be purged", || {
         (!state_dir.join("supervisors/added").exists()).then_some(())
     })
@@ -785,10 +791,11 @@ async fn a_refused_supervisor_set_leaves_the_running_supervisors_untouched() {
     );
 }
 
-/// CLT-plugins-act-through-the-core over one connection: a released Configuration reaches the unlisted Supervisor and not
-/// the listed one, whose Agent declares neither remote-configuration capability. Switched back on,
-/// the next start declares both, is offered what is released, and the stored offer replaces every
-/// file in `config/`, the operator's included (CLT-supervisor-set-and-log-level §35).
+/// CLT-plugins-act-through-the-core over one connection: a released Configuration reaches the
+/// unlisted Supervisor and not the listed one, whose Agent declares neither remote-configuration
+/// capability. Switched back on, the next start declares both, is offered what is released, and the
+/// stored offer replaces every file in `config/`, the operator's included
+/// (CLT-supervisor-set-and-log-level §35).
 /// Verifies: CLT-supervisor-set-and-log-level
 #[tokio::test]
 async fn a_server_offers_no_configuration_to_a_listed_supervisor() {
@@ -895,11 +902,12 @@ async fn a_server_offers_no_configuration_to_a_listed_supervisor() {
     );
 }
 
-/// CLT-supervisor-set-and-log-level over one connection: a host that keeps its Supervisor set is offered none. A released
-/// set that would add a block reaches neither `supervisor.toml` nor the running Supervisors, and
-/// the Client's own Agent declares neither remote-configuration capability and reports no status.
-/// Switched back on, the next start is offered the released set, and it replaces the
-/// `[[supervisor]]` array, the operator's block included (CLT-supervisor-set-and-log-level §27).
+/// CLT-supervisor-set-and-log-level over one connection: a host that keeps its Supervisor set is
+/// offered none. A released set that would add a block reaches neither `supervisor.toml` nor the
+/// running Supervisors, and the Client's own Agent declares neither remote-configuration capability
+/// and reports no status. Switched back on, the next start is offered the released set, and it
+/// replaces the `[[supervisor]]` array, the operator's block included
+/// (CLT-supervisor-set-and-log-level §27).
 /// Verifies: CLT-supervisor-set-and-log-level
 #[tokio::test]
 async fn a_server_offers_no_supervisor_set_to_a_host_that_keeps_it() {

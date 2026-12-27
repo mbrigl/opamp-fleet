@@ -71,17 +71,19 @@ pub struct PersistedAgent {
     /// (CLT-modes-and-gateway-bounds).
     pub transport: Transport,
     pub last_seen_ms: u64,
-    /// A queued restart is operator intent and survives like any other (SRV-fleet-record-agents-hosts).
+    /// A queued restart is operator intent and survives like any other
+    /// (SRV-fleet-record-agents-hosts).
     pub restart_pending: bool,
-    /// What the operator's last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6): the
-    /// Deployment, the Package pinned, and each Configuration's pinned revision. `None` — nothing
-    /// has been rolled out.
+    /// What the operator's last rollout released to this Agent
+    /// (SRV-deployments-and-pinned-rollouts §6): the Deployment, the Package pinned, and each
+    /// Configuration's pinned revision. `None` — nothing has been rolled out.
     pub assignment: Option<crate::domain::agent_store::Assignment>,
-    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts §21): part of its record, so they follow
-    /// a re-key and leave with a forget.
+    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts §21): part of its record,
+    /// so they follow a re-key and leave with a forget.
     pub labels: BTreeMap<String, String>,
-    /// The Host the Agent last arrived over (SRV-fleet-record-agents-hosts §16) — its own on a direct connection,
-    /// the Gateway's behind one; `None` without `[client_ca]`. It grants nothing.
+    /// The Host the Agent last arrived over (SRV-fleet-record-agents-hosts §16) — its own on a
+    /// direct connection, the Gateway's behind one; `None` without `[client_ca]`. It grants
+    /// nothing.
     pub host: Option<String>,
     /// The last command an operator gave this Agent and where it stands (opamp-spec v0.21.0).
     /// Written by [`AgentStore::queue_restart`] and [`AgentStore::update_command`]; on a store
@@ -92,12 +94,14 @@ pub struct PersistedAgent {
 impl PersistedAgent {
     /// A digest over the *durable* content — everything except `last_seen_ms` and `sequence_num`,
     /// which move on every report. This is what the caller's dirty check compares, so the common
-    /// heartbeat, which changes nothing else, reaches no adapter at all (SRV-fleet-record-agents-hosts).
+    /// heartbeat, which changes nothing else, reaches no adapter at all
+    /// (SRV-fleet-record-agents-hosts).
     ///
-    /// It is computed from the record itself, never from an adapter's format (DEV-ports-and-adapters): each
-    /// field length-prefixed so neighbours cannot run together, the wire-typed ones in their
-    /// protobuf encoding. The digest lives in memory only, so its layout is free to change. The
-    /// destructuring names every field, so a new one does not compile until it is placed here.
+    /// It is computed from the record itself, never from an adapter's format
+    /// (DEV-ports-and-adapters): each field length-prefixed so neighbours cannot run together, the
+    /// wire-typed ones in their protobuf encoding. The digest lives in memory only, so its layout
+    /// is free to change. The destructuring names every field, so a new one does not compile until
+    /// it is placed here.
     pub fn durable_digest(&self) -> [u8; 32] {
         fn field(digest: &mut Sha256, bytes: &[u8]) {
             digest.update((bytes.len() as u64).to_le_bytes());
@@ -216,8 +220,8 @@ pub struct PageQuery<'a> {
     pub seen_before_ms: u64,
 }
 
-/// One record of a page, with its presence and where its Client Agent places it (SRV-fleet-record-agents-hosts §19),
-/// as the store found it.
+/// One record of a page, with its presence and where its Client Agent places it
+/// (SRV-fleet-record-agents-hosts §19), as the store found it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PagedAgent {
     pub uid: InstanceUid,
@@ -300,7 +304,8 @@ pub enum Creation {
     Full,
 }
 
-/// What an assignment can pin (SRV-deployments-and-pinned-rollouts §12): what a deletion asks about before it goes.
+/// What an assignment can pin (SRV-deployments-and-pinned-rollouts §12): what a deletion asks about
+/// before it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pin<'a> {
     /// A Configuration, at any of its revisions.
@@ -332,9 +337,10 @@ pub enum Silenced {
     Reporting,
 }
 
-/// The storage port (SRV-fleet-record-agents-hosts, SRV-state-stores-contract-pair): the only thing the fleet logic knows about persistence. A
-/// database or an external store is a new implementation of these operations plus one wiring
-/// line — the rest of the Server is, by construction, unaffected.
+/// The storage port (SRV-fleet-record-agents-hosts, SRV-state-stores-contract-pair): the only thing
+/// the fleet logic knows about persistence. A database or an external store is a new implementation
+/// of these operations plus one wiring line — the rest of the Server is, by construction,
+/// unaffected.
 pub trait AgentStore: Send + Sync {
     /// Every persisted record, once, at startup. A record that cannot be read fails loudly — a
     /// fleet that silently lost members is worse than one that refuses to start
@@ -515,8 +521,8 @@ pub trait AgentStore: Send + Sync {
     /// exists, and creates none: what the fleet writes of an Agent whose record it created or read.
     /// Answers whether there was a record. On a shared store none means another Server forgot the
     /// Agent, and writing it again would undo that and pass the bound of
-    /// [`create_within`](Self::create_within) (SRV-fleet-record-agents-hosts §14). A store whose one Server is its
-    /// only writer writes the record whole.
+    /// [`create_within`](Self::create_within) (SRV-fleet-record-agents-hosts §14). A store whose
+    /// one Server is its only writer writes the record whole.
     ///
     /// A shared store announces a write that makes the record a Client Agent behind a Gateway's
     /// Host, which the stored record was not, named by the Host, right after the write commits, so
@@ -535,9 +541,9 @@ pub trait AgentStore: Send + Sync {
     /// the stored holder is `holder`, or is none and the stored count of takes is still `take`,
     /// the count this Server was last answered for the Agent, so an Agent that moved to another
     /// Server keeps what that Server wrote of it, also once it disconnected there, however the
-    /// Servers' clocks differ (SRV-fleet-record-agents-hosts §2), and only where the stored sequence number is not
-    /// higher than the record's, so a Server that still holds the row as it stops leaves a newer
-    /// report another Server wrote meanwhile
+    /// Servers' clocks differ (SRV-fleet-record-agents-hosts §2), and only where the stored
+    /// sequence number is not higher than the record's, so a Server that still holds the row as it
+    /// stops leaves a newer report another Server wrote meanwhile
     /// (SRV-instances-share-one-database §8).
     /// `holder`
     /// is the instance id of this Server's lease, `None` without one, and `take` is `None` where
@@ -559,9 +565,10 @@ pub trait AgentStore: Send + Sync {
 
     /// Creates the record of an Agent first heard of, unless the store holds `max_records` records
     /// already. A shared store counts them where they are stored, in the step that creates it, so
-    /// the bound holds for every Server on it, however many create at once (SEC-admission-bootstrap-ca-optional §12).
-    /// A record stored already is answered as it is stored, written nothing, and passes no bound.
-    /// A store whose one Server holds every record bounds them in memory, and creates it.
+    /// the bound holds for every Server on it, however many create at once
+    /// (SEC-admission-bootstrap-ca-optional §12). A record stored already is answered as it is
+    /// stored, written nothing, and passes no bound. A store whose one Server holds every record
+    /// bounds them in memory, and creates it.
     ///
     /// # Errors
     /// Returns an error when the records cannot be counted, or the record read or written.
@@ -628,7 +635,8 @@ pub trait AgentStore: Send + Sync {
     /// Returns an error when the record cannot be written.
     fn update_command(&self, uid: &InstanceUid, command: &LastCommand) -> Result<bool, String>;
 
-    /// Forgets one record (SRV-fleet-record-agents-hosts); removing what is already absent is not an error.
+    /// Forgets one record (SRV-fleet-record-agents-hosts); removing what is already absent is not
+    /// an error.
     fn remove(&self, uid: &InstanceUid) -> Result<(), String>;
 
     /// Writes the presence of the Agents `holder` carries, one batch, in the order of their
@@ -639,12 +647,12 @@ pub trait AgentStore: Send + Sync {
     /// presence names `holder`, and anew only where it names none or an instance without a live
     /// lease, and, where the Agent comes with a count, only while the stored count is still that
     /// one: a batch read before another instance took the Agent never undoes that take, and writes
-    /// nothing of it. Naming `holder` anew counts as a take. A disconnect is written only of an Agent whose stored
-    /// presence names `holder` and still holds the count it comes with, so it never undoes another
-    /// instance's take, nor a take of `holder` made since, however the instances' clocks differ;
-    /// `last_seen_ms` never moves back. A record no longer stored is written nothing. Answers the
-    /// count of takes of each connected Agent it wrote. A store whose one Server holds every
-    /// presence in memory keeps none, writes nothing, and answers none.
+    /// nothing of it. Naming `holder` anew counts as a take. A disconnect is written only of an
+    /// Agent whose stored presence names `holder` and still holds the count it comes with, so it
+    /// never undoes another instance's take, nor a take of `holder` made since, however the
+    /// instances' clocks differ; `last_seen_ms` never moves back. A record no longer stored is
+    /// written nothing. Answers the count of takes of each connected Agent it wrote. A store whose
+    /// one Server holds every presence in memory keeps none, writes nothing, and answers none.
     ///
     /// # Errors
     /// Returns an error when the batch cannot be written; nothing of it is then written.
@@ -660,9 +668,9 @@ pub trait AgentStore: Send + Sync {
     /// Takes an Agent whose connection `holder` now carries, outside the batches: one conditional
     /// step that names `holder` as the instance that holds its connection, writes it connected and
     /// last heard from at `last_seen_ms`, which never moves back, counts the take, and answers the
-    /// count and the holder it replaced. A shared store announces the take to the other Servers when
-    /// the holder it replaced is another Server, live lease or not, so that one stops carrying it,
-    /// and counts each change of holder, so the take that makes it change more than ten times
+    /// count and the holder it replaced. A shared store announces the take to the other Servers
+    /// when the holder it replaced is another Server, live lease or not, so that one stops carrying
+    /// it, and counts each change of holder, so the take that makes it change more than ten times
     /// within a minute says so
     /// (SRV-instances-share-one-database §8).
     /// Answers `None` when there is no record. A store whose one Server holds every
@@ -935,8 +943,8 @@ impl Transport {
     }
 }
 
-/// One Agent's assignment (SRV-deployments-and-pinned-rollouts §6): one release, pinned as of the press that wrote it
-/// and replaced whole by the next.
+/// One Agent's assignment (SRV-deployments-and-pinned-rollouts §6): one release, pinned as of the
+/// press that wrote it and replaced whole by the next.
 ///
 /// The Deployment is carried alongside the release rather than derived from it, because a
 /// Deployment re-aimed or edited after the act must not change what an Agent was given, nor what

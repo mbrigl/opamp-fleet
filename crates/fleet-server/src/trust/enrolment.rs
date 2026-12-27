@@ -1,13 +1,15 @@
-//! Enrolment: how a host gets its first client certificate (SEC-admission-bootstrap-ca-optional §17, SRV-state-stores-contract-pair §8
-//! and SEC-enrolment-bootstrap-or-token §14 and §16).
+//! Enrolment: how a host gets its first client certificate
+//! (SEC-admission-bootstrap-ca-optional §17, SRV-state-stores-contract-pair §8 and
+//! SEC-enrolment-bootstrap-or-token §14 and §16).
 //!
 //! A host enrols with a bootstrap certificate from a CA of its own. Such a connection is admitted
 //! only while an operator holds an **enrolment window** open, and the certificate signing request
 //! it sends waits in a **pending queue** until an operator approves or rejects it. The window's end
 //! and the queue — an approved request with its certificate included — are persisted through the
-//! [`EnrolmentStore`] port before the act that changes them is answered (SRV-state-stores-contract-pair §8), so a
-//! restart keeps an open window open until its end and keeps its requests; a window whose end has
-//! passed is closed when it is loaded. When the window closes, every pending request expires.
+//! [`EnrolmentStore`] port before the act that changes them is answered
+//! (SRV-state-stores-contract-pair §8), so a restart keeps an open window open until its end and
+//! keeps its requests; a window whose end has passed is closed when it is loaded. When the window
+//! closes, every pending request expires.
 //!
 //! A request is keyed by the fingerprint of its public key: a Client re-sends the same request
 //! until it is answered, and a re-sent request joins its own entry rather than queueing again.
@@ -35,7 +37,8 @@ pub const MAX_WINDOW_SECS: u64 = 86_400;
 pub const MAX_PENDING: usize = 1024;
 
 /// The most requests of one bootstrap certificate the queue holds at once, unless
-/// `[enrolment] max_pending_per_bootstrap` says otherwise (SEC-enrolment-bootstrap-or-token): a quarter of the queue.
+/// `[enrolment] max_pending_per_bootstrap` says otherwise (SEC-enrolment-bootstrap-or-token): a
+/// quarter of the queue.
 pub const DEFAULT_MAX_PENDING_PER_BOOTSTRAP: usize = MAX_PENDING / 4;
 
 /// What a request says about itself, read from the CSR by the adapter that parses it.
@@ -46,10 +49,11 @@ pub struct Request {
     /// The CSR's subject, for the audit record only: the host chose it, so it is neither listed
     /// nor carried (SEC-enrolment-bootstrap-or-token §16).
     pub subject: String,
-    /// The SHA-256 fingerprint of the requested public key, hex — the key of the queue, and what the
-    /// Client logs so an operator can match a request to a host.
+    /// The SHA-256 fingerprint of the requested public key, hex — the key of the queue, and what
+    /// the Client logs so an operator can match a request to a host.
     pub key_fingerprint: String,
-    /// The `instance_uid` of the message that carried it, for the register (SRV-state-stores-contract-pair §9).
+    /// The `instance_uid` of the message that carried it, for the register
+    /// (SRV-state-stores-contract-pair §9).
     pub instance_uid: Vec<u8>,
 }
 
@@ -147,9 +151,9 @@ pub struct BootstrapRequester {
     /// The bootstrap certificate's subject as text, for the audit record.
     pub bootstrap_subject: String,
     /// The values an approval carries into the host certificate, or why the subject breaks the
-    /// rules of SEC-enrolment-bootstrap-or-token §1 — read from the certificate verified in the handshake. The queue
-    /// lists this as it stands (SEC-enrolment-bootstrap-or-token §16), so an operator sees a refusal before pressing
-    /// Approve.
+    /// rules of SEC-enrolment-bootstrap-or-token §1 — read from the certificate verified in the
+    /// handshake. The queue lists this as it stands (SEC-enrolment-bootstrap-or-token §16), so an
+    /// operator sees a refusal before pressing Approve.
     pub carried: Result<SubjectValues, String>,
     pub bootstrap_fingerprint: String,
     /// The bootstrap certificate's issuer and serial; the serial as
@@ -171,7 +175,8 @@ pub struct Pending {
 }
 
 /// Writes the register entry and the Host an approval prepared, and takes them up, for the
-/// enrolment store that writes them with the decision on its request (SRV-state-stores-contract-pair §9).
+/// enrolment store that writes them with the decision on its request
+/// (SRV-state-stores-contract-pair §9).
 pub trait Registrar {
     /// Writes `approved` through the register's own store and takes it up: what a store calls
     /// once it has written the decision, when it cannot write the register in the same write. A
@@ -183,13 +188,14 @@ pub trait Registrar {
 
     /// Takes up `approved` once the store wrote it in the transaction that decided its request,
     /// and that transaction committed, with the revocation list's version the transaction left,
-    /// `written`: `None` where it is not known, as for a commit read back (SRV-state-stores-contract-pair §10).
+    /// `written`: `None` where it is not known, as for a commit read back
+    /// (SRV-state-stores-contract-pair §10).
     fn committed(&self, approved: &Approved, written: Option<u64>);
 }
 
-/// What an approval keeps of what it signed (SRV-state-stores-contract-pair §9): it records the signature in the
-/// audit record and prepares the register entry, before the decision is written, and records a
-/// signature whose decision was not written.
+/// What an approval keeps of what it signed (SRV-state-stores-contract-pair §9): it records the
+/// signature in the audit record and prepares the register entry, before the decision is written,
+/// and records a signature whose decision was not written.
 pub trait Recorder: Registrar {
     /// Records the signature of `signed`, asked under `instance_uid` for the request `request`,
     /// and prepares its register entry and Host: `None` when the Server keeps no register. A
@@ -282,9 +288,9 @@ pub enum Submitted {
     Rejected,
     /// The queue is full; the Client is told to come back later.
     Full,
-    /// Its bootstrap certificate holds its share of the queue already (SEC-enrolment-bootstrap-or-token); the Client is
-    /// told to come back later. `first` is set for the first such refusal of that certificate in
-    /// the window, the one that is audited.
+    /// Its bootstrap certificate holds its share of the queue already
+    /// (SEC-enrolment-bootstrap-or-token); the Client is told to come back later. `first` is set
+    /// for the first such refusal of that certificate in the window, the one that is audited.
     OverShare { first: bool },
     /// No window is open.
     Closed,
@@ -319,7 +325,8 @@ pub enum DecisionError {
     Subject(String),
     /// The CA could not sign the request.
     Sign(String),
-    /// The decision could not be persisted (SRV-state-stores-contract-pair §8); the request still waits.
+    /// The decision could not be persisted (SRV-state-stores-contract-pair §8); the request still
+    /// waits.
     Store(String),
     /// Another instance is deciding the request at this moment — a `409`. Nothing was decided
     /// here; asked again, the request is found decided, or still waiting.
@@ -344,8 +351,8 @@ pub enum Decision {
     Rejected,
 }
 
-/// The window and its requests as they persist (SRV-state-stores-contract-pair §8): what an [`EnrolmentStore`]
-/// keeps, and all it keeps.
+/// The window and its requests as they persist (SRV-state-stores-contract-pair §8): what an
+/// [`EnrolmentStore`] keeps, and all it keeps.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Persisted {
@@ -394,7 +401,8 @@ pub enum Took {
     Held(Box<PersistedRequest>),
     /// The queue holds as many requests as it may.
     Full,
-    /// The request's bootstrap certificate holds its share of the queue (SEC-enrolment-bootstrap-or-token).
+    /// The request's bootstrap certificate holds its share of the queue
+    /// (SEC-enrolment-bootstrap-or-token).
     OverShare,
     /// No window is open.
     Closed,
@@ -402,11 +410,11 @@ pub enum Took {
     Rejected,
 }
 
-/// The enrolment's port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where the window and its queue persist. The
-/// filesystem adapter ([`FsEnrolmentStore`](crate::stores::fs::FsEnrolmentStore)) keeps them in
-/// `enrolment.json`. Each act is one write that decides from what is stored, so the queue's bounds
-/// hold for every instance on one database
-/// (SRV-instances-share-one-database §19).
+/// The enrolment's port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where the window
+/// and its queue persist. The filesystem adapter
+/// ([`FsEnrolmentStore`](crate::stores::fs::FsEnrolmentStore)) keeps them in `enrolment.json`. Each
+/// act is one write that decides from what is stored, so the queue's bounds hold for every instance
+/// on one database (SRV-instances-share-one-database §19).
 /// The acts' bodies here read and write the whole, for a store that is its only
 /// writer; a store that is shared answers each in one transaction of its own.
 pub trait EnrolmentStore: Send + Sync {
@@ -495,10 +503,10 @@ pub trait EnrolmentStore: Send + Sync {
 
     /// Approves the waiting request `id`: `sign` signs it while the request is held, and its
     /// answer is written as the request's decision, with the register entry and the Host it
-    /// prepared (SRV-state-stores-contract-pair §9). A request the store holds no longer waiting, or whose key it
-    /// holds rejected, is answered [`Approval::NotWaiting`] before anything is signed, so of two
-    /// instances approving one request one signs and records it and the other nothing
-    /// (SRV-instances-share-one-database §19).
+    /// prepared (SRV-state-stores-contract-pair §9). A request the store holds no longer waiting,
+    /// or whose key it holds rejected, is answered [`Approval::NotWaiting`] before anything is
+    /// signed, so of two instances approving one request one signs and records it and the other
+    /// nothing (SRV-instances-share-one-database §19).
     /// A store other instances share also refuses a request whose bootstrap
     /// certificate, `bootstrap`, the list names, and withdraws it; a store that is its only writer
     /// leaves that to the list in memory. Such a store answers [`Approval::Deciding`] for a
@@ -581,8 +589,8 @@ pub trait EnrolmentStore: Send + Sync {
 
     /// Takes the decision on the request `id` back, so it waits again: what an approval whose
     /// certificate could not be registered does, and what a start does for a decided request
-    /// whose certificate the register does not hold (SRV-state-stores-contract-pair §9). A request the store does
-    /// not hold is left.
+    /// whose certificate the register does not hold (SRV-state-stores-contract-pair §9). A request
+    /// the store does not hold is left.
     ///
     /// # Errors
     /// Returns an error when the store cannot be read or written.
@@ -688,7 +696,8 @@ struct State {
     /// Keyed by the id, which is the key fingerprint.
     entries: BTreeMap<String, Entry>,
     /// The bootstrap certificates refused for their share in this window, each audited once
-    /// (SEC-enrolment-bootstrap-or-token). Not persisted: a restart may audit a certificate once more.
+    /// (SEC-enrolment-bootstrap-or-token). Not persisted: a restart may audit a certificate once
+    /// more.
     over_share: std::collections::BTreeSet<Share>,
     /// The rejected keys, as the store keeps them: beyond the window.
     rejected: BTreeMap<String, u64>,
@@ -780,12 +789,14 @@ fn answer(decision: Option<&Decision>) -> Submitted {
 pub struct Enrolment {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    /// The most requests of one bootstrap certificate the queue holds (SEC-enrolment-bootstrap-or-token).
+    /// The most requests of one bootstrap certificate the queue holds
+    /// (SEC-enrolment-bootstrap-or-token).
     max_per_bootstrap: usize,
     /// Where the window and its queue persist; `None` keeps them in memory, as a test does.
     store: Option<Box<dyn EnrolmentStore>>,
     changes: watch::Sender<u64>,
-    /// Where a window that runs out records the requests that expired with it (SEC-audit-records-chained).
+    /// Where a window that runs out records the requests that expired with it
+    /// (SEC-audit-records-chained).
     audit: std::sync::OnceLock<Arc<dyn crate::domain::audit::Audit>>,
 }
 
@@ -803,9 +814,9 @@ impl Enrolment {
         }
     }
 
-    /// Restores the window and its queue from `store` (SRV-state-stores-contract-pair §8), and persists through it
-    /// from here on. A window whose end has passed while the Server was down is closed, and its
-    /// requests expire with it.
+    /// Restores the window and its queue from `store` (SRV-state-stores-contract-pair §8), and
+    /// persists through it from here on. A window whose end has passed while the Server was down is
+    /// closed, and its requests expire with it.
     ///
     /// # Errors
     /// Returns an error when what was persisted cannot be read, or the closed window cannot be
@@ -836,8 +847,9 @@ impl Enrolment {
         })
     }
 
-    /// Holds at most `max` requests of one bootstrap certificate in the queue (SEC-enrolment-bootstrap-or-token), clamped
-    /// to 1 to [`MAX_PENDING`]; the configuration refuses anything else at startup.
+    /// Holds at most `max` requests of one bootstrap certificate in the queue
+    /// (SEC-enrolment-bootstrap-or-token), clamped to 1 to [`MAX_PENDING`]; the configuration
+    /// refuses anything else at startup.
     #[must_use]
     pub fn with_max_pending_per_bootstrap(mut self, max: usize) -> Self {
         self.max_per_bootstrap = max.clamp(1, MAX_PENDING);
@@ -1017,14 +1029,15 @@ impl Enrolment {
     /// waits.
     ///
     /// `recorder` records the signature and prepares its register entry and Host, which are
-    /// written with the decision (SRV-state-stores-contract-pair §9): a decision that is not written leaves
-    /// neither, and `recorder` records the signature as undecided. When a store that writes the
-    /// register with its decision cannot tell whether its commit landed, the request is read
-    /// back: decided with the certificate signed here, the approval stands.
+    /// written with the decision (SRV-state-stores-contract-pair §9): a decision that is not
+    /// written leaves neither, and `recorder` records the signature as undecided. When a store that
+    /// writes the register with its decision cannot tell whether its commit landed, the request is
+    /// read back: decided with the certificate signed here, the approval stands.
     ///
     /// The bootstrap certificate the request came with is checked against `revoked` under the same
-    /// lock that signs, so a revocation that lands before the approval always wins (SEC-admission-bootstrap-ca-optional §28);
-    /// such a request is withdrawn and answered [`DecisionError::Revoked`].
+    /// lock that signs, so a revocation that lands before the approval always wins
+    /// (SEC-admission-bootstrap-ca-optional §28); such a request is withdrawn and answered
+    /// [`DecisionError::Revoked`].
     pub fn approve(
         &self,
         id: &str,
@@ -1073,9 +1086,9 @@ impl Enrolment {
             Ok((decision, approved))
         };
         // Persisted before it is answered, the certificate included, so a restart before the host
-        // collects it hands it over all the same (SRV-state-stores-contract-pair §8). The store signs only a
-        // request that still waits there, and holds it meanwhile: one another instance decided or
-        // withdrew is gone, and nothing is signed for it.
+        // collects it hands it over all the same (SRV-state-stores-contract-pair §8). The store
+        // signs only a request that still waits there, and holds it meanwhile: one another instance
+        // decided or withdrew is gone, and nothing is signed for it.
         let approval = match &self.store {
             Some(store) => store.approve(id, bootstrap.as_ref(), &mut sign, recorder),
             None => Ok(match sign() {
@@ -1202,7 +1215,8 @@ impl Enrolment {
     }
 
     /// Takes the decision on the request `id` back, so it waits again: what a start does for an
-    /// approved request whose certificate the register does not hold (SRV-state-stores-contract-pair §9).
+    /// approved request whose certificate the register does not hold
+    /// (SRV-state-stores-contract-pair §9).
     ///
     /// # Errors
     /// Returns an error when the store cannot be written; the request is then left decided.
@@ -1272,10 +1286,10 @@ impl Enrolment {
     }
 
     /// Withdraws every waiting request whose bootstrap certificate `revoked` names, and answers how
-    /// many: a revoked certificate opens nothing, a request it carried included (SEC-admission-bootstrap-ca-optional §28).
-    /// A decided request is left: an approved one was signed and recorded already, and
-    /// dropping it would revoke nothing — the connection of this certificate is refused, and only
-    /// one holding the same key can collect it.
+    /// many: a revoked certificate opens nothing, a request it carried included
+    /// (SEC-admission-bootstrap-ca-optional §28). A decided request is left: an approved one was
+    /// signed and recorded already, and dropping it would revoke nothing — the connection of this
+    /// certificate is refused, and only one holding the same key can collect it.
     pub fn withdraw(&self, revoked: &dyn Fn(&CertId) -> bool) -> usize {
         let mut state = self.state.lock().expect("enrolment lock");
         let ids: Vec<String> = state
@@ -1302,7 +1316,8 @@ impl Enrolment {
 
     /// Withdraws every waiting request whose bootstrap certificate is `serial` under one of
     /// `issuers`, held here or by another instance in the store, and answers how many: what the
-    /// revocation of a bootstrap certificate does to the queue (SEC-admission-bootstrap-ca-optional §28).
+    /// revocation of a bootstrap certificate does to the queue
+    /// (SEC-admission-bootstrap-ca-optional §28).
     pub fn withdraw_revoked(&self, issuers: &[String], serial: &str) -> usize {
         let named =
             |bootstrap: &CertId| bootstrap.serial == serial && issuers.contains(&bootstrap.issuer);
@@ -2021,7 +2036,8 @@ pub mod tests {
     fn the_queue_is_bounded() {
         let (enrolment, _) = enrolment();
         enrolment.open(600).expect("open");
-        // One bootstrap certificate per request, so only the queue's own bound applies (SEC-enrolment-bootstrap-or-token).
+        // One bootstrap certificate per request, so only the queue's own bound applies
+        // (SEC-enrolment-bootstrap-or-token).
         for n in 0..MAX_PENDING {
             let one_each = Requester::Bootstrap(BootstrapRequester {
                 bootstrap: CertId::new(b"bootstrap CA", &format!("{n:x}")),
@@ -2415,7 +2431,8 @@ pub mod tests {
     /// A signature whose decision was not written is recorded as undecided: rolled back when the
     /// store refused the register's write or the request is read back waiting, unknown when it
     /// cannot be read back. The request still waits, and nothing is taken up. A signature the
-    /// audit record did not take is not recorded as undecided either (SRV-state-stores-contract-pair §9).
+    /// audit record did not take is not recorded as undecided either
+    /// (SRV-state-stores-contract-pair §9).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_signature_whose_decision_was_not_written_is_recorded_undecided() {

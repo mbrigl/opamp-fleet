@@ -12,10 +12,10 @@
 //!
 //! The directory name is Elastic Agent's `<component>-<version>-<hash>` scheme: always the bare
 //! version base and the commit short-hash, never the pre-release — whether a directory holds a
-//! release or a dev build is answered by the manifest inside it, which records the full OPS-cargo-decides-product-version
-//! version string and the binary's SHA-256 (what a future self-update verifies against). The
-//! service's program is `<root>/current/supervisor`, so switching versions never
-//! re-registers the service.
+//! release or a dev build is answered by the manifest inside it, which records the full
+//! OPS-cargo-decides-product-version version string and the binary's SHA-256 (what a future
+//! self-update verifies against). The service's program is `<root>/current/supervisor`, so
+//! switching versions never re-registers the service.
 
 use std::path::{Path, PathBuf};
 
@@ -279,9 +279,9 @@ pub fn version_dir_name(full_version: &str) -> String {
 /// path of the symbolic link's target". Linux reads `/proc/self/exe` and returns the target; macOS
 /// returns the link. The service is registered against `<root>/current/supervisor` — the whole
 /// point of the pointer — so on the platforms that return the link, the path is
-/// `<root>/current/supervisor`, whose grandparent is not `versions`, and [`Layout::enclosing`] finds
-/// no layout at all. What depends on that: the self-update (CLT-self-update-one-lifecycle) and the torn-pointer repair,
-/// neither of which would ever run.
+/// `<root>/current/supervisor`, whose grandparent is not `versions`, and [`Layout::enclosing`]
+/// finds no layout at all. What depends on that: the self-update (CLT-self-update-one-lifecycle)
+/// and the torn-pointer repair, neither of which would ever run.
 ///
 /// The resolution is what makes the two platforms agree. On Windows the pointer is a junction and
 /// the same difference applies, but `canonicalize` answers in the `\\?\` verbatim form there, which
@@ -341,7 +341,8 @@ fn plain(path: PathBuf) -> PathBuf {
 
 /// What a `service` verb knows of where an installed Client lives before it reads the
 /// configuration: its two roots, and the state directory an administrator named — by
-/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-and-layout §14).
+/// `--state-dir`, or by the registration an earlier install wrote
+/// (CLT-installed-service-and-layout §14).
 #[derive(Debug, Clone)]
 pub struct Roots {
     /// The absolute `--state-dir` this command was given.
@@ -361,12 +362,12 @@ pub struct Roots {
 /// install runs as root or
 /// an Administrator, creates what it names, restricts it on Windows and hands it over to that
 /// account. A directory the file names is therefore that account's word, and it is taken only where
-/// the install's own roots already are (CLT-installed-service-and-layout §15): lexically beneath one of them, with no
-/// `.` or `..` after the root, and with every component below the root that exists a directory and
-/// not a symbolic link or junction — a link the account planted there would carry what the install
-/// does out of the root. The roots are the operator's, named by flag or by platform default, and
-/// are not inspected. The spelling is compared, not a resolved path: a directory named by another
-/// spelling of a root is refused, never followed.
+/// the install's own roots already are (CLT-installed-service-and-layout §15): lexically beneath
+/// one of them, with no `.` or `..` after the root, and with every component below the root that
+/// exists a directory and not a symbolic link or junction — a link the account planted there would
+/// carry what the install does out of the root. The roots are the operator's, named by flag or by
+/// platform default, and are not inspected. The spelling is compared, not a resolved path: a
+/// directory named by another spelling of a root is refused, never followed.
 ///
 /// # Errors
 /// Returns why `dir` is not beneath any of `roots`.
@@ -1088,7 +1089,8 @@ mod tests {
     /// What the service actually runs is `<root>/current/supervisor`, and on macOS that is the
     /// path `current_exe` hands back — the pointer, not the version directory behind it. The
     /// layout is invisible from there, so the resolution has to happen before anything looks for
-    /// it. Provoked here with a symbolic link, which is what the pointer is on this platform anyway.
+    /// it. Provoked here with a symbolic link, which is what the pointer is on this platform
+    /// anyway.
     /// Verifies: CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network
     #[cfg(unix)]
     #[test]

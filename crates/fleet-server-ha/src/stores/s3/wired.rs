@@ -27,9 +27,9 @@ fn open_with(dir: &std::path::Path, blobs: &BlobsConfig) -> Result<PackageStore,
 /// on any instance, and once: two instances on one database and one bucket each delete a
 /// Package's entry at once, and each act's sweep runs. The second waits for the first's hold on
 /// the blob store's lock, so the staging object is deleted by the sweep that held the lock
-/// first, and each sweep deletes the blob its act let go (SRV-state-stores-contract-pair §13, §14 and §16). Which
-/// sweep found staging objects to delete is counted where it asks which leases are live, which
-/// a sweep does only once its listing found one.
+/// first, and each sweep deletes the blob its act let go (SRV-state-stores-contract-pair §13, §14
+/// and §16). Which sweep found staging objects to delete is counted where it asks which leases are
+/// live, which a sweep does only once its listing found one.
 /// Verifies: SRV-state-stores-contract-pair, SRV-instances-share-one-database
 #[test]
 fn the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once() {
@@ -171,7 +171,8 @@ fn the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once(
 
 /// Two instances whose staging cleanups, the ones each runs when it takes over a lapsed lease,
 /// run at once delete a staging object of a released lease once: the second waits for the
-/// first's hold on the blob store's lock and then finds nothing (SRV-state-stores-contract-pair §14 and §16).
+/// first's hold on the blob store's lock and then finds nothing (SRV-state-stores-contract-pair §14
+/// and §16).
 /// Verifies: SRV-state-stores-contract-pair, SRV-instances-share-one-database
 #[test]
 fn two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once() {

@@ -2,11 +2,11 @@
 //! on connection setup, and what the handshake learned carried into every request.
 //!
 //! Every other limit an endpoint enforces starts at a request. A peer that completes the TCP
-//! connection, sends a request line and falls silent reaches none of them, and would hold a task and
-//! hyper's read buffer for as long as it likes. hyper defaults its HTTP/1 `header_read_timeout` to
-//! 30 seconds, but the default is inert while no `Timer` is installed: `axum::serve` installs none,
-//! and `axum_server` 0.9 installs one but turns the timeout off. Configuring the timeout without a
-//! timer is worse: hyper panics. So [`Listener::serve`] sets both itself, resting on no
+//! connection, sends a request line and falls silent reaches none of them, and would hold a task
+//! and hyper's read buffer for as long as it likes. hyper defaults its HTTP/1 `header_read_timeout`
+//! to 30 seconds, but the default is inert while no `Timer` is installed: `axum::serve` installs
+//! none, and `axum_server` 0.9 installs one but turns the timeout off. Configuring the timeout
+//! without a timer is worse: hyper panics. So [`Listener::serve`] sets both itself, resting on no
 //! dependency's default, and every listener it builds goes through it.
 //!
 //! The bound is on **connection setup**, not on a request. A WebSocket session is long-lived and a

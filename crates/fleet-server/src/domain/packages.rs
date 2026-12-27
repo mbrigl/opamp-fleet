@@ -1,11 +1,13 @@
-//! The package store (PKG-signed-packages-and-delivery): the Server's software artifacts, held as **Packages**.
-//! A Package is identified by *(Agent type, version)* and holds **one entry per Platform**
-//! (PKG-signed-packages-and-delivery) — an uploaded artifact with its SHA-256 content hash, its size and the operator's
-//! signature over it (PKG-signed-packages-and-delivery). It aims at nobody: that belongs to the Deployment that holds it
-//! (PKG-signed-packages-and-delivery). A stored Package reaches nobody by itself (SRV-deployments-and-pinned-rollouts): what an Agent is offered is
-//! composed from the assignment the operator's rollout act wrote; [`resolve`] only computes the
-//! **candidate** such an act would release. A Package reaches an Agent only as an **upgrade**
-//! over what it reports (SRV-deployments-and-pinned-rollouts), beside the type and platform tests. The
+//! The package store (PKG-signed-packages-and-delivery): the Server's software artifacts, held as
+//! **Packages**. A Package is identified by *(Agent type, version)* and holds **one entry per
+//! Platform** (PKG-signed-packages-and-delivery) — an uploaded artifact with its SHA-256 content
+//! hash, its size and the operator's signature over it (PKG-signed-packages-and-delivery). It aims
+//! at nobody:
+//! that belongs to the Deployment that holds it (PKG-signed-packages-and-delivery). A stored
+//! Package reaches nobody by itself (SRV-deployments-and-pinned-rollouts): what an Agent is offered
+//! is composed from the assignment the operator's rollout act wrote; [`resolve`] only computes the
+//! **candidate** such an act would release. A Package reaches an Agent only as an **upgrade** over
+//! what it reports (SRV-deployments-and-pinned-rollouts), beside the type and platform tests. The
 //! immutability of an assigned Package's entries is enforced by the fleet, which knows the
 //! assignments, and again by a backend that other Servers write too, from the assignments it
 //! stores.
@@ -14,7 +16,8 @@
 //! business (the specification forbids the Server abstracting over it). The Server's job is to
 //! store, hash, offer, and serve — and to hand each Agent the artifact built for the machine it
 //! runs on, never another one. It checks a signature against the operator's public key when it
-//! holds one, and only reports what it found: the Agent's own check decides (PKG-signed-packages-and-delivery).
+//! holds one, and only reports what it found: the Agent's own check decides
+//! (PKG-signed-packages-and-delivery).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -27,8 +30,9 @@ use hivevm_opamp::proto::{
 };
 use sha2::{Digest, Sha256};
 
-/// The operating system and architecture an artifact is built for (PKG-signed-packages-and-delivery) — and the pair an
-/// Agent reports about itself, so the two can be compared.
+/// The operating system and architecture an artifact is built for
+/// (PKG-signed-packages-and-delivery) — and the pair an Agent reports about itself, so the two can
+/// be compared.
 ///
 /// Both tokens are **canonical**: the semantic conventions' `os.type` and `host.arch` values, which
 /// is what the Baseline points at ("keys/values are according to OpenTelemetry semantic
@@ -143,10 +147,11 @@ pub fn warn_stored_spelling(
     }
 }
 
-/// A Package's Agent type or version as it may appear in its identity (PKG-signed-packages-and-delivery): a bounded token
-/// that embeds losslessly in file names and URLs. `@` is excluded so the Package directory name —
-/// `<agent_type>@<version>` — parses back unambiguously, exactly the trick PKG-signed-packages-and-delivery played for
-/// variants; path separators are excluded because the value becomes half a directory name.
+/// A Package's Agent type or version as it may appear in its identity
+/// (PKG-signed-packages-and-delivery): a bounded token that embeds losslessly in file names and
+/// URLs. `@` is excluded so the Package directory name — `<agent_type>@<version>` — parses back
+/// unambiguously, exactly the trick PKG-signed-packages-and-delivery played for variants; path
+/// separators are excluded because the value becomes half a directory name.
 pub fn validate_identity_token(value: &str, what: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > 64 {
         return Err(format!("the {what} must be 1–64 characters"));
@@ -162,8 +167,9 @@ pub fn validate_identity_token(value: &str, what: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The refusal of a Package version that is a token but not SemVer (PKG-versions-high-water-mark-floor §1): it names
-/// the version and the rule. It starts with `the ` so the REST API answers it `400`.
+/// The refusal of a Package version that is a token but not SemVer
+/// (PKG-versions-high-water-mark-floor §1): it names the version and the rule. It starts with
+/// `the ` so the REST API answers it `400`.
 pub fn not_semver(version: &str) -> String {
     format!(
         "the version {version:?} is not SemVer — a Package version is a SemVer 2.0.0 version, \
@@ -171,10 +177,11 @@ pub fn not_semver(version: &str) -> String {
     )
 }
 
-/// A Package's identity (PKG-signed-packages-and-delivery): the Agent type it is built for and its version, stated at
-/// creation and never edited. A new version is a **new Package**, and the type is as constitutive
-/// of "what is this artifact" as the version — an attribute would be editable, and retyping stored
-/// bytes to another kind of Agent is exactly the mistake an immutable identity forecloses.
+/// A Package's identity (PKG-signed-packages-and-delivery): the Agent type it is built for and its
+/// version, stated at creation and never edited. A new version is a **new Package**, and the type
+/// is as constitutive of "what is this artifact" as the version — an attribute would be editable,
+/// and retyping stored bytes to another kind of Agent is exactly the mistake an immutable identity
+/// forecloses.
 ///
 /// There is no name beside these two. What a name would have added is a second identity for a thing
 /// that already has one, and the only thing it could express — two Packages of one Agent type at
@@ -182,9 +189,10 @@ pub fn not_semver(version: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PackageId {
     /// The Agent type this Package is built for, matched **raw** against the `service.name` an
-    /// Agent reports (PKG-signed-packages-and-delivery) — there is no canonical set of Agent types to normalise against.
-    /// It is also the **wire name**: the `PackagesAvailable` map key and the key an Agent reports
-    /// its `PackageStatuses` under, which is why it must not carry the version.
+    /// Agent reports (PKG-signed-packages-and-delivery) — there is no canonical set of Agent types
+    /// to normalise against. It is also the **wire name**: the `PackagesAvailable` map key and the
+    /// key an Agent reports its `PackageStatuses` under, which is why it must not carry the
+    /// version.
     pub agent_type: String,
     /// The version every entry of this Package shares. A release is one version across its
     /// platforms; the Package is the object that *is* that release.
@@ -192,8 +200,9 @@ pub struct PackageId {
 }
 
 impl PackageId {
-    /// Validates both parts, and that the version is SemVer (PKG-versions-high-water-mark-floor §1): the gate every
-    /// write goes through — creating a Package, an entry, a signature, adding it to a Deployment.
+    /// Validates both parts, and that the version is SemVer
+    /// (PKG-versions-high-water-mark-floor §1): the gate every write goes through — creating a
+    /// Package, an entry, a signature, adding it to a Deployment.
     ///
     /// # Errors
     /// Returns the token rule's refusal, or [`not_semver`] when the version is a token but not a
@@ -221,8 +230,8 @@ impl PackageId {
         })
     }
 
-    /// Whether the version is SemVer (PKG-versions-high-water-mark-floor §2). A Package for which it is not was stored
-    /// by an older Server: it is no candidate, and nothing is written to it.
+    /// Whether the version is SemVer (PKG-versions-high-water-mark-floor §2). A Package for which
+    /// it is not was stored by an older Server: it is no candidate, and nothing is written to it.
     pub fn is_semver(&self) -> bool {
         fleet_core::version::is_semver(&self.version)
     }
@@ -235,7 +244,8 @@ impl PackageId {
     }
 
     /// Parses the `<agent_type>@<version>` form the [`Display`] impl writes — the Package's
-    /// directory name, and the persisted shape of a package assignment (SRV-deployments-and-pinned-rollouts).
+    /// directory name, and the persisted shape of a package assignment
+    /// (SRV-deployments-and-pinned-rollouts).
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut parts = text.split('@');
         match (parts.next(), parts.next(), parts.next()) {
@@ -256,16 +266,17 @@ impl fmt::Display for PackageId {
     }
 }
 
-/// A stored Package (PKG-signed-packages-and-delivery): its identity, and one entry per Platform. Nothing else.
+/// A stored Package (PKG-signed-packages-and-delivery): its identity, and one entry per Platform.
+/// Nothing else.
 ///
-/// **The Platform fits, the Deployment aims** — the split PKG-signed-packages-and-delivery named, with the aiming half
-/// moved out (PKG-signed-packages-and-delivery). What a Package is has nothing to say about who gets it, which is why
-/// there is no Selector here and no kind flag: an Agent's Deployment holds one Package for its
-/// type, and that is the whole of the decision.
+/// **The Platform fits, the Deployment aims** — the split PKG-signed-packages-and-delivery named,
+/// with the aiming half moved out (PKG-signed-packages-and-delivery). What a Package is has nothing
+/// to say about who gets it, which is why there is no Selector here and no kind flag: an Agent's
+/// Deployment holds one Package for its type, and that is the whole of the decision.
 ///
-/// Artifacts stay in the blob store, named by their hash (SRV-state-stores-contract-pair), and are streamed to whoever
-/// asks — a program weighs hundreds of megabytes, and a fleet server holding every one of them in
-/// memory, plus a copy per download, is the shape this deliberately avoids.
+/// Artifacts stay in the blob store, named by their hash (SRV-state-stores-contract-pair), and are
+/// streamed to whoever asks — a program weighs hundreds of megabytes, and a fleet server holding
+/// every one of them in memory, plus a copy per download, is the shape this deliberately avoids.
 #[derive(Clone)]
 pub struct Package {
     pub id: PackageId,
@@ -275,9 +286,10 @@ pub struct Package {
 }
 
 /// One platform's artifact of a Package: an uploaded file, the hash that identifies what an Agent
-/// installs, and the operator's signature over it (PKG-signed-packages-and-delivery). The signature lives here because what
-/// it covers — `fleet_core::package::statement` — names the Agent type, the version and this hash,
-/// and no Deployment: one signature serves every Deployment that holds the Package.
+/// installs, and the operator's signature over it (PKG-signed-packages-and-delivery). The signature
+/// lives here because what it covers — `fleet_core::package::statement` — names the Agent type, the
+/// version and this hash, and no Deployment: one signature serves every Deployment that holds the
+/// Package.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub platform: Platform,
@@ -287,7 +299,8 @@ pub struct Entry {
     pub size: u64,
     /// The operator's Ed25519 signature over the statement for this entry, as `opamp-fleetctl
     /// package sign` makes it. `None` until one is written; new bytes remove it, because a
-    /// signature covers the hash (PKG-signed-packages-and-delivery). An entry without one is offered to nobody.
+    /// signature covers the hash (PKG-signed-packages-and-delivery). An entry without one is
+    /// offered to nobody.
     pub signature: Option<Vec<u8>>,
     /// The operator's ML-DSA-65 signature over the same statement, as `opamp-fleetctl package
     /// sign --ml-dsa-key` makes it (SEC-post-quantum-hybrid §25). `None` until one is written
@@ -310,8 +323,8 @@ pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
     })
 }
 
-/// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery) — feedback for the
-/// operator, never a gate: the Agent's own verification is the one that decides.
+/// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery) —
+/// feedback for the operator, never a gate: the Agent's own verification is the one that decides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignatureState {
     /// The entry carries no signature, and is offered to nobody.
@@ -340,16 +353,17 @@ impl SignatureState {
 /// The length of an Ed25519 signature (RFC 8032).
 pub const ED25519_SIGNATURE_LEN: usize = fleet_core::package::ED25519_SIGNATURE_LEN;
 
-/// The signature check's port (DEV-ports-and-adapters, PKG-signed-packages-and-delivery): whether `signature` is the operator's over
-/// `statement`. The Ed25519 adapter over `[packages] verification_key`
-/// ([`Ed25519Verifier`](crate::config::Ed25519Verifier)) is what the composition root wires.
+/// The signature check's port (DEV-ports-and-adapters, PKG-signed-packages-and-delivery): whether
+/// `signature` is the operator's over `statement`. The Ed25519 adapter over
+/// `[packages] verification_key` ([`Ed25519Verifier`](crate::config::Ed25519Verifier)) is what the
+/// composition root wires.
 pub trait SignatureVerifier: Send + Sync {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool;
 }
 
 /// Checks one entry's signature over the statement a Client verifies
-/// (`fleet_core::package::statement`, PKG-signed-packages-and-delivery §52) with `verifier`, the operator's public
-/// key when the Server holds it (PKG-signed-packages-and-delivery).
+/// (`fleet_core::package::statement`, PKG-signed-packages-and-delivery §52) with `verifier`, the
+/// operator's public key when the Server holds it (PKG-signed-packages-and-delivery).
 pub fn signature_state(
     verifier: Option<&dyn SignatureVerifier>,
     id: &PackageId,
@@ -410,8 +424,9 @@ impl Package {
     /// One entry as a wire `PackageAvailable`.
     ///
     /// Every artifact is offered from this Server, as a path the Agent resolves against its own
-    /// OpAMP endpoint (PKG-signed-packages-and-delivery): there is no other host to name. `signature` is the entry's own,
-    /// for these exact bytes (PKG-signed-packages-and-delivery); the wire is unchanged.
+    /// OpAMP endpoint (PKG-signed-packages-and-delivery): there is no other host to name.
+    /// `signature` is the entry's own, for these exact bytes (PKG-signed-packages-and-delivery);
+    /// the wire is unchanged.
     fn to_available(&self, entry: &Entry, signature: &[u8]) -> PackageAvailable {
         let file = DownloadableFile {
             download_url: format!(
@@ -425,7 +440,8 @@ impl Package {
         PackageAvailable {
             // Always top-level. An Agent has one binary to replace, its Deployment holds one
             // Package for its type, and no Client this project ships installs an addon — so the
-            // kind is structural rather than a flag anyone could set (PKG-signed-packages-and-delivery §11).
+            // kind is structural rather than a flag anyone could set
+            // (PKG-signed-packages-and-delivery §11).
             r#type: PackageType::TopLevel as i32,
             version: self.id.version.clone(),
             file: Some(file),
@@ -434,8 +450,8 @@ impl Package {
     }
 }
 
-/// One Package as the REST API lists it (PKG-signed-packages-and-delivery): its identity and what it holds for each
-/// platform — never the artifact bytes.
+/// One Package as the REST API lists it (PKG-signed-packages-and-delivery): its identity and what
+/// it holds for each platform — never the artifact bytes.
 pub struct PackageSummary {
     pub id: PackageId,
     /// One entry per Platform, in platform order.
@@ -490,14 +506,16 @@ impl PackageSummary {
     }
 }
 
-/// The package store's port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where Packages persist — each one's identity
-/// and entries, every entry naming its artifact by the hash of its bytes. The bytes are the
-/// [`BlobStore`]'s. It speaks in parts (SRV-state-stores-contract-pair §2): a Package's entries are written and
-/// removed by platform, and no call writes an entry it does not name. The filesystem adapter
+/// The package store's port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where
+/// Packages persist — each one's identity and entries, every entry naming its artifact by the hash
+/// of its bytes. The bytes are the [`BlobStore`]'s. It speaks in parts
+/// (SRV-state-stores-contract-pair §2): a Package's entries are written and removed by platform,
+/// and no call writes an entry it does not name. The filesystem adapter
 /// ([`FsPackageBackend`](crate::stores::fs::FsPackageBackend)) is what the composition root wires.
 pub trait PackageBackend: Send + Sync {
     /// Every persisted Package, once, when the store opens. Anything unreadable, unparsable, or in
-    /// a layout this Server does not write fails the open and names where it is (PKG-signed-packages-and-delivery).
+    /// a layout this Server does not write fails the open and names where it is
+    /// (PKG-signed-packages-and-delivery).
     fn load(&self) -> Result<Vec<Package>, String>;
 
     /// Creates a Package without entries; one that is stored already is left as it is.
@@ -514,10 +532,10 @@ pub trait PackageBackend: Send + Sync {
 
     /// Writes or, with `None`, clears the signature of the entry for `platform` — only while the
     /// stored entry still names the bytes `content_hash`, since a signature covers that hash
-    /// (PKG-signed-packages-and-delivery). Another instance may have replaced or removed the entry since this one read
-    /// it: then nothing is written, and the entry as stored is answered. `signature_ml_dsa` is
-    /// written beside it as given, so `None` clears a stored one (SEC-post-quantum-hybrid
-    /// §25).
+    /// (PKG-signed-packages-and-delivery). Another instance may have replaced or removed the entry
+    /// since this one read it: then nothing is written, and the entry as stored is answered.
+    /// `signature_ml_dsa` is written beside it as given, so `None` clears a stored one
+    /// (SEC-post-quantum-hybrid §25).
     fn sign(
         &self,
         id: &PackageId,
@@ -547,13 +565,13 @@ pub trait PackageBackend: Send + Sync {
     }
 
     /// Marks, under the hold of a sweep, each of `hashes` that no stored entry names, and answers
-    /// those it marked: the only blobs the sweep deletes (SRV-state-stores-contract-pair §13 and §14). A backend
-    /// that other Servers write too decides from what it stores, so a blob an entry written
-    /// through another Server names is kept, and marks on the hold's own session, so that nothing
-    /// is marked once the lock is gone; an upload refuses a marked blob. Its marks are known by
-    /// the hold's [`sweep`](BlobHold::sweep). One whose one Server is its only writer marks
-    /// nothing and answers every hash, which the default does: that Server decided from what it
-    /// holds.
+    /// those it marked: the only blobs the sweep deletes (SRV-state-stores-contract-pair §13
+    /// and §14). A backend that other Servers write too decides from what it stores, so a blob an
+    /// entry written through another Server names is kept, and marks on the hold's own session, so
+    /// that nothing is marked once the lock is gone; an upload refuses a marked blob. Its marks are
+    /// known by the hold's [`sweep`](BlobHold::sweep). One whose one Server is its only writer
+    /// marks nothing and answers every hash, which the default does: that Server decided from what
+    /// it holds.
     ///
     /// # Errors
     /// Returns an error when the entries cannot be read or the marks not written, the hold's
@@ -630,9 +648,9 @@ struct Life {
     deleting: HashSet<String>,
 }
 
-/// The package store (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair): every Package, held in memory for the control loop to
-/// read, its metadata persisted through a [`PackageBackend`] and its artifacts through a
-/// [`BlobStore`].
+/// The package store (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair): every
+/// Package, held in memory for the control loop to read, its metadata persisted through a
+/// [`PackageBackend`] and its artifacts through a [`BlobStore`].
 pub struct PackageStore {
     backend: Box<dyn PackageBackend>,
     blobs: Arc<dyn BlobStore>,
@@ -651,8 +669,9 @@ pub struct PackageStore {
     /// The clock a sweep reads between the renewal of a blob's mark and that blob's deletion: one
     /// that counts a suspend, as the binary hands it.
     clock: crate::domain::time::Elapsed,
-    /// The check against the operator's public key, `[packages] verification_key` (PKG-signed-packages-and-delivery).
-    /// Each entry's signature is reported by it; `None` reports every signature `unchecked`.
+    /// The check against the operator's public key, `[packages] verification_key`
+    /// (PKG-signed-packages-and-delivery). Each entry's signature is reported by it; `None` reports
+    /// every signature `unchecked`.
     key: Option<Box<dyn SignatureVerifier>>,
     /// The check against the operator's second public key, `[packages] verification_key_ml_dsa`
     /// (SEC-post-quantum-hybrid §21); `None` reports every ML-DSA-65 signature `unchecked`.
@@ -661,13 +680,14 @@ pub struct PackageStore {
 
 impl PackageStore {
     /// Opens the store on `backend` and `blobs`, loading every persisted Package. Every blob is
-    /// read once (and the filesystem adapter hashes it again on the way, SRV-state-stores-contract-pair §13); an
-    /// entry naming a blob that is not stored, or of another size, fails the open, and a blob no
-    /// entry names is deleted, as are the staging objects of every lease that is not live. The
-    /// blobs are listed, the Packages read and the sweep made under the blob store's lock, held
-    /// alone, and the sweep deletes only what it marked, while the lock holds (SRV-state-stores-contract-pair §14).
-    /// Every sweep measures the time between the renewal of a mark and its deletion on `clock`, the
-    /// one that counts a suspend.
+    /// read once (and the filesystem adapter hashes it again on the way,
+    /// SRV-state-stores-contract-pair §13); an entry naming a blob that is not stored, or of
+    /// another size, fails the open, and a blob no entry names is deleted, as are the staging
+    /// objects of every lease that is not live. The blobs are listed, the Packages read and the
+    /// sweep made under the blob store's lock, held alone, and the sweep deletes only what it
+    /// marked, while the lock holds (SRV-state-stores-contract-pair §14). Every sweep measures the
+    /// time between the renewal of a mark and its deletion on `clock`, the one that counts a
+    /// suspend.
     ///
     /// # Errors
     /// Returns an error when the lock is not had in time, naming it, when a Package cannot be
@@ -704,7 +724,8 @@ impl PackageStore {
                     }
                 }
             }
-            // Kept and read, never a candidate and never written to (PKG-versions-high-water-mark-floor §3).
+            // Kept and read, never a candidate and never written to
+            // (PKG-versions-high-water-mark-floor §3).
             if !package.id.is_semver() {
                 tracing::warn!(
                     package = %package.id,
@@ -726,8 +747,9 @@ impl PackageStore {
             key: None,
             ml_dsa_key: None,
         };
-        // A blob no entry names is deleted at startup (SRV-state-stores-contract-pair §13): an upload whose entry
-        // was never written, or an entry whose deletion stopped short of its blob.
+        // A blob no entry names is deleted at startup (SRV-state-stores-contract-pair §13): an
+        // upload whose entry was never written, or an entry whose deletion stopped short of its
+        // blob.
         let unnamed: Vec<String> = stored
             .keys()
             .filter(|sha256| !referenced(&sets, sha256))
@@ -739,9 +761,9 @@ impl PackageStore {
         Ok(store)
     }
 
-    /// Arms the signature check with the operator's public key (PKG-signed-packages-and-delivery), and checks every
-    /// stored signature against it now, as the store is loaded: an `invalid` one is logged and
-    /// kept, because the Server only reports — the Agent's own verification decides.
+    /// Arms the signature check with the operator's public key (PKG-signed-packages-and-delivery),
+    /// and checks every stored signature against it now, as the store is loaded: an `invalid` one
+    /// is logged and kept, because the Server only reports — the Agent's own verification decides.
     #[must_use]
     pub fn with_verifier(mut self, key: Option<Box<dyn SignatureVerifier>>) -> Self {
         self.key = key;
@@ -833,9 +855,9 @@ impl PackageStore {
         self.sets.read().expect("sets lock").is_empty()
     }
 
-    /// The total bytes of the stored blobs (SRV-state-stores-contract-pair §13): bytes two entries share count
-    /// once. An upload still in flight is deliberately not counted — it is not yet an artifact,
-    /// and the per-upload limit already bounds it.
+    /// The total bytes of the stored blobs (SRV-state-stores-contract-pair §13): bytes two entries
+    /// share count once. An upload still in flight is deliberately not counted — it is not yet an
+    /// artifact, and the per-upload limit already bounds it.
     pub fn total_bytes(&self) -> u64 {
         let sets = self.sets.read().expect("sets lock");
         let mut blobs = BTreeMap::new();
@@ -866,7 +888,8 @@ impl PackageStore {
         Ok(())
     }
 
-    /// Creates a Package. **Saving never distributes** (SRV-deployments-and-pinned-rollouts), and there is nothing to update:
+    /// Creates a Package. **Saving never distributes** (SRV-deployments-and-pinned-rollouts), and
+    /// there is nothing to update:
     /// a Package is its identity and its entries, so creating one that exists is the same request
     /// arriving twice.
     pub fn create(&self, id: &PackageId) -> Result<(), PackageError> {
@@ -887,8 +910,8 @@ impl PackageStore {
     }
 
     /// The gate every entry write passes: the Package must exist. The immutability of an
-    /// assigned Package (SRV-deployments-and-pinned-rollouts) is the fleet's to enforce — only it knows the assignments —
-    /// and a database backend's, which counts the stored ones in the write.
+    /// assigned Package (SRV-deployments-and-pinned-rollouts) is the fleet's to enforce — only it
+    /// knows the assignments — and a database backend's, which counts the stored ones in the write.
     ///
     /// # Errors
     /// Returns an error when no Package of that identity exists.
@@ -990,8 +1013,9 @@ impl PackageStore {
         self.put_entry_from(id, platform, &mut artifact.as_slice())
     }
 
-    /// Writes the operator's signature onto one entry (PKG-signed-packages-and-delivery), and answers what the Server found
-    /// when it checked it. An `invalid` signature is stored all the same: the Server only reports.
+    /// Writes the operator's signature onto one entry (PKG-signed-packages-and-delivery), and
+    /// answers what the Server found when it checked it. An `invalid` signature is stored all the
+    /// same: the Server only reports.
     ///
     /// # Errors
     /// `no package set …` or `no entry …` when there is nothing to sign (a `404`), and `the
@@ -1079,7 +1103,8 @@ impl PackageStore {
         }
     }
 
-    /// Takes one entry's signature away (PKG-signed-packages-and-delivery); `Ok(false)` when the entry carries none.
+    /// Takes one entry's signature away (PKG-signed-packages-and-delivery); `Ok(false)` when the
+    /// entry carries none.
     ///
     /// # Errors
     /// `no package set …` or `no entry …` when the entry does not exist (a `404`).
@@ -1144,10 +1169,11 @@ impl PackageStore {
     }
 
     /// Deletes one entry; `Ok(false)` when the Package or the entry does not exist. The fleet
-    /// refuses this before calling here when the Package is assigned to an Agent (SRV-deployments-and-pinned-rollouts). The
-    /// last entry taken away leaves an **empty Package**, kept: a Package being reassembled is a
-    /// normal state, and deleting the Package is its own act. Its blob goes with the last entry
-    /// that names it (SRV-state-stores-contract-pair §13).
+    /// refuses this before calling here when the Package is assigned to an Agent
+    /// (SRV-deployments-and-pinned-rollouts). The last entry taken away leaves an **empty
+    /// Package**, kept: a Package being reassembled is a normal state, and deleting the Package is
+    /// its own act. Its blob goes with the last entry that names it
+    /// (SRV-state-stores-contract-pair §13).
     pub fn delete_entry(&self, id: &PackageId, platform: &Platform) -> Result<bool, PackageError> {
         let writes = self.writes.lock().expect("writes lock");
         let mut sets = self.sets.write().expect("sets lock");
@@ -1236,8 +1262,9 @@ impl PackageStore {
     }
 
     /// Chooses the blob `sha256` for deletion when no entry of `sets` names it and no upload
-    /// holds it (SRV-state-stores-contract-pair §13); [`sweep`](Self::sweep) deletes it once the lock on `sets`
-    /// is released. Decided under that lock, so no entry naming it can be recorded meanwhile.
+    /// holds it (SRV-state-stores-contract-pair §13); [`sweep`](Self::sweep) deletes it once the
+    /// lock on `sets` is released. Decided under that lock, so no entry naming it can be recorded
+    /// meanwhile.
     fn doom(&self, sets: &BTreeMap<PackageId, Package>, sha256: &str) -> Option<String> {
         if referenced(sets, sha256) {
             return None;
@@ -1249,13 +1276,14 @@ impl PackageStore {
         Some(sha256.to_string())
     }
 
-    /// The sweep after an act (SRV-state-stores-contract-pair §13): deletes the blobs [`doom`](Self::doom) chose
-    /// that no stored entry names either, and the staging objects of every lease that is not
-    /// live, under the blob store's lock held alone and with no lock on the Packages held
-    /// (SRV-state-stores-contract-pair §14 and §16). The backend marks under the hold what no stored entry names,
-    /// so a blob that an entry written through another Server names is kept, and only what it
-    /// marked is deleted, while the lock holds ([`delete_under`](Self::delete_under)).
-    /// A failure is logged and left to the next startup, which deletes every blob no entry names.
+    /// The sweep after an act (SRV-state-stores-contract-pair §13): deletes the blobs
+    /// [`doom`](Self::doom) chose that no stored entry names either, and the staging objects of
+    /// every lease that is not live, under the blob store's lock held alone and with no lock on the
+    /// Packages held (SRV-state-stores-contract-pair §14 and §16). The backend marks under the hold
+    /// what no stored entry names, so a blob that an entry written through another Server names is
+    /// kept, and only what it marked is deleted, while the lock holds
+    /// ([`delete_under`](Self::delete_under)). A failure is logged and left to the next startup,
+    /// which deletes every blob no entry names.
     fn sweep(&self, doomed: impl IntoIterator<Item = String>) {
         let doomed: Vec<String> = doomed.into_iter().collect();
         let swept = self
@@ -1276,12 +1304,12 @@ impl PackageStore {
 
     /// Deletes, under `hold`, each of `unnamed` that the backend marks as named by no stored entry,
     /// and then the staging objects of every lease that is not live, and takes the marks away
-    /// once it is done, or once its marking failed (SRV-state-stores-contract-pair §13, §14 and §16). Before each
-    /// deletion it asks whether the lock still holds, and the backend whether the blob is still
-    /// marked, renewing the marks: once the lock is lost or the backend cannot answer, the sweep
-    /// deletes nothing more and says so, and what it would have deleted stays for a later sweep.
-    /// A blob whose mark is gone is not deleted, nor one that `deletion` says is only logged when
-    /// it cannot be deleted.
+    /// once it is done, or once its marking failed (SRV-state-stores-contract-pair §13, §14
+    /// and §16). Before each deletion it asks whether the lock still holds, and the backend whether
+    /// the blob is still marked, renewing the marks: once the lock is lost or the backend cannot
+    /// answer, the sweep deletes nothing more and says so, and what it would have deleted stays for
+    /// a later sweep. A blob whose mark is gone is not deleted, nor one that `deletion` says is
+    /// only logged when it cannot be deleted.
     ///
     /// # Errors
     /// Returns an error when the blobs cannot be marked, which deletes nothing, when the staging
@@ -1372,8 +1400,8 @@ impl PackageStore {
     }
 
     /// Every entry of every Package `deployment` holds that carries no signature, as
-    /// "display name (os/arch, …)" per Package — what a refused rollout names (PKG-signed-packages-and-delivery).
-    /// Empty when every entry is signed.
+    /// "display name (os/arch, …)" per Package — what a refused rollout names
+    /// (PKG-signed-packages-and-delivery). Empty when every entry is signed.
     pub fn unsigned_in(&self, deployment: &Deployment) -> Vec<String> {
         let sets = self.sets.read().expect("sets lock");
         deployment
@@ -1393,11 +1421,12 @@ impl PackageStore {
             .collect()
     }
 
-    /// One Agent's offer, composed from its **assignment** (SRV-deployments-and-pinned-rollouts): the entry [`offered_entry`]
-    /// names, plus the `all_packages_hash` over it (the Baseline's per-Agent aggregate). `None`
-    /// when the Agent is offered nothing — it keeps running what it runs. An assignment whose
-    /// Package is gone composes nothing rather than failing: a pinned Package cannot be deleted
-    /// (SRV-deployments-and-pinned-rollouts §12), so the case is a race, not a state.
+    /// One Agent's offer, composed from its **assignment** (SRV-deployments-and-pinned-rollouts):
+    /// the entry [`offered_entry`] names, plus the `all_packages_hash` over it (the Baseline's
+    /// per-Agent aggregate). `None` when the Agent is offered nothing — it keeps running what it
+    /// runs. An assignment whose Package is gone composes nothing rather than failing: a pinned
+    /// Package cannot be deleted (SRV-deployments-and-pinned-rollouts §12), so the case is a race,
+    /// not a state.
     pub fn offer_for_assigned(
         &self,
         assigned: Option<&PackageId>,
@@ -1430,7 +1459,8 @@ impl PackageStore {
     }
 
     /// The artifact `(id, platform)`, when this Server holds it and it carries a signature — the
-    /// half of the download route's test that needs no Agent (PKG-signed-packages-and-delivery §35).
+    /// half of the download route's test that needs no Agent
+    /// (PKG-signed-packages-and-delivery §35).
     pub fn offerable(&self, id: &PackageId, platform: &Platform) -> Option<Offerable> {
         let sets = self.sets.read().expect("sets lock");
         let entry = sets.get(id)?.entries.get(platform)?;
@@ -1455,12 +1485,13 @@ impl PackageStore {
             .is_some_and(|artifact| artifact.offered_to(assigned, description))
     }
 
-    /// The Package a rollout act would release to this Agent — the **candidate** (SRV-deployments-and-pinned-rollouts),
-    /// never an offer.
+    /// The Package a rollout act would release to this Agent — the **candidate**
+    /// (SRV-deployments-and-pinned-rollouts), never an offer.
     ///
-    /// One Deployment claims the Agent (PKG-signed-packages-and-delivery); the Package it holds for the Agent's type has
-    /// to fit its platform and be an **upgrade** over what the Agent reports (SRV-deployments-and-pinned-rollouts). `None`
-    /// where any of those is missing — including the ordinary case of an Agent no channel claims yet.
+    /// One Deployment claims the Agent (PKG-signed-packages-and-delivery); the Package it holds for
+    /// the Agent's type has to fit its platform and be an **upgrade** over what the Agent reports
+    /// (SRV-deployments-and-pinned-rollouts). `None` where any of those is missing — including the
+    /// ordinary case of an Agent no channel claims yet.
     pub fn candidate(
         &self,
         deployment: &Deployment,
@@ -1472,8 +1503,8 @@ impl PackageStore {
     }
 
     /// Why the Package `deployment` holds for this Agent's type is no candidate for it for want of
-    /// an ML-DSA-65 signature, or `None`: the Agent reports that its Client holds both keys, and the
-    /// entry for its Platform carries the Ed25519 signature alone or none
+    /// an ML-DSA-65 signature, or `None`: the Agent reports that its Client holds both keys, and
+    /// the entry for its Platform carries the Ed25519 signature alone or none
     /// (SEC-post-quantum-hybrid §26). What the fleet view says.
     pub fn pair_missing(
         &self,
@@ -1495,15 +1526,17 @@ impl PackageStore {
 
     /// Whether an explicit rollout act may release this Package to this Agent: it must exist,
     /// hold an entry for the platform the Agent reports, be built for its type, and be an
-    /// **upgrade** over what the Agent reports installed under that type (SRV-deployments-and-pinned-rollouts).
+    /// **upgrade** over what the Agent reports installed under that type
+    /// (SRV-deployments-and-pinned-rollouts).
     ///
-    /// Aim is not checked here: whom a Package reaches is its Deployment's business (PKG-signed-packages-and-delivery),
-    /// and the act names the Deployment, so the channel has already been decided by the time this
-    /// is asked.
+    /// Aim is not checked here: whom a Package reaches is its Deployment's business
+    /// (PKG-signed-packages-and-delivery), and the act names the Deployment, so the channel has
+    /// already been decided by the time this is asked.
     ///
     /// The upgrade test is the one [`resolve`] applies, so the act and the candidate agree: what
-    /// SRV-deployments-and-pinned-rollouts forbids is aiming an act at an Agent it would move backwards, or not move at all —
-    /// the count beside the button and the button itself answer the same question.
+    /// SRV-deployments-and-pinned-rollouts forbids is aiming an act at an Agent it would move
+    /// backwards, or not move at all — the count beside the button and the button itself answer the
+    /// same question.
     pub fn fits_agent(
         &self,
         id: &PackageId,
@@ -1546,7 +1579,8 @@ impl PackageStore {
             return Err(ml_dsa_missing(id, &platform));
         }
         if !upgrades(set, installed, description) {
-            // *Which* of the two versions decided is the operator's first question here (SRV-deployments-and-pinned-rollouts §19):
+            // *Which* of the two versions decided is the operator's first question here
+            // (SRV-deployments-and-pinned-rollouts §19):
             // the running one wherever it can be ordered, the claim only where it
             // cannot. A refusal naming a number without saying which of the two it was would read
             // like the wrong rule applied — and where both are reported and they disagree, saying
@@ -1586,15 +1620,16 @@ impl PackageStore {
 }
 
 /// The entry one Agent is offered, with the signature it travels with — the one test of "offered"
-/// that the offer and the download share (PKG-signed-packages-and-delivery §35). The Agent's assignment names the
-/// Package; the Package must be built for the Agent type the Agent reports (PKG-signed-packages-and-delivery §14) and
-/// hold an entry for the Platform it reports; and that entry must carry a signature, because the
-/// Server never offers a Package unsigned (PKG-signed-packages-and-delivery). Whether the Agent accepts packages at all is
-/// its record's, and the fleet asks that first.
+/// that the offer and the download share (PKG-signed-packages-and-delivery §35). The Agent's
+/// assignment names the Package; the Package must be built for the Agent type the Agent reports
+/// (PKG-signed-packages-and-delivery §14) and hold an entry for the Platform it reports; and that
+/// entry must carry a signature, because the Server never offers a Package unsigned
+/// (PKG-signed-packages-and-delivery). Whether the Agent accepts packages at all is its record's,
+/// and the fleet asks that first.
 ///
 /// An assignment pins *which* release the operator released; which artifact of it this host takes
-/// is the machine's own answer, and a host reporting a platform the release does not hold is offered
-/// nothing rather than something else.
+/// is the machine's own answer, and a host reporting a platform the release does not hold is
+/// offered nothing rather than something else.
 fn offered_entry<'a>(
     sets: &'a BTreeMap<PackageId, Package>,
     assigned: Option<&PackageId>,
@@ -1647,8 +1682,8 @@ enum Deletion {
 
 /// How long after it sent the renewal of a blob's mark a sweep may still call the blob store to
 /// delete that blob, on the clock that counts a suspend: the bound of the renewal's own call, which
-/// the time a mark outlives its renewal allows for (SRV-state-stores-contract-pair §14). The PostgreSQL adapter's
-/// bound of a call, which its tests hold equal to this.
+/// the time a mark outlives its renewal allows for (SRV-state-stores-contract-pair §14). The
+/// PostgreSQL adapter's bound of a call, which its tests hold equal to this.
 pub const DELETED_WITHIN: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Says that a sweep lost the blob store's lock, or could not ask whether it still holds it,
@@ -1668,8 +1703,9 @@ fn referenced(sets: &BTreeMap<PackageId, Package>, sha256: &str) -> bool {
         .any(|entry| hex::encode(&entry.content_hash) == sha256)
 }
 
-/// The refusal every write to the entries of an assigned Package answers with (SRV-deployments-and-pinned-rollouts §13),
-/// whether the Server found the assignment in what it holds or in what is stored.
+/// The refusal every write to the entries of an assigned Package answers with
+/// (SRV-deployments-and-pinned-rollouts §13), whether the Server found the assignment in what it
+/// holds or in what is stored.
 #[must_use]
 pub fn assigned(id: &PackageId) -> PackageError {
     PackageError::refused(
@@ -1823,34 +1859,36 @@ impl Offerable {
 }
 
 /// What an Agent reports it has installed, per package name: `PackageStatuses.packages[name]
-/// .agent_has_version` as the Agent last sent it (PKG-signed-packages-and-delivery). A name that is absent — and a name
-/// whose reported version is empty, which is how an Agent that has installed nothing reports a
-/// package it was offered — means *nothing is installed under that name*.
+/// .agent_has_version` as the Agent last sent it (PKG-signed-packages-and-delivery). A name that is
+/// absent — and a name whose reported version is empty, which is how an Agent that has installed
+/// nothing reports a package it was offered — means *nothing is installed under that name*.
 pub type InstalledVersions = BTreeMap<String, String>;
 
-/// The fourth matching test: a Package reaches an Agent only as an **upgrade** (SRV-deployments-and-pinned-rollouts §14
-/// to 16, SRV-deployments-and-pinned-rollouts §14 and §25).
+/// The fourth matching test: a Package reaches an Agent only as an **upgrade**
+/// (SRV-deployments-and-pinned-rollouts §14 to 16, SRV-deployments-and-pinned-rollouts §14
+/// and §25).
 ///
 /// An Agent reports up to three versions, and they can contradict each other. **What it runs
 /// decides** — the version of the Package its Supervisor installed, where the Supervisor reports
 /// one, else the reported `service.version`, a statement about the present. The first is the one a
 /// repack needs: Package `2.14.4-0.r.2` installs a program that reports `2.14.3`, and held against
-/// that, a host that installed it would stay its candidate on every press. Where it is there and can be
-/// ordered, the Package must be strictly greater than it and the claim is not read at all: not to
-/// admit a Package the running version refuses, and not to refuse one it admits.
+/// that, a host that installed it would stay its candidate on every press. Where it is there and
+/// can be ordered, the Package must be strictly greater than it and the claim is not read at all:
+/// not to admit a Package the running version refuses, and not to refuse one it admits.
 ///
 /// *What it claims* is the **package status** under this Package's Agent type, derived from what an
-/// install once wrote. That record outlives the binary it describes — a staged update that did not take, a host
-/// reinstalled from an older artifact — so it cannot overrule the program's own statement, and it
-/// does not get a veto over it either. The Baseline defines the field as *"the version of the package
-/// that the Agent has"*, which a record naming a version the program denies running is not.
+/// install once wrote. That record outlives the binary it describes — a staged update that did not
+/// take, a host reinstalled from an older artifact — so it cannot overrule the program's own
+/// statement, and it does not get a veto over it either. The Baseline defines the field as *"the
+/// version of the package that the Agent has"*, which a record naming a version the program denies
+/// running is not.
 ///
 /// Where no `service.version` can be ordered — a program numbering itself `1.19` or `24.04.1`, or
-/// an Agent reporting none at all — the claim is the whole test (SRV-deployments-and-pinned-rollouts): strictly greater to
-/// match, and a claim that cannot itself be ordered **refuses** outright. That is the safe
-/// direction for a claim about that very package, and the Client's own
-/// (`update::installer::install`): what cannot be ordered must not be installed over what is
-/// running.
+/// an Agent reporting none at all — the claim is the whole test
+/// (SRV-deployments-and-pinned-rollouts): strictly greater to match, and a claim that cannot itself
+/// be ordered **refuses** outright. That is the safe direction for a claim about that very package,
+/// and the Client's own (`update::installer::install`): what cannot be ordered must not be
+/// installed over what is running.
 ///
 /// An Agent that reports neither has nothing to be greater than: the first rollout, which matches.
 fn upgrades(
@@ -1871,8 +1909,9 @@ fn upgrades(
     match runs {
         // What runs, by the Supervisor's word or the program's own, in both directions.
         Some(running) => greater(running),
-        // No statement about the present: fall back to the record (SRV-deployments-and-pinned-rollouts). An unorderable claim
-        // refuses, which `greater` already does by yielding `None`.
+        // No statement about the present: fall back to the record
+        // (SRV-deployments-and-pinned-rollouts). An unorderable claim refuses, which `greater`
+        // already does by yielding `None`.
         None => match claimed_version(set, installed) {
             Some(claimed) => greater(claimed),
             None => true,
@@ -1892,7 +1931,8 @@ fn installed_package_version(description: Option<&AgentDescription>) -> Option<&
 }
 
 /// What an Agent claims to have installed under this Package's Agent type, if it claims anything:
-/// a package status reported with an empty version is no claim (SRV-deployments-and-pinned-rollouts).
+/// a package status reported with an empty version is no claim
+/// (SRV-deployments-and-pinned-rollouts).
 fn claimed_version<'a>(set: &Package, installed: &'a InstalledVersions) -> Option<&'a str> {
     installed
         .get(&set.id.agent_type)
@@ -1901,8 +1941,9 @@ fn claimed_version<'a>(set: &Package, installed: &'a InstalledVersions) -> Optio
 }
 
 /// The version an Agent reports as `service.version` — its program's own number, and what a Package
-/// is held against when the Agent reports no version for the package itself (SRV-deployments-and-pinned-rollouts). It is also
-/// read beside a reported one, as what the Agent actually runs.
+/// is held against when the Agent reports no version for the package itself
+/// (SRV-deployments-and-pinned-rollouts). It is also read beside a reported one, as what the Agent
+/// actually runs.
 fn reported_service_version(description: Option<&AgentDescription>) -> Option<&str> {
     hivevm_opamp::attributes::agent_version(description?)
 }
@@ -1910,14 +1951,16 @@ fn reported_service_version(description: Option<&AgentDescription>) -> Option<&s
 /// What one Agent's Deployment would release to it, if an operator rolled out now.
 ///
 /// Five tests, and every one of them is a hard gate: the Agent reports a platform and a type
-/// (PKG-signed-packages-and-delivery), its Deployment holds a Package for that type (PKG-signed-packages-and-delivery) whose version is SemVer
-/// (PKG-versions-high-water-mark-floor), that Package holds an entry for the platform, and it is an **upgrade** over what
-/// the Agent runs (SRV-deployments-and-pinned-rollouts). Neither
-/// report has an "unknown, so anything goes" case — an Agent reporting neither fits nothing. The
-/// type needs no second comparison: a Deployment holds each Package under its own Agent type.
+/// (PKG-signed-packages-and-delivery), its Deployment holds a Package for that type
+/// (PKG-signed-packages-and-delivery) whose version is SemVer (PKG-versions-high-water-mark-floor),
+/// that Package holds an entry for the platform, and it is an **upgrade** over what the Agent runs
+/// (SRV-deployments-and-pinned-rollouts). Neither report has an "unknown, so anything goes" case —
+/// an Agent reporting neither fits nothing. The type needs no second comparison: a Deployment holds
+/// each Package under its own Agent type.
 ///
-/// There is no ranking. The Deployment holds at most one Package per Agent type (PKG-signed-packages-and-delivery §25), so a specificity comparison or a version tie-break would have nothing to choose between — an
-/// ambiguous state is one a write refuses to create.
+/// There is no ranking. The Deployment holds at most one Package per Agent type
+/// (PKG-signed-packages-and-delivery §25), so a specificity comparison or a version tie-break would
+/// have nothing to choose between — an ambiguous state is one a write refuses to create.
 fn resolve<'a>(
     sets: &'a BTreeMap<PackageId, Package>,
     deployment: &Deployment,
@@ -1954,8 +1997,8 @@ fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
     )
 }
 
-/// The Agent type an Agent reports, as `service.name` (CLT-client-measures) — the identifying attribute the
-/// Baseline reserves for "a reverse FQDN that uniquely identifies the Agent type".
+/// The Agent type an Agent reports, as `service.name` (CLT-client-measures) — the identifying
+/// attribute the Baseline reserves for "a reverse FQDN that uniquely identifies the Agent type".
 ///
 /// `None` for an Agent that has not described itself or reports no type, which fits no Package
 /// (PKG-signed-packages-and-delivery). An empty value is `None` too: it is not a type.
@@ -2069,7 +2112,8 @@ mod tests {
         id
     }
 
-    /// What an Agent reports installed, as the record hands it to the store (SRV-deployments-and-pinned-rollouts).
+    /// What an Agent reports installed, as the record hands it to the store
+    /// (SRV-deployments-and-pinned-rollouts).
     fn installed(versions: &[(&str, &str)]) -> InstalledVersions {
         versions
             .iter()
@@ -2078,8 +2122,8 @@ mod tests {
     }
 
     /// A Deployment holding one Package and aiming at everything the tests describe. Aim lives
-    /// there now (PKG-signed-packages-and-delivery), so a store test that wants a candidate has to say which channel the
-    /// Agent is in — which is the model, not scaffolding.
+    /// there now (PKG-signed-packages-and-delivery), so a store test that wants a candidate has to
+    /// say which channel the Agent is in — which is the model, not scaffolding.
     fn channel(id: &PackageId) -> Deployment {
         Deployment {
             name: "stable".to_string(),
@@ -2091,7 +2135,8 @@ mod tests {
     }
 
     /// Signs every entry the Package holds — what an operator does before anything of it is offered
-    /// (PKG-signed-packages-and-delivery). The bytes are a stand-in: the store offers a signature it has not checked.
+    /// (PKG-signed-packages-and-delivery). The bytes are a stand-in: the store offers a signature
+    /// it has not checked.
     fn sign_all(store: &PackageStore, id: &PackageId) {
         let platforms: Vec<Platform> = store
             .sets
@@ -2344,8 +2389,9 @@ mod tests {
         assert_eq!(summary.entries[0].signature_ml_dsa, None);
     }
 
-    /// PKG-signed-packages-and-delivery: the identity is the pair and entries are per platform; PKG-signed-packages-and-delivery: each entry's
-    /// signature is its own, and the whole Package — entries and signatures — survives a reopen.
+    /// PKG-signed-packages-and-delivery: the identity is the pair and entries are per platform;
+    /// PKG-signed-packages-and-delivery: each entry's signature is its own, and the whole Package —
+    /// entries and signatures — survives a reopen.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_set_survives_a_reopen() {
@@ -2381,8 +2427,8 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts: a saved Set reaches nobody by itself. It is a visible candidate, and only an
-    /// assignment — the operator's rollout act — composes an offer from it.
+    /// SRV-deployments-and-pinned-rollouts: a saved Set reaches nobody by itself. It is a visible
+    /// candidate, and only an assignment — the operator's rollout act — composes an offer from it.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_saved_set_reaches_nobody_without_an_assignment() {
@@ -2528,7 +2574,8 @@ mod tests {
     }
 
     /// A signature has to name an entry the Package holds (`no entry`, a `404`), and has to be
-    /// one: empty or not 64 bytes is refused (a `400`) and nothing is stored (PKG-signed-packages-and-delivery §18).
+    /// one: empty or not 64 bytes is refused (a `400`) and nothing is stored
+    /// (PKG-signed-packages-and-delivery §18).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_signature_needs_an_entry_and_the_shape_of_one() {
@@ -2572,7 +2619,8 @@ mod tests {
 
     /// With the operator's public key the Server reports a signature over the statement `valid` and
     /// any other `invalid` — and stores both; without the key every signature is `unchecked`
-    /// (PKG-signed-packages-and-delivery §19). The state is checked again when the store is reopened.
+    /// (PKG-signed-packages-and-delivery §19). The state is checked again when the store is
+    /// reopened.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_server_checks_a_signature_against_its_key_and_only_reports() {
@@ -2771,10 +2819,11 @@ mod tests {
         (key, public)
     }
 
-    /// The gate an explicit rollout act runs (SRV-deployments-and-pinned-rollouts): the Package must hold entries and fit the
-    /// Agent's type and platform. **Aim is not among them** — whom a Package reaches is its
-    /// Deployment's, and the act names the channel. The version *ranking* stays out too: an Agent
-    /// that has installed nothing takes the older Package as readily as the newer one.
+    /// The gate an explicit rollout act runs (SRV-deployments-and-pinned-rollouts): the Package
+    /// must hold entries and fit the Agent's type and platform. **Aim is not among them** — whom a
+    /// Package reaches is its Deployment's, and the act names the channel. The version *ranking*
+    /// stays out too: an Agent that has installed nothing takes the older Package as readily as the
+    /// newer one.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn fits_agent_checks_fit_but_neither_aim_nor_the_ranking() {
@@ -2842,9 +2891,10 @@ mod tests {
             .contains("no package set"));
     }
 
-    /// SRV-deployments-and-pinned-rollouts's fourth test at the gate: an act may only be aimed at an Agent the Set would
-    /// move *forward*. Equal is not greater — a Set the Agent already runs changes nothing — and
-    /// a reported version that cannot be ordered is refused rather than guessed at.
+    /// SRV-deployments-and-pinned-rollouts's fourth test at the gate: an act may only be aimed at
+    /// an Agent the Set would move *forward*. Equal is not greater — a Set the Agent already runs
+    /// changes nothing — and a reported version that cannot be ordered is refused rather than
+    /// guessed at.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn fits_agent_refuses_what_is_not_an_upgrade() {
@@ -2889,8 +2939,9 @@ mod tests {
         );
     }
 
-    /// The same test on the way in (SRV-deployments-and-pinned-rollouts): a Set the Agent already runs is no candidate, so
-    /// nothing proposes it and no count includes it. The Set the Agent is *behind* still is one.
+    /// The same test on the way in (SRV-deployments-and-pinned-rollouts): a Set the Agent already
+    /// runs is no candidate, so nothing proposes it and no count includes it. The Set the Agent is
+    /// *behind* still is one.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_set_that_is_no_upgrade_is_no_candidate() {
@@ -2914,9 +2965,10 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts: an Agent that reports no version for the package is held against the version it
-    /// reports *running*. This is what reaches the Clients released before the one that reports its
-    /// own package version — they cannot state it, and they all state `service.version`.
+    /// SRV-deployments-and-pinned-rollouts: an Agent that reports no version for the package is
+    /// held against the version it reports *running*. This is what reaches the Clients released
+    /// before the one that reports its own package version — they cannot state it, and they all
+    /// state `service.version`.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_set_is_held_against_the_version_an_agent_reports_running() {
@@ -2925,7 +2977,8 @@ mod tests {
         stored_set(&store, "otelcol", "2.0.0", b"v2");
         let nothing = InstalledVersions::new();
 
-        // The build metadata every Client appends takes no part in it (OPS-cargo-decides-product-version).
+        // The build metadata every Client appends takes no part in it
+        // (OPS-cargo-decides-product-version).
         for running in ["2.0.0", "2.0.0+a1b2c3d", "3.0.0"] {
             assert!(
                 candidates_for(&store, &running_agent(running), &nothing).is_empty(),
@@ -2952,9 +3005,10 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts §14 and §15: **what an Agent runs decides, in both directions**, and the
-    /// claim is not consulted beside it. The record a package status comes from outlives the binary
-    /// it describes; the program's own number is the statement about the present.
+    /// SRV-deployments-and-pinned-rollouts §14 and §15: **what an Agent runs decides, in both
+    /// directions**, and the claim is not consulted beside it. The record a package status comes
+    /// from outlives the binary it describes; the program's own number is the statement about the
+    /// present.
     ///
     /// Both halves of the trade are asserted here rather than only the convenient one — including
     /// that a Managed Process numbered below its Set can be moved backwards, which is the cost the
@@ -3008,9 +3062,10 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts: a claim the Agent's own program denies does not hold the Set back. A Client that
-    /// reports `supervisor 0.4.1` installed while reporting that it runs 0.4.0 has a record about a
-    /// binary that is gone — and held to that record it would be offered nothing, for good.
+    /// SRV-deployments-and-pinned-rollouts: a claim the Agent's own program denies does not hold
+    /// the Set back. A Client that reports `supervisor 0.4.1` installed while reporting that it
+    /// runs 0.4.0 has a record about a binary that is gone — and held to that record it would be
+    /// offered nothing, for good.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_claim_the_running_program_denies_no_longer_holds_the_set_back() {
@@ -3053,17 +3108,18 @@ mod tests {
         );
 
         // A program that cannot be ordered says nothing, and the claim becomes the whole test
-        // (SRV-deployments-and-pinned-rollouts §16) — which here refuses the Set the claim already names.
+        // (SRV-deployments-and-pinned-rollouts §16) — which here refuses the Set the claim already
+        // names.
         assert!(
             candidates_for(&store, &running_agent("nightly"), &claims_041).is_empty(),
             "an unorderable program version says nothing, and the claim stands"
         );
     }
 
-    /// The other face of the one above (SRV-deployments-and-pinned-rollouts): a claim *above* the Set, over a program that
-    /// denies running it. A self-update that staged 0.4.2 and did not take leaves
-    /// `supervisor 0.4.2` recorded on a host whose program still reports 0.4.0 — and refusing
-    /// 0.4.1 to it as a downgrade would keep the host where it is for good.
+    /// The other face of the one above (SRV-deployments-and-pinned-rollouts): a claim *above* the
+    /// Set, over a program that denies running it. A self-update that staged 0.4.2 and did not take
+    /// leaves `supervisor 0.4.2` recorded on a host whose program still reports 0.4.0 — and
+    /// refusing 0.4.1 to it as a downgrade would keep the host where it is for good.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_claim_above_the_set_no_longer_holds_it_back_either() {
@@ -3096,10 +3152,10 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts §16: a running version that cannot be ordered says nothing, rather than
-    /// refusing, and the claim becomes the whole test. One agent numbers itself `1.19` and an
-    /// appliance `24.04.1`; failing closed on those would make a program's numbering habit into a
-    /// fleet that cannot deliver to it at all.
+    /// SRV-deployments-and-pinned-rollouts §16: a running version that cannot be ordered says
+    /// nothing, rather than refusing, and the claim becomes the whole test. One agent numbers
+    /// itself `1.19` and an appliance `24.04.1`; failing closed on those would make a program's
+    /// numbering habit into a fleet that cannot deliver to it at all.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_program_version_nothing_can_order_leaves_the_set_reaching() {
@@ -3116,7 +3172,8 @@ mod tests {
             );
         }
 
-        // And an Agent reporting no version at all is the first rollout (SRV-deployments-and-pinned-rollouts).
+        // And an Agent reporting no version at all is the first rollout
+        // (SRV-deployments-and-pinned-rollouts).
         assert_eq!(
             candidates_for(&store, &agent("linux", "amd64", &[]), &nothing),
             [("otelcol".to_string(), "2.0.0".to_string())],
@@ -3199,8 +3256,8 @@ mod tests {
     }
 
     /// Only the Package its channel holds is a candidate. A Deployment holds one Package per type
-    /// (PKG-signed-packages-and-delivery), so there is no second contender to rank or refuse: the store answers what the
-    /// channel points at, or nothing.
+    /// (PKG-signed-packages-and-delivery), so there is no second contender to rank or refuse: the
+    /// store answers what the channel points at, or nothing.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn only_the_package_its_ring_holds_is_a_candidate() {
@@ -3281,8 +3338,8 @@ mod tests {
             refusal.contains("\"1.19\"") && refusal.contains("SemVer"),
             "the refusal names the version and the rule: {refusal}"
         );
-        // An assignment that already pins it is still offered (SRV-deployments-and-pinned-rollouts §20): the Client
-        // refuses the offer, and reports why.
+        // An assignment that already pins it is still offered
+        // (SRV-deployments-and-pinned-rollouts §20): the Client refuses the offer, and reports why.
         assert!(store
             .offer_for_assigned(Some(&legacy), Some(&host))
             .is_some());
@@ -3302,8 +3359,8 @@ mod tests {
         }
     }
 
-    /// Fit before aim (PKG-signed-packages-and-delivery): an entry for another platform, or a Set for another
-    /// Agent type, is never a candidate — and an Agent reporting neither fits nothing.
+    /// Fit before aim (PKG-signed-packages-and-delivery): an entry for another platform, or a Set
+    /// for another Agent type, is never a candidate — and an Agent reporting neither fits nothing.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn fit_is_mandatory_platform_and_type() {
@@ -3333,8 +3390,8 @@ mod tests {
         );
     }
 
-    /// Both sides of the platform comparison are canonicalised (PKG-signed-packages-and-delivery): an artifact uploaded
-    /// as `macos`/`x86_64` reaches an Agent reporting `darwin`/`amd64`.
+    /// Both sides of the platform comparison are canonicalised (PKG-signed-packages-and-delivery):
+    /// an artifact uploaded as `macos`/`x86_64` reaches an Agent reporting `darwin`/`amd64`.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn both_sides_of_the_comparison_are_canonicalised() {
@@ -3355,8 +3412,9 @@ mod tests {
         );
     }
 
-    /// The offered download URL is a path the Agent resolves against its own Server (PKG-signed-packages-and-delivery),
-    /// and it names the whole identity, so two versions of one name never serve each other's bytes.
+    /// The offered download URL is a path the Agent resolves against its own Server
+    /// (PKG-signed-packages-and-delivery), and it names the whole identity, so two versions of one
+    /// name never serve each other's bytes.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_offer_carries_a_download_url_naming_the_identity() {
@@ -3378,8 +3436,9 @@ mod tests {
         );
     }
 
-    /// The aggregate hash is per Agent and follows its assignments (SRV-deployments-and-pinned-rollouts): it changes when
-    /// the assigned Set changes, and is empty for an Agent assigned nothing it fits.
+    /// The aggregate hash is per Agent and follows its assignments
+    /// (SRV-deployments-and-pinned-rollouts): it changes when the assigned Set changes, and is
+    /// empty for an Agent assigned nothing it fits.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn the_aggregate_hash_is_per_agent_and_follows_the_assignment() {
@@ -3426,10 +3485,10 @@ mod tests {
         assert!(!store.delete_set(&set).expect("gone already"));
     }
 
-    /// The blobs under one entry's bytes (SRV-state-stores-contract-pair §13): two entries with identical bytes
-    /// store one blob, counted once against the store's size; it stays while an entry names it and
-    /// goes with the last one — replaced or deleted — and a blob no entry names is deleted when
-    /// the store opens.
+    /// The blobs under one entry's bytes (SRV-state-stores-contract-pair §13): two entries with
+    /// identical bytes store one blob, counted once against the store's size; it stays while an
+    /// entry names it and goes with the last one — replaced or deleted — and a blob no entry names
+    /// is deleted when the store opens.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn identical_bytes_are_one_blob_that_goes_with_its_last_entry() {
@@ -3487,7 +3546,8 @@ mod tests {
     }
 
     /// A corrupt artifact fails the reopen loudly, naming its blob — a corrupt distribution
-    /// artifact must never ship (PKG-signed-packages-and-delivery §8, SRV-state-stores-contract-pair §13).
+    /// artifact must never ship (PKG-signed-packages-and-delivery §8,
+    /// SRV-state-stores-contract-pair §13).
     /// Verifies: PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair
     #[test]
     fn a_corrupt_artifact_fails_reopen() {
@@ -3517,8 +3577,8 @@ mod tests {
         assert!(err.contains("not stored"), "{err}");
     }
 
-    /// The store's directories, each Package's metadata and each blob are owner-only (PKG-signed-packages-and-delivery,
-    /// SRV-state-stores-contract-pair §1).
+    /// The store's directories, each Package's metadata and each blob are owner-only
+    /// (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair §1).
     /// Verifies: PKG-signed-packages-and-delivery
     #[cfg(unix)]
     #[test]
@@ -3580,8 +3640,9 @@ mod tests {
         );
     }
 
-    /// Every artifact is uploaded (PKG-signed-packages-and-delivery §3): an entry an older Server stored as a
-    /// reference to a source is not read as something else — the open fails naming the file.
+    /// Every artifact is uploaded (PKG-signed-packages-and-delivery §3): an entry an older Server
+    /// stored as a reference to a source is not read as something else — the open fails naming the
+    /// file.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_referenced_entry_from_an_older_server_fails_the_open_naming_it() {
@@ -3658,7 +3719,8 @@ mod tests {
     }
 
     /// A write takes only a SemVer version, while what the store holds loads as a token
-    /// (PKG-versions-high-water-mark-floor §1 and §3) — an assignment that pins an older Package parses back.
+    /// (PKG-versions-high-water-mark-floor §1 and §3) — an assignment that pins an older Package
+    /// parses back.
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn a_write_takes_a_semver_version_and_a_load_any_token() {
@@ -3681,7 +3743,8 @@ mod tests {
         assert!(PackageId::load("a@b", "1.0.0").is_err());
     }
 
-    // ---- What is offered, for the offer and the download alike (PKG-signed-packages-and-delivery) ----
+    // ---- What is offered, for the offer and the download alike (PKG-signed-packages-and-delivery)
+    // ----
 
     /// The artifact an offer names, as `(type, version, platform)`, read off its `download_url`.
     fn named_by(offer: &PackagesAvailable) -> (String, String, Platform) {
@@ -3713,8 +3776,8 @@ mod tests {
 
     /// Every artifact `offer_for_assigned` names is one `offers` answers yes for, and nothing else
     /// is — across assignments, Agent types, Platforms, signed and unsigned entries, and artifacts
-    /// the store does not hold (PKG-signed-packages-and-delivery §35). Whether the Agent accepts packages is the
-    /// record's, asked by the fleet before either; `fleet` tests that half.
+    /// the store does not hold (PKG-signed-packages-and-delivery §35). Whether the Agent accepts
+    /// packages is the record's, asked by the fleet before either; `fleet` tests that half.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_download_and_the_offer_test_one_predicate() {

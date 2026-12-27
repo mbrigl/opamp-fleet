@@ -1415,9 +1415,9 @@ fn the_read_back_of_a_take_waits_for_a_take_still_in_flight() {
 }
 
 /// A batch held between its commit and its answers, while the Agent is forgotten through B,
-/// comes back through B and reconnects to A, which takes it again, leaves the newer take's count kept, though
-/// the record counts from the start again and the batch answered a greater one: the Agent's
-/// goodbye is then written.
+/// comes back through B and reconnects to A, which takes it again, leaves the newer take's count
+/// kept, though the record counts from the start again and the batch answered a greater one: the
+/// Agent's goodbye is then written.
 /// Verifies: SRV-instances-share-one-database
 #[test]
 fn a_batch_answered_after_a_newer_take_keeps_that_takes_count() {

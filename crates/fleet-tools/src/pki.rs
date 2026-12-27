@@ -1,22 +1,26 @@
-//! `opamp-fleetctl pki` — the fleet's certificates, made on the operator's machine (OPS-operator-program-fleetctl).
+//! `opamp-fleetctl pki` — the fleet's certificates, made on the operator's machine
+//! (OPS-operator-program-fleetctl).
 //!
 //! `token-init`, run on the Server host, makes the client CA's, the bootstrap CA's and the audit
 //! key on the Server's PKCS#11 token instead, and `init --ca-keys-on-token` leaves those CAs to it
 //! (OPS-operator-program-fleetctl §7 and §8).
 //!
 //! `init` makes the three certificate authorities — the server CA, the client CA and the bootstrap
-//! CA — the Server's certificate and the package signing key; `server-cert` makes another server certificate, for the
-//! Server or a Gateway; `bootstrap-ca` makes a new bootstrap CA to replace the Server's; `status`
-//! says when the server CA in the offline directory ends. None of them makes a host certificate,
-//! which a host obtains through enrolment alone (SEC-admission-bootstrap-ca-optional), nor a bootstrap certificate, which
-//! the Server issues (OPS-operator-program-fleetctl). The Server binary makes no CA and no server certificate; it reads
-//! its own certificates' ends with its own `pki status`, by the same rule, [`fleet_core::ending`].
+//! CA — the Server's certificate and the package signing key; `server-cert` makes another server
+//! certificate, for the Server or a Gateway; `bootstrap-ca` makes a new bootstrap CA to replace the
+//! Server's; `status` says when the server CA in the offline directory ends. None of them makes a
+//! host certificate, which a host obtains through enrolment alone
+//! (SEC-admission-bootstrap-ca-optional), nor a bootstrap certificate, which the Server issues
+//! (OPS-operator-program-fleetctl). The Server binary makes no CA and no server certificate; it
+//! reads its own certificates' ends with its own `pki status`, by the same rule,
+//! [`fleet_core::ending`].
 
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use fleet_core::naming;
-// The serial and the start every certificate gets, as the client CA's (OPS-operator-program-fleetctl §5).
+// The serial and the start every certificate gets, as the client CA's
+// (OPS-operator-program-fleetctl §5).
 use hivevm_nofollow::{create_private_dir, Existing};
 use hivevm_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
 use rcgen::{
@@ -30,17 +34,20 @@ use zeroize::Zeroizing;
 /// The ML-DSA-65 CAs and server certificate (SEC-post-quantum-hybrid §45 to §47).
 mod ml_dsa;
 
-/// How long the server CA and the client CA live unless told otherwise (OPS-operator-program-fleetctl §13).
+/// How long the server CA and the client CA live unless told otherwise
+/// (OPS-operator-program-fleetctl §13).
 pub const CA_DAYS: u32 = 3650;
 /// How long the bootstrap CA lives unless told otherwise: its key is on the Server, and replacing
 /// it touches nothing but the Server (OPS-operator-program-fleetctl §13).
 pub const BOOTSTRAP_CA_DAYS: u32 = 365;
 /// How long a server certificate lives unless told otherwise: within every browser's limit.
 pub const SERVER_DAYS: u32 = 397;
-/// The product the certificates are named for unless told otherwise (OPS-operator-program-fleetctl §17).
+/// The product the certificates are named for unless told otherwise
+/// (OPS-operator-program-fleetctl §17).
 pub const DEFAULT_PRODUCT: &str = naming::DEFAULT_PRODUCT;
 
-/// The commands of `opamp-fleetctl pki` (OPS-operator-program-fleetctl §6, PKG-versions-high-water-mark-floor §22).
+/// The commands of `opamp-fleetctl pki` (OPS-operator-program-fleetctl §6,
+/// PKG-versions-high-water-mark-floor §22).
 #[derive(Subcommand)]
 pub enum Command {
     /// Make a fleet's certificates from nothing: what the Server host needs into --server-dir,
@@ -516,9 +523,9 @@ fn init(options: &InitOptions) -> Result<Vec<String>, String> {
     init_with(options, false)
 }
 
-/// `pki init` (OPS-operator-program-fleetctl §7): the three CAs, the server certificate and the package signing
-/// key, split into what the Server host needs — the bootstrap CA's key among it — and what stays
-/// offline, the server CA's key and the package signing key. Returns the lines
+/// `pki init` (OPS-operator-program-fleetctl §7): the three CAs, the server certificate and the
+/// package signing key, split into what the Server host needs — the bootstrap CA's key among it —
+/// and what stays offline, the server CA's key and the package signing key. Returns the lines
 /// to print. With `ml_dsa` it makes the ML-DSA-65 package signing key too, its seed and its
 /// public key beside the Ed25519 ones offline, and names the public key in the host's fragment
 /// (SEC-post-quantum-hybrid §20).
@@ -545,7 +552,8 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         organization,
         options.ca_days,
     )?;
-    // With the CA keys on the token, `token-init` makes both CAs on the Server host (OPS-operator-program-fleetctl §7).
+    // With the CA keys on the token, `token-init` makes both CAs on the Server host
+    // (OPS-operator-program-fleetctl §7).
     let cas = if options.ca_keys_on_token {
         None
     } else {
@@ -982,9 +990,9 @@ pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
     ])
 }
 
-/// `pki server-cert` (OPS-operator-program-fleetctl §11): a server certificate from the offline server CA,
-/// for the Server or for a Gateway. It carries the CA's O and OU unless `organization` replaces
-/// either (OPS-operator-program-fleetctl §10).
+/// `pki server-cert` (OPS-operator-program-fleetctl §11): a server certificate from the offline
+/// server CA, for the Server or for a Gateway. It carries the CA's O and OU unless `organization`
+/// replaces either (OPS-operator-program-fleetctl §10).
 ///
 /// # Errors
 /// Returns the message to print when an option is invalid, the CA cannot be read, a file exists,
@@ -1017,8 +1025,8 @@ pub fn server_cert(
     Ok(lines)
 }
 
-/// `pki bootstrap-ca` (OPS-operator-program-fleetctl §12): a new bootstrap CA, for the operator to put on the
-/// Server host in place of `[enrolment]`'s files.
+/// `pki bootstrap-ca` (OPS-operator-program-fleetctl §12): a new bootstrap CA, for the operator to
+/// put on the Server host in place of `[enrolment]`'s files.
 ///
 /// # Errors
 /// Returns the message to print when an option is invalid, a file exists, or writing fails.
@@ -1264,7 +1272,8 @@ fn ca_on_token(
         .map_err(|e| format!("cannot sign the {common_name} through the token: {e}"))
 }
 
-/// Refuses, before anything is made, a file of `names` in `dir` that exists (OPS-operator-program-fleetctl §15).
+/// Refuses, before anything is made, a file of `names` in `dir` that exists
+/// (OPS-operator-program-fleetctl §15).
 fn refuse_existing(dir: &Path, names: &[&str]) -> Result<(), String> {
     for name in names {
         let path = dir.join(name);
@@ -1280,8 +1289,9 @@ fn toml_path(path: &Path) -> String {
     toml::Value::String(path.display().to_string()).to_string()
 }
 
-/// The password of `pki p12-extract` (OPS-operator-program-fleetctl §25): the first line of `--password-file`,
-/// or a hidden question on a terminal. Without either it fails before the file is read.
+/// The password of `pki p12-extract` (OPS-operator-program-fleetctl §25): the first line of
+/// `--password-file`, or a hidden question on a terminal. Without either it fails before the file
+/// is read.
 fn p12_password(
     password_file: Option<&Path>,
     terminal: bool,
@@ -1313,10 +1323,10 @@ fn p12_password(
         .map_err(|e| format!("cannot ask for the password: {e}"))
 }
 
-/// `pki p12-extract` (OPS-operator-program-fleetctl §24 and §26): the certificate and key of a bootstrap PKCS#12
-/// file, opened with the reader the Client's install uses, written as `bootstrap.pem` and
-/// `bootstrap-key.pem` into `out` — both or neither, the key owner-only. Returns the lines to
-/// print, which name the certificate and never the key.
+/// `pki p12-extract` (OPS-operator-program-fleetctl §24 and §26): the certificate and key of a
+/// bootstrap PKCS#12 file, opened with the reader the Client's install uses, written as
+/// `bootstrap.pem` and `bootstrap-key.pem` into `out` — both or neither, the key owner-only.
+/// Returns the lines to print, which name the certificate and never the key.
 ///
 /// # Errors
 /// Returns the message to print when the file does not open, either file exists, or writing fails.
@@ -1382,7 +1392,8 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
     Ending::read(file, der.as_ref())
 }
 
-/// `pki status` (OPS-operator-program-fleetctl §22): every server CA in the offline directory, with its end.
+/// `pki status` (OPS-operator-program-fleetctl §22): every server CA in the offline directory, with
+/// its end.
 ///
 /// # Errors
 /// Returns the message to print when the directory holds no server CA or it cannot be read.
@@ -1481,8 +1492,9 @@ fn subject(organization: &Organization, common_name: &str) -> DistinguishedName 
     name
 }
 
-/// A server certificate (OPS-operator-program-fleetctl §10): every name and both loopback addresses in its SAN,
-/// its role in its subject, and the CA's O and OU unless `organization` replaces either.
+/// A server certificate (OPS-operator-program-fleetctl §10): every name and both loopback addresses
+/// in its SAN, its role in its subject, and the CA's O and OU unless `organization` replaces
+/// either.
 fn server_certificate(
     ca: &Authority,
     names: &[SanType],
@@ -1634,8 +1646,8 @@ fn check_days(days: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// The `--name`s of a server certificate (OPS-operator-program-fleetctl §10): at least one, each a DNS name or an
-/// IP address, no wildcard.
+/// The `--name`s of a server certificate (OPS-operator-program-fleetctl §10): at least one, each a
+/// DNS name or an IP address, no wildcard.
 fn names(names: &[String]) -> Result<Vec<SanType>, String> {
     if names.is_empty() {
         return Err(
@@ -1716,9 +1728,9 @@ fn quoted(dir: &Path, file: &str) -> String {
     toml::Value::String(dir.join(file).display().to_string()).to_string()
 }
 
-/// Writes every target or none (OPS-operator-program-fleetctl §15): refuses when any file exists, writes each
-/// directory's files into a temporary directory inside it, and renames them into place only once
-/// all are written. Directories it creates are `0700`, keys `0600`.
+/// Writes every target or none (OPS-operator-program-fleetctl §15): refuses when any file exists,
+/// writes each directory's files into a temporary directory inside it, and renames them into place
+/// only once all are written. Directories it creates are `0700`, keys `0600`.
 fn write_all(targets: &[Target]) -> Result<(), String> {
     for target in targets {
         for file in &target.files {
@@ -1760,7 +1772,8 @@ fn nonce() -> Result<[u8; 8], String> {
     Ok(bytes)
 }
 
-/// Writes the private key `contents` at `path` by the rule [`write_all`] keeps (OPS-operator-program-fleetctl §15):
+/// Writes the private key `contents` at `path` by the rule [`write_all`] keeps
+/// (OPS-operator-program-fleetctl §15):
 /// refused when `path` exists, written `0600` into a new temporary directory beside it, and
 /// linked into place only once complete, so a process killed part-way leaves no half-written key at
 /// `path`, only the staging directory. The link, unlike a rename, refuses a file that appeared at
@@ -1811,10 +1824,10 @@ pub(crate) fn write_key(path: &Path, contents: &[u8]) -> Result<(), String> {
 }
 
 /// Writes a new file; a key is `0600` from the moment it exists, and an existing file is never
-/// replaced (OPS-operator-program-fleetctl §15). The one writer of every private key the tool makes, through
-/// [`write_all`] or [`write_key`]. A write that fails part-way removes what it wrote.
-/// A public file at `path`, never over one that exists: what `package keygen --out <dir>` writes
-/// beside the private key.
+/// replaced (OPS-operator-program-fleetctl §15). The one writer of every private key the tool
+/// makes, through [`write_all`] or [`write_key`]. A write that fails part-way removes what it
+/// wrote. A public file at `path`, never over one that exists: what `package keygen --out <dir>`
+/// writes beside the private key.
 ///
 /// # Errors
 /// Returns the message to print when the file exists or cannot be written.
@@ -2233,7 +2246,8 @@ mod tests {
         }
     }
 
-    /// `server-cert` carries the server CA's O and OU, and a flag replaces one alone (OPS-operator-program-fleetctl §10).
+    /// `server-cert` carries the server CA's O and OU, and a flag replaces one alone
+    /// (OPS-operator-program-fleetctl §10).
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn server_cert_takes_the_cas_organization_and_a_flag_replaces_it() {
@@ -2443,7 +2457,8 @@ mod tests {
         assert!(status(root.path()).is_err());
     }
 
-    /// The bootstrap CA lives a year, the server CA and the client CA ten (OPS-operator-program-fleetctl §13).
+    /// The bootstrap CA lives a year, the server CA and the client CA ten
+    /// (OPS-operator-program-fleetctl §13).
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_bootstrap_ca_lives_a_year_and_the_others_ten() {
@@ -2473,7 +2488,8 @@ mod tests {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::default();
         params.distinguished_name.push(DnType::CommonName, "fleet");
-        // A whole second, as a certificate's times are, so the days left are the 20 it was made with.
+        // A whole second, as a certificate's times are, so the days left are the 20 it was made
+        // with.
         let now = OffsetDateTime::now_utc()
             .replace_nanosecond(0)
             .expect("a whole second");

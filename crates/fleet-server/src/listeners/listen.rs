@@ -14,8 +14,8 @@ use rustls::ServerConfig;
 use crate::fleet::{AppState, PlaneName};
 
 /// A plane on an already-bound listener, over TLS when `tls` is given, holding at most
-/// `max_connections` at once (SEC-tls13-transports-bounded). `handle` is shared by every plane the instance
-/// opens, so one signal drains them all (SEC-tls13-transports-bounded §23).
+/// `max_connections` at once (SEC-tls13-transports-bounded). `handle` is shared by every plane the
+/// instance opens, so one signal drains them all (SEC-tls13-transports-bounded §23).
 #[must_use]
 pub fn plane(
     listener: TcpListener,
@@ -50,9 +50,9 @@ pub(crate) fn stalled_writes(
     }
 }
 
-/// Asks the planes the instance opens to stop: none takes a new connection, and the WebSocket sessions are closed
-/// spread over `drain`, so their Agents come back to the other instances, or to this one once it is
-/// started again, without arriving all at once
+/// Asks the planes the instance opens to stop: none takes a new connection, and the WebSocket
+/// sessions are closed spread over `drain`, so their Agents come back to the other instances, or to
+/// this one once it is started again, without arriving all at once
 /// (SRV-instances-share-one-database §3).
 /// What is still open shortly after the window is cut, and only then does the record
 /// flush that follows shutdown (SRV-fleet-record-agents-hosts) run.

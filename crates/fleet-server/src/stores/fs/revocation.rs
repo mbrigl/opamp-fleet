@@ -90,8 +90,9 @@ impl FsLedgerStore {
     }
 
     /// The list as persisted, without the credential entries a list may still hold: the Agent
-    /// plane admits by client certificate alone, so there is no credential to revoke (SEC-admission-bootstrap-ca-optional §29).
-    /// They are dropped with one log line, and the list is written back without them.
+    /// plane admits by client certificate alone, so there is no credential to revoke
+    /// (SEC-admission-bootstrap-ca-optional §29). They are dropped with one log line, and the list
+    /// is written back without them.
     fn certificate_revocations(&self, bytes: &[u8]) -> Result<Vec<Revocation>, String> {
         let parse =
             |e: serde_json::Error| format!("cannot parse {}: {e}", self.revocations.display());
@@ -225,8 +226,9 @@ impl LedgerStore for FsLedgerStore {
 
     /// Answers from the Hosts as last written, which the next write of the Hosts carries the
     /// binding into: another Host speaking for `instance_uid` holds it, unless it is marked as a
-    /// Gateway. A Gateway's Host is bound none (SRV-fleet-record-agents-hosts §16), but its file may list
-    /// `instance_uid`s a release before this one kept there, and no migration rewrites the files.
+    /// Gateway. A Gateway's Host is bound none (SRV-fleet-record-agents-hosts §16), but its file
+    /// may list `instance_uid`s a release before this one kept there, and no migration rewrites the
+    /// files.
     fn bind(&self, instance_uid: &str, host: &str) -> Result<Bound, String> {
         let written = self.written_hosts.lock().expect("hosts lock");
         Ok(written

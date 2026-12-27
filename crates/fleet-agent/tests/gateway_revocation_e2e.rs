@@ -79,7 +79,8 @@ impl Fleet {
         Fleet::start_with(mark, None).await
     }
 
-    /// The same, with the Server's rate limit on the Agent plane armed (SEC-tls13-transports-bounded).
+    /// The same, with the Server's rate limit on the Agent plane armed
+    /// (SEC-tls13-transports-bounded).
     async fn start_with(
         mark: bool,
         agent_rate: Option<fleet_server::trust::agent_rate::Limits>,
@@ -147,7 +148,8 @@ impl Fleet {
             assert!(revocations.set_gateway(&gateway_host, true).expect("mark"));
         }
 
-        // One floor stored before the Gateway starts, which fetches it at once (PKG-versions-high-water-mark-floor).
+        // One floor stored before the Gateway starts, which fetches it at once
+        // (PKG-versions-high-water-mark-floor).
         let floors = fleet_server::domain::floors::PackageFloors::open(Box::new(
             fleet_server::stores::fs::FsFloorStore::open(&pki.join("fleet-configs")),
         ))

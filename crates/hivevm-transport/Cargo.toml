@@ -20,10 +20,10 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # delta-seconds, with `reqwest` alone (DEV-shared-communication-libraries §11).
 response = ["dep:reqwest", "dep:thiserror"]
 # The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
-# the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
-# (DEV-shared-communication-libraries §11). The proxy's HTTPS clients start from the builder of
-# `hivevm-tls`, and its `Proxy-Authorization` value is held in a `Zeroizing` buffer
-# (CLT-proxy-tunnel-in-fleet-transport §7, §9).
+# the watch that pings and ends it, and the one WebSocket configuration a client shares with a
+# server. It turns on `response` (DEV-shared-communication-libraries §11). The proxy's HTTPS clients
+# start from the builder of `hivevm-tls`, and its `Proxy-Authorization` value is held in a
+# `Zeroizing` buffer (CLT-proxy-tunnel-in-fleet-transport §7, §9).
 client = ["response", "dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:hivevm-tls", "hivevm-tls?/client", "dep:zeroize", "dep:thiserror"]
 # The listener with its bounds and pace floors, the paced WebSocket upgrade whose sessions a drain
 # closes, and the one WebSocket configuration (DEV-shared-communication-libraries §5,

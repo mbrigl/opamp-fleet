@@ -1,5 +1,6 @@
-//! What an Agent reports about itself (CLT-client-measures): its configured attributes, the host's facts,
-//! and the `service.*` attributes of a Managed Process's own description folded in (CLT-client-measures).
+//! What an Agent reports about itself (CLT-client-measures): its configured attributes, the host's
+//! facts, and the `service.*` attributes of a Managed Process's own description folded in
+//! (CLT-client-measures).
 
 use hivevm_opamp::attributes::{self, string_array_attr, string_attr};
 use hivevm_opamp::proto::{AgentDescription, KeyValue};
@@ -8,7 +9,8 @@ use tracing::warn;
 
 use super::{AgentState, Local};
 
-/// How much of a type a Managed Process reports reaches the warning about it (CLT-client-measures §9):
+/// How much of a type a Managed Process reports reaches the warning about it
+/// (CLT-client-measures §9):
 /// enough for any reverse FQDN, and no more of what a process can make as long as it likes.
 const LOGGED_TYPE_CHARS: usize = 128;
 
@@ -33,13 +35,13 @@ impl AgentState {
         for attr in &description.non_identifying_attributes {
             upsert_attr(&mut merged.non_identifying_attributes, attr);
         }
-        // The type is the Supervisor's, and the fold drops the process's `service.name` (CLT-client-measures §9).
-        // A value that differs is said once, when the process starts to report it, so
-        // an operator whose Collector states a `dist.name` learns where to set it, and a report
-        // repeated every few seconds does not flood the log. Only the merged report's values are
-        // compared, so nothing grows however many values a process cycles through. The value is
-        // the process's word, so the log carries it cut short and escaped, never as raw text
-        // that could forge a line of its own.
+        // The type is the Supervisor's, and the fold drops the process's `service.name`
+        // (CLT-client-measures §9). A value that differs is said once, when the process starts to
+        // report it, so an operator whose Collector states a `dist.name` learns where to set it,
+        // and a report repeated every few seconds does not flood the log. Only the merged report's
+        // values are compared, so nothing grows however many values a process cycles through. The
+        // value is the process's word, so the log carries it cut short and escaped, never as raw
+        // text that could forge a line of its own.
         let after = reported_types(self.local.process_description.as_ref());
         for reported in after.iter().filter(|value| !before.contains(value)) {
             if *reported != self.local.service_name {
@@ -90,8 +92,8 @@ impl AgentState {
 impl Local {
     pub(super) fn describe(&self, uid: &InstanceUid) -> AgentDescription {
         // `service.name` is the Agent *type* — the Baseline's "reverse FQDN that uniquely
-        // identifies the Agent type" (CLT-client-measures), and the Supervisor's alone: the fold below never
-        // lets a Managed Process restate it. The instance name has its own key below.
+        // identifies the Agent type" (CLT-client-measures), and the Supervisor's alone: the fold
+        // below never lets a Managed Process restate it. The instance name has its own key below.
         let mut identifying_attributes =
             vec![string_attr(attributes::SERVICE_NAME, &self.service_name)];
         // The Baseline lists `service.namespace` second, among what identifies the Agent — it says
@@ -120,11 +122,12 @@ impl Local {
         // placeholder would say something false that a Selector could then match.
         let os = self.host.os();
         let mut non_identifying_attributes = vec![
-            // The operator's name for this Agent (CLT-client-measures). Non-identifying because the Baseline
-            // has no key for a human instance name and admits "any user-defined attributes the end
-            // user would like to associate with this Agent" here; identity itself stays
-            // `service.instance.id`. A Selector can match it, which is how PKG-signed-packages-and-delivery's "pin one
-            // host" is expressed for a machine running several Supervisors.
+            // The operator's name for this Agent (CLT-client-measures). Non-identifying because the
+            // Baseline has no key for a human instance name and admits "any user-defined attributes
+            // the end user would like to associate with this Agent" here; identity itself stays
+            // `service.instance.id`. A Selector can match it, which is how
+            // PKG-signed-packages-and-delivery's "pin one host" is expressed for a machine running
+            // several Supervisors.
             string_attr(attributes::SERVICE_INSTANCE_NAME, &self.instance_name),
             string_attr(attributes::OS_TYPE, os_type()),
             string_attr(attributes::HOST_ARCH, host_arch()),
@@ -142,10 +145,11 @@ impl Local {
                 non_identifying_attributes.push(string_attr(key, value));
             }
         }
-        // The host's network addresses — the conventions' `host.ip` and `host.mac` (CLT-client-measures),
-        // both arrays and both "excluding loopback interfaces". Read live rather than once, so a
-        // DHCP move is reported instead of the address the process happened to start with; a host
-        // with nothing to say reports no attribute rather than an empty array.
+        // The host's network addresses — the conventions' `host.ip` and `host.mac`
+        // (CLT-client-measures), both arrays and both "excluding loopback interfaces". Read live
+        // rather than once, so a DHCP move is reported instead of the address the process happened
+        // to start with; a host with nothing to say reports no attribute rather than an empty
+        // array.
         let (ips, macs) = self.host.addresses();
         for (key, values) in [(attributes::HOST_IP, ips), (attributes::HOST_MAC, macs)] {
             if !values.is_empty() {
@@ -178,9 +182,9 @@ impl Local {
             identifying_attributes,
             non_identifying_attributes,
         };
-        // Operator-defined attributes (CLT-client-measures §10) — added only where nothing is reported
-        // under the same key, so what the code reports always wins. A key added here stands
-        // against the Managed Process: the fold below leaves it alone.
+        // Operator-defined attributes (CLT-client-measures §10) — added only where nothing is
+        // reported under the same key, so what the code reports always wins. A key added here
+        // stands against the Managed Process: the fold below leaves it alone.
         let mut operators_keys = Vec::new();
         for (key, value) in &self.configured_attributes {
             let taken = |list: &[KeyValue]| list.iter().any(|kv| kv.key == *key);

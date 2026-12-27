@@ -1,10 +1,10 @@
 //! Structural: reads the sources and the manifests of the workspace's library crates.
 //!
-//! The dependency direction of DEV-ports-and-adapters: a module of the core depends on no adapter and on no
-//! technology. Every source file of the workspace's library crates has a role in `ROLES`; the core
-//! files are read and every path they name is held to the rule. A new module fails until it is
-//! given a role, so where it belongs is decided when it is written, and a role whose module is
-//! gone fails until it is removed, so the table never names a module the tree lacks. A module
+//! The dependency direction of DEV-ports-and-adapters: a module of the core depends on no adapter
+//! and on no technology. Every source file of the workspace's library crates has a role in `ROLES`;
+//! the core files are read and every path they name is held to the rule. A new module fails until
+//! it is given a role, so where it belongs is decided when it is written, and a role whose module
+//! is gone fails until it is removed, so the table never names a module the tree lacks. A module
 //! with a role that `docs/ARCHITECTURE.md` names nowhere fails too, unless `OVERVIEW_EXEMPT` holds
 //! it with its reason.
 //!
@@ -153,8 +153,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // `tokio` (CLT-proxy-tunnel-in-fleet-transport §5, §6).
             ("client::tunnel", Adapter),
             ("client::ws", Adapter),
-            // The rule that plaintext goes to the loopback literals alone, on the standard library's
-            // address types (DEV-shared-communication-libraries §11).
+            // The rule that plaintext goes to the loopback literals alone, on the standard
+            // library's address types (DEV-shared-communication-libraries §11).
             ("loopback", Core),
             // The one proxy, its no-proxy list and the decision which connection goes through it,
             // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
@@ -227,7 +227,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The check of a package signature pair, with `ring` and `hivevm-pki`
             // (SEC-post-quantum-hybrid).
             ("package::pair", Adapter),
-            // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its binding to `p12-keystore`.
+            // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its
+            // binding to `p12-keystore`.
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),
             // What the Server and the operator program do alike on a PKCS#11 token, with
@@ -238,7 +239,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("platform", Core),
             ("rate", Core),
             ("renewal", Core),
-            // The shape of the Gateways' revocation list, which the Server writes and a Gateway reads.
+            // The shape of the Gateways' revocation list, which the Server writes and a Gateway
+            // reads.
             ("revocation_list", Core),
             ("version", Core),
         ],
@@ -417,7 +419,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::floors", Adapter),
             ("gateway::policy", Core),
             ("gateway::pool", Adapter),
-            // The downstream hosts' buckets, read against the Gateway's clock (CLT-modes-and-gateway-bounds).
+            // The downstream hosts' buckets, read against the Gateway's clock
+            // (CLT-modes-and-gateway-bounds).
             ("gateway::rate", Adapter),
             ("gateway::registry", Adapter),
             ("gateway::revocations", Adapter),
@@ -517,8 +520,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
     (
         "fleet-tools",
         &[
-            // One command-line program and no library (OPS-operator-program-fleetctl): nothing here is core, and a
-            // module added to the crate has to be given a role like anywhere else.
+            // One command-line program and no library (OPS-operator-program-fleetctl): nothing here
+            // is core, and a module added to the crate has to be given a role like anywhere else.
             ("main", Root),
             ("fetch", Adapter),
             // A library's error with the causes it leaves to `source()`, as the program prints it.
@@ -557,12 +560,12 @@ const CORE_CRATES: &[&str] = &[
 ];
 
 /// What the core may name of a technology, by path prefix. `tokio::sync` is channels, which need
-/// no runtime and do no I/O — and CLT-plugins-act-through-the-core makes a Port a message pair over them; `tokio::select`
-/// and `tokio::pin` are how the core waits on several of them, control flow over futures that
-/// starts no task and touches nothing outside the process. `toml::Table` and
-/// `toml::Value` are the configuration's values (SRV-configuration-toml-and-environment §1), which CLT-plugins-act-through-the-core hands a
-/// Plugin as its block; reading and parsing the file stays at the edge. An address is a value, and
-/// `env::consts` is fixed at compile time.
+/// no runtime and do no I/O — and CLT-plugins-act-through-the-core makes a Port a message pair over
+/// them; `tokio::select` and `tokio::pin` are how the core waits on several of them, control flow
+/// over futures that starts no task and touches nothing outside the process. `toml::Table` and
+/// `toml::Value` are the configuration's values (SRV-configuration-toml-and-environment §1), which
+/// CLT-plugins-act-through-the-core hands a Plugin as its block; reading and parsing the file stays
+/// at the edge. An address is a value, and `env::consts` is fixed at compile time.
 const CORE_PREFIXES: &[&[&str]] = &[
     &["tokio", "sync"],
     &["tokio", "select"],

@@ -1,4 +1,5 @@
-//! The package store's metadata on the filesystem (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair): the default adapter behind
+//! The package store's metadata on the filesystem (PKG-signed-packages-and-delivery,
+//! SRV-state-stores-contract-pair): the default adapter behind
 //! [`PackageBackend`](crate::domain::packages::PackageBackend) — one JSON file per Package under
 //! `<data_dir>/packages/`, its entries inside, each naming its artifact by hash. The bytes are the
 //! blob store's.
@@ -165,7 +166,8 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
 
 impl PackageBackend for FsPackageBackend {
     /// A file that cannot be read, does not parse, or whose name disagrees with the identity it
-    /// holds fails the open naming it; so does anything else in the directory (SRV-state-stores-contract-pair §6).
+    /// holds fails the open naming it; so does anything else in the directory
+    /// (SRV-state-stores-contract-pair §6).
     fn load(&self) -> Result<Vec<Package>, String> {
         let mut packages = Vec::new();
         for (stem, path) in super::json_files(&self.dir)? {
@@ -265,7 +267,8 @@ struct EntryMeta {
     /// The SHA-256 of the artifact, lowercase hex: the blob's name, and what the Agent verifies.
     sha256: String,
     size: u64,
-    /// The operator's Ed25519 signature over this entry, hex (PKG-signed-packages-and-delivery); absent while unsigned.
+    /// The operator's Ed25519 signature over this entry, hex (PKG-signed-packages-and-delivery);
+    /// absent while unsigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_hex: Option<String>,
     /// The operator's ML-DSA-65 signature over this entry, hex (SEC-post-quantum-hybrid §25);

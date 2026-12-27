@@ -66,8 +66,8 @@ pub fn version_behind(prefix: &str, tag: &str) -> Option<String> {
 }
 
 /// The platform an asset named `<prefix><os>_<arch>.tar.gz` is for, folded by the table an Agent's
-/// report and the Server's store fold through (PKG-signed-packages-and-delivery §6) — or `None` when the name has
-/// another shape or a token that cannot be canonical.
+/// report and the Server's store fold through (PKG-signed-packages-and-delivery §6) — or `None`
+/// when the name has another shape or a token that cannot be canonical.
 pub fn platform_of(name: &str, prefix: &str) -> Option<(String, String)> {
     let (os, arch) = name
         .strip_prefix(prefix)?

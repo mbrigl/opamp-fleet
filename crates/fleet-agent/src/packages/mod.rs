@@ -1,8 +1,9 @@
-//! Server-offered packages (PKG-signed-packages-and-delivery): resolving a download URL, downloading the artifact from this
-//! Client's own Server origin over TLS 1.3 (PKG-signed-packages-and-delivery), and **verifying it before it is applied** —
-//! the content hash and the Ed25519 signature, both always. What protects an installed binary is
-//! verification; what the origin rule protects is what a download exposes — the offered headers and
-//! this Client's certificate — and that a host never reaches past its Server for software.
+//! Server-offered packages (PKG-signed-packages-and-delivery): resolving a download URL,
+//! downloading the artifact from this Client's own Server origin over TLS 1.3
+//! (PKG-signed-packages-and-delivery), and **verifying it before it is applied** — the content hash
+//! and the Ed25519 signature, both always. What protects an installed binary is verification; what
+//! the origin rule protects is what a download exposes — the offered headers and this Client's
+//! certificate — and that a host never reaches past its Server for software.
 
 pub mod floors;
 pub mod install;
@@ -68,14 +69,15 @@ fn ensure_safe_package_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads the artifact to a file and verifies it (PKG-signed-packages-and-delivery). Returns the path of the verified
-/// artifact, ready for the Supervisor to swap over the Managed Process's binary.
+/// Downloads the artifact to a file and verifies it (PKG-signed-packages-and-delivery). Returns the
+/// path of the verified artifact, ready for the Supervisor to swap over the Managed Process's
+/// binary.
 ///
 /// The artifact is a program — tens or hundreds of megabytes — so it is streamed to `staging_dir`
 /// and hashed as it arrives, never assembled in memory or read back: the signature covers the
 /// Agent type, the version and that hash, not the bytes themselves. `staging_dir` is the
-/// receiving Agent's own (CLT-plugins-act-through-the-core), so the install that follows is a rename inside one
-/// filesystem.
+/// receiving Agent's own (CLT-plugins-act-through-the-core), so the install that follows is a
+/// rename inside one filesystem.
 /// Verifies: PKG-signed-packages-and-delivery
 pub async fn download_and_verify(
     package: &PackageDownload,
@@ -87,8 +89,8 @@ pub async fn download_and_verify(
 }
 
 /// How long a download waits when its own Server origin answers `429` or `503` with
-/// `Retry-After` (PKG-signed-packages-and-delivery §47): each wait the `Retry-After`, capped, and the waits of one
-/// download together bounded.
+/// `Retry-After` (PKG-signed-packages-and-delivery §47): each wait the `Retry-After`, capped, and
+/// the waits of one download together bounded.
 #[derive(Debug, Clone, Copy)]
 pub struct Patience {
     /// The longest single wait, whatever `Retry-After` asks.
@@ -122,7 +124,8 @@ pub async fn download_and_verify_patiently(
     // name, and a name that could escape the staging directory is refused outright.
     let refusals = Refusals::new(&config.state_dir, &agent_of(config, staging_dir));
     ensure_safe_package_name(&package.name).map_err(|e| refusals.refuse(package, "name", e))?;
-    // Refused before a byte is fetched: no key, or no signature to check with it (PKG-signed-packages-and-delivery).
+    // Refused before a byte is fetched: no key, or no signature to check with it
+    // (PKG-signed-packages-and-delivery).
     let key = signature_policy(&package.signature, config.package_key())
         .map_err(|e| refusals.refuse(package, "signature", e))?;
     // With both keys, an offer that is not a pair is refused before a byte too: an Ed25519
@@ -131,16 +134,18 @@ pub async fn download_and_verify_patiently(
         .map_err(|e| refusals.refuse(package, "signature", e))?;
     let url = resolve_url(&package.download_url, &config.endpoint)?;
     let origin = ServerOrigin::new(config)?;
-    // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
-    // certificate belongs: the download route sits behind the Agent plane's handshake.
+    // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery),
+    // which is where its certificate belongs: the download route sits behind the Agent plane's
+    // handshake.
     let identified = download_client(
         crate::connection::tls::client_tls(config)?,
         config.http_proxy(),
     )?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
-    // it. This line goes to the log file, and through the bridge to the destination the Server named
-    // (CLT-client-measures), which is the same reason the span below carries the redacted form: a pre-signed
-    // URL puts its signature in the query, and a log line is a poor place to keep one.
+    // it. This line goes to the log file, and through the bridge to the destination the Server
+    // named (CLT-client-measures), which is the same reason the span below carries the redacted
+    // form: a pre-signed URL puts its signature in the query, and a log line is a poor place to
+    // keep one.
     let source = source_of(&url);
     info!(package = %package.name, url = %source, headers = package.headers.len(), "downloading package");
     let download = tracing::info_span!("download", source = %source);
@@ -179,8 +184,8 @@ pub async fn download_and_verify_patiently(
         }
     };
     // The bytes are in; what remains is deciding whether they are the right ones. Its own phase of
-    // the trace (CLT-client-measures), because the hash and the signature are what a package's security rests
-    // on and "it failed to install" must be able to say which of the two.
+    // the trace (CLT-client-measures), because the hash and the signature are what a package's
+    // security rests on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
     if let Err(e) = verify_staged_with(&refusals, &staged, package, key, ml_dsa_key) {
@@ -215,9 +220,10 @@ pub(crate) fn download_client(
     .map_err(|e| format!("the download client: {}", crate::error::with_causes(&e)))
 }
 
-/// Where a download may go (PKG-signed-packages-and-delivery §51): this Client's own Server origin — the scheme, host
-/// and port of its OpAMP endpoint, `wss` mapped to `https` (and `ws` to `http`, which the endpoint
-/// may only be on the loopback) — and nowhere else. Every URL is held to the transport rule first.
+/// Where a download may go (PKG-signed-packages-and-delivery §51): this Client's own Server origin
+/// — the scheme, host and port of its OpAMP endpoint, `wss` mapped to `https` (and `ws` to `http`,
+/// which the endpoint may only be on the loopback) — and nowhere else. Every URL is held to the
+/// transport rule first.
 pub struct ServerOrigin {
     server: reqwest::Url,
 }
@@ -325,8 +331,9 @@ impl From<Unsent> for String {
 
 /// [`send_download`], waiting out a `429` or `503` with `Retry-After` in seconds from the Server's
 /// own origin — a Gateway behind one, whose cache is still fetching, or the Server's rate limit —
-/// within `patience` (PKG-signed-packages-and-delivery §47). Anything else is returned as it came, for the caller to
-/// fail on. What the tests of the waits drive; a download sends through [`send_waiting`].
+/// within `patience` (PKG-signed-packages-and-delivery §47). Anything else is returned as it came,
+/// for the caller to fail on. What the tests of the waits drive; a download sends through
+/// [`send_waiting`].
 #[cfg(test)]
 pub(crate) async fn send_patiently(
     origin: &ServerOrigin,
@@ -498,10 +505,11 @@ fn with_headers(
 
 /// Where an artifact is being fetched from, without whatever authorises the fetch.
 ///
-/// The span this labels leaves the host for a destination the *Server* named (CLT-client-measures §37), and
-/// a download URL is one of the few strings here that can carry a credential in plain sight: a
-/// pre-signed URL puts its signature in the query. The scheme, host and path answer the question a
-/// trace is read for — *which artifact was fetched* — and the query answers none of it.
+/// The span this labels leaves the host for a destination the *Server* named
+/// (CLT-client-measures §37), and a download URL is one of the few strings here that can carry a
+/// credential in plain sight: a pre-signed URL puts its signature in the query. The scheme, host
+/// and path answer the question a trace is read for — *which artifact was fetched* — and the query
+/// answers none of it.
 ///
 /// A URL that will not parse is reported as nothing rather than as itself: the one case where the
 /// query cannot be found is the case where it must not be assumed absent.
@@ -957,8 +965,8 @@ pub(crate) async fn hash_file(path: &Path) -> Result<Staged, String> {
 
 /// Verifies the streamed artifact: the content hash from the stream, then the signature over what
 /// the offer says the artifact is — its Agent type (the package's name), its version and that
-/// hash (PKG-signed-packages-and-delivery). A signed artifact offered as another type's program, or under another version,
-/// does not verify.
+/// hash (PKG-signed-packages-and-delivery). A signed artifact offered as another type's program, or
+/// under another version, does not verify.
 /// A refusal is on the audit record of `refusals`, with the check that refused
 /// (SEC-audit-records-chained §18).
 #[cfg(test)]
@@ -1039,9 +1047,10 @@ fn agent_of(config: &ClientConfig, staging_dir: &Path) -> String {
     )
 }
 
-/// The signature policy (PKG-signed-packages-and-delivery): there is no unsigned posture. An offer is refused before
-/// anything is downloaded when this Client holds no verification key, or when the offer carries no
-/// signature to check with it. `Ok` is the key the signature is then checked against.
+/// The signature policy (PKG-signed-packages-and-delivery): there is no unsigned posture. An offer
+/// is refused before anything is downloaded when this Client holds no verification key, or when the
+/// offer carries no signature to check with it. `Ok` is the key the signature is then checked
+/// against.
 fn signature_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<&'a [u8], String> {
     let Some(key) = key else {
         return Err(
@@ -1481,7 +1490,8 @@ mod tests {
     }
 
     /// A redirect off the Server's origin is refused before the host it points at is asked: the
-    /// download fails naming that origin, and nothing is fetched from it (PKG-signed-packages-and-delivery §51).
+    /// download fails naming that origin, and nothing is fetched from it
+    /// (PKG-signed-packages-and-delivery §51).
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_redirect_off_the_origin_is_refused_without_a_fetch() {
@@ -1518,8 +1528,8 @@ mod tests {
     }
 
     /// An absolute `download_url` on another origin is refused without a byte fetched, and the
-    /// refusal names that origin (PKG-signed-packages-and-delivery §51) — whatever the offer's headers would have
-    /// carried never leaves the host.
+    /// refusal names that origin (PKG-signed-packages-and-delivery §51) — whatever the offer's
+    /// headers would have carried never leaves the host.
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn an_absolute_url_on_another_origin_is_refused_without_a_fetch() {
@@ -1543,7 +1553,8 @@ mod tests {
     }
 
     /// What labels the download span must not carry what authorises the download: the span goes to
-    /// a destination the Server named (CLT-client-measures §37), and a pre-signed URL is a credential.
+    /// a destination the Server named (CLT-client-measures §37), and a pre-signed URL is a
+    /// credential.
     /// Verifies: PKG-signed-packages-and-delivery, CLT-client-measures
     #[test]
     fn the_download_source_drops_whatever_authorises_it() {

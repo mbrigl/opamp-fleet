@@ -114,10 +114,10 @@ impl Registry {
     }
 
     /// Ends the bindings of every host whose kept certificate end has passed by `now`, or, when
-    /// `revoked` is given, whose certificate it says the revocation list names, and removes their routes under the
-    /// same lock a bind takes, so no report binds an ended `instance_uid` anew before its old route
-    /// is gone (CLT-modes-and-gateway-bounds §17). Returns what [`PackageCache::end_certificates`]
-    /// does.
+    /// `revoked` is given, whose certificate it says the revocation list names, and removes their
+    /// routes under the same lock a bind takes, so no report binds an ended `instance_uid` anew
+    /// before its old route is gone (CLT-modes-and-gateway-bounds §17). Returns what
+    /// [`PackageCache::end_certificates`] does.
     pub fn end_certificates(
         &self,
         now: i64,
@@ -284,8 +284,8 @@ impl Registry {
     }
 
     /// Hands one reply to whoever is waiting for that Agent, once the package cache has seen what
-    /// it offers — so an artifact the Agent asks for next is already recorded as offered to its host
-    /// (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway-bounds §15).
+    /// it offers — so an artifact the Agent asks for next is already recorded as offered to its
+    /// host (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway-bounds §15).
     ///
     /// A WebSocket peer's queue is handed the reply without waiting for room: when it is full, the
     /// peer's connection is cut and the reply dropped, and the caller reads on at once

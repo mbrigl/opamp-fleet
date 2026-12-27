@@ -967,9 +967,9 @@ mod tests {
     /// An `Unavailable` the Client honours keeps it away the wait the Server named, or the next
     /// backoff step when that is longer, and no draw over the window after a lost connection is
     /// added on top: the Client closed the connection itself, the Server did not lose it, so the
-    /// wait is the one a refused upgrade waits (SEC-tls13-transports-bounded's *Context* and clause 4's refused upgrade). Twice in a
-    /// row, so a draw over `[0, 30 s)` on top cannot pass by landing low; each connection handles
-    /// a reply first, so each starts the steps again.
+    /// wait is the one a refused upgrade waits (SEC-tls13-transports-bounded's *Context* and clause
+    /// 4's refused upgrade). Twice in a row, so a draw over `[0, 30 s)` on top cannot pass by
+    /// landing low; each connection handles a reply first, so each starts the steps again.
     /// Verifies: SEC-tls13-transports-bounded
     #[tokio::test]
     async fn an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top() {

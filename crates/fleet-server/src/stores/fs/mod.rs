@@ -1,10 +1,10 @@
-//! The filesystem adapters of the Server's stores (DEV-ports-and-adapters), the one data directory they share
-//! (SRV-state-stores-contract-pair), and the moves every one of them makes: a directory only its owner can enter, a file
-//! only its owner can read, replaced in one step, so a crash mid-write leaves the old document
-//! rather than half a new one.
+//! The filesystem adapters of the Server's stores (DEV-ports-and-adapters), the one data directory
+//! they share (SRV-state-stores-contract-pair), and the moves every one of them makes: a directory
+//! only its owner can enter, a file only its owner can read, replaced in one step, so a crash
+//! mid-write leaves the old document rather than half a new one.
 //!
-//! The layout under `data_dir` is fixed (PKG-versions-high-water-mark-floor §23), and no other is read: a file or
-//! directory it does not name fails startup naming the path.
+//! The layout under `data_dir` is fixed (PKG-versions-high-water-mark-floor §23), and no other is
+//! read: a file or directory it does not name fails startup naming the path.
 
 mod agents;
 mod audit;
@@ -39,7 +39,8 @@ pub use revocation::FsLedgerStore;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// One Configuration per file, its retained revisions inside (PKG-versions-high-water-mark-floor §23).
+/// One Configuration per file, its retained revisions inside
+/// (PKG-versions-high-water-mark-floor §23).
 pub const CONFIGURATIONS: &str = "configurations";
 /// One Deployment per file.
 pub const DEPLOYMENTS: &str = "deployments";
@@ -70,7 +71,8 @@ pub const ENROLMENT_TOKENS: &str = "enrolment-tokens.json";
 /// Every file the layout names.
 const FILES: [&str; 4] = [REVOCATIONS, ENROLMENT, PACKAGE_FLOORS, ENROLMENT_TOKENS];
 
-/// Every directory the layout names, in the order the table of PKG-versions-high-water-mark-floor §23 lists them.
+/// Every directory the layout names, in the order the table of
+/// PKG-versions-high-water-mark-floor §23 lists them.
 pub const DIRECTORIES: [&str; 9] = [
     CONFIGURATIONS,
     DEPLOYMENTS,
@@ -83,11 +85,11 @@ pub const DIRECTORIES: [&str; 9] = [
     AUDIT,
 ];
 
-/// Opens the data directory (SRV-state-stores-contract-pair): creates it and every directory of the layout owner-only —
-/// `blobs/` only with the filesystem blob store, `filesystem_blobs`: beside a bucket it is the
-/// place artifacts are copied from, never written to (SRV-state-stores-contract-pair §19) — and refuses one that
-/// holds anything the layout does not name. What lies inside each directory is its store's to
-/// check, when the store opens.
+/// Opens the data directory (SRV-state-stores-contract-pair): creates it and every directory of the
+/// layout owner-only — `blobs/` only with the filesystem blob store, `filesystem_blobs`: beside a
+/// bucket it is the place artifacts are copied from, never written to
+/// (SRV-state-stores-contract-pair §19) — and refuses one that holds anything the layout does not
+/// name. What lies inside each directory is its store's to check, when the store opens.
 ///
 /// # Errors
 /// Returns an error naming the path when a directory cannot be created, or when the data
@@ -202,8 +204,8 @@ fn written_while_reading(path: &Path) -> String {
     )
 }
 
-/// The refusal for a path the layout does not name (PKG-versions-high-water-mark-floor §23). Skipping it would open a
-/// store that merely looks complete.
+/// The refusal for a path the layout does not name (PKG-versions-high-water-mark-floor §23).
+/// Skipping it would open a store that merely looks complete.
 pub fn unknown(path: &Path) -> String {
     format!(
         "{} is not part of the data directory's layout — this Server reads no other; move it \
@@ -277,8 +279,9 @@ pub(crate) fn remove_file(path: &Path) -> Result<(), String> {
     }
 }
 
-/// The refusal for a file whose name disagrees with what it holds (PKG-versions-high-water-mark-floor §23): a write
-/// would land somewhere else, so it is named rather than silently corrected.
+/// The refusal for a file whose name disagrees with what it holds
+/// (PKG-versions-high-water-mark-floor §23): a write would land somewhere else, so it is named
+/// rather than silently corrected.
 pub(crate) fn misnamed(path: &Path, holds: &str) -> String {
     format!(
         "{} does not match the {holds} it holds — rename the file or fix it",
@@ -303,9 +306,9 @@ pub fn private_dir(dir: &Path) -> Result<(), String> {
 }
 
 /// Replaces `path` with `bytes` by writing `<path>.tmp` beside it, owner-only (`0600`) on Unix, and
-/// renaming it into place (SRV-state-stores-contract-pair §1). The mode is set in the open call rather than after
-/// the write, so the content is never briefly readable by another local user, and the rename
-/// carries the mode with it.
+/// renaming it into place (SRV-state-stores-contract-pair §1). The mode is set in the open call
+/// rather than after the write, so the content is never briefly readable by another local user, and
+/// the rename carries the mode with it.
 pub fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     write_temp(path, bytes, false)?;
     rename_into_place(&temp_of(path), path)
@@ -433,9 +436,10 @@ mod tests {
         assert!(missing.is_dir());
     }
 
-    /// A Server on an empty `data_dir` lays out every directory of PKG-versions-high-water-mark-floor §23, each
-    /// owner-only; a file or directory the layout does not name fails the open naming its path,
-    /// and a temporary file a crash left beside a document is removed instead.
+    /// A Server on an empty `data_dir` lays out every directory of
+    /// PKG-versions-high-water-mark-floor §23, each owner-only; a file or directory the layout does
+    /// not name fails the open naming its path, and a temporary file a crash left beside a document
+    /// is removed instead.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_data_directory_has_one_layout_and_no_other() {
@@ -490,8 +494,8 @@ mod tests {
         assert!(open_data_dir(&root, true).is_err());
     }
 
-    /// The floors' file is part of the layout (PKG-versions-high-water-mark-floor §23): a `data_dir` that holds it
-    /// opens.
+    /// The floors' file is part of the layout (PKG-versions-high-water-mark-floor §23): a
+    /// `data_dir` that holds it opens.
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn the_floors_file_is_part_of_the_layout() {

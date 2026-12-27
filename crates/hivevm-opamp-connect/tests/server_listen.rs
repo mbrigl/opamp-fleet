@@ -858,8 +858,8 @@ async fn upgrade_raw(socket: &mut TcpStream) {
 }
 
 /// Pings enough to fill every buffer between the session and a peer that reads none of its pongs,
-/// on a listener that wakes its writers at the floor: far less than a window's work. The write floor may
-/// already have cut the connection under its pongs; that ends the flood.
+/// on a listener that wakes its writers at the floor: far less than a window's work. The write
+/// floor may already have cut the connection under its pongs; that ends the flood.
 async fn flood_pings(socket: &mut TcpStream) {
     let pings: Vec<u8> = std::iter::repeat_n(full_ping(), (512 * 1024) / 131)
         .flatten()

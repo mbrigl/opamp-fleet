@@ -1,5 +1,5 @@
-//! A stub Managed Process for tests (CLT-plugins-act-through-the-core): pure Rust so it behaves identically on Linux,
-//! macOS, and Windows CI — no shell scripts.
+//! A stub Managed Process for tests (CLT-plugins-act-through-the-core): pure Rust so it behaves
+//! identically on Linux, macOS, and Windows CI — no shell scripts.
 //!
 //! Behaviour, driven entirely by arguments:
 //! - `--version` — print a version line the way real agents do (free text around a SemVer),
@@ -18,9 +18,9 @@
 //!   each time one arrives, so a test sees that the signal reached this process, not only that
 //!   the process is still there.
 //!
-//! A kind that knows its agent states the arguments itself (CLT-plugins-act-through-the-core), so a test driving one
-//! cannot pass the stub a flag. It writes them, one per line, into `<program>.args` beside the
-//! copy of the stub it installed, and the stub adds them to its own.
+//! A kind that knows its agent states the arguments itself (CLT-plugins-act-through-the-core), so a
+//! test driving one cannot pass the stub a flag. It writes them, one per line, into
+//! `<program>.args` beside the copy of the stub it installed, and the stub adds them to its own.
 
 use std::time::Duration;
 

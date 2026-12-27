@@ -1,5 +1,5 @@
-//! `server migrate` as an operator runs it (SRV-state-stores-contract-pair §26): three named directories, what it
-//! did on standard output, and an exit code a script can act on.
+//! `server migrate` as an operator runs it (SRV-state-stores-contract-pair §26): three named
+//! directories, what it did on standard output, and an exit code a script can act on.
 
 use std::process::Command;
 

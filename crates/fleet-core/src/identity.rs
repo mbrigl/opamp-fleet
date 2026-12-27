@@ -5,9 +5,9 @@
 
 pub mod pkcs12;
 
-/// A bootstrap certificate and its key as PEM, held in memory (SEC-enrolment-bootstrap-or-token §26), the key in a
-/// buffer wiped when it is dropped (SEC-client-secrets-kept-close). Its `Debug` names
-/// neither.
+/// A bootstrap certificate and its key as PEM, held in memory
+/// (SEC-enrolment-bootstrap-or-token §26), the key in a buffer wiped when it is dropped
+/// (SEC-client-secrets-kept-close). Its `Debug` names neither.
 #[derive(Clone, PartialEq, Eq)]
 pub struct BootstrapIdentity {
     pub cert_pem: Vec<u8>,

@@ -1,6 +1,6 @@
 //! A bootstrap identity opened from a bootstrap PKCS#12 file, the way the Client's install opens it
-//! (SEC-enrolment-bootstrap-or-token §26). The operator tool's `pki p12-extract` opens a file with the same reader
-//! (OPS-operator-program-fleetctl §24).
+//! (SEC-enrolment-bootstrap-or-token §26). The operator tool's `pki p12-extract` opens a file with
+//! the same reader (OPS-operator-program-fleetctl §24).
 
 use std::path::Path;
 
@@ -11,8 +11,8 @@ use hivevm_pki::pkcs12::{pem_block, OpenError};
 use super::BootstrapIdentity;
 
 /// The identity in `bytes`, the PKCS#12 file at `path`, under `password`, as PEM in memory
-/// (SEC-enrolment-bootstrap-or-token §26). The caller reads the file, through no link the service's account placed
-/// and at most [`crate::pkcs12::MAX_FILE_BYTES`] of it
+/// (SEC-enrolment-bootstrap-or-token §26). The caller reads the file, through no link the service's
+/// account placed and at most [`crate::pkcs12::MAX_FILE_BYTES`] of it
 /// (CLT-service-accounts-sysusers-network §11).
 ///
 /// # Errors

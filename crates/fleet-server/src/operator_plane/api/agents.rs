@@ -9,23 +9,25 @@ use super::*;
 pub(super) struct AgentResponse {
     instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
-    /// its Managed Process reports, so every Agent of one configured type reports the same value.
-    /// It answers "what is this", never "which one is this": that is
+    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states,
+    /// never one its Managed Process reports, so every Agent of one configured type reports the
+    /// same value. It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-client-measures). Empty
-    /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
-    /// falls back through the type to the UID rather than showing a blank row.
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name`
+    /// (CLT-client-measures). Empty for a foreign OpAMP client that reports no
+    /// `service.instance.name`, which is why the UI falls back through the type to the UID rather
+    /// than showing a blank row.
     service_instance_name: String,
     /// The release the Agent reports — `MAJOR.MINOR.PATCH`, with the pre-release when it is not a
-    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed "Version"; the commit the
-    /// build came from is [`service_build`](Self::service_build). A reported value that is not a
-    /// version at all is passed through unchanged, since a Foreign Agent numbers itself however it
-    /// likes.
+    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed
+    /// "Version"; the commit the build came from is [`service_build`](Self::service_build). A
+    /// reported value that is not a version at all is passed through unchanged, since a Foreign
+    /// Agent numbers itself however it likes.
     service_version: String,
     /// Exactly what the Agent reported, commit metadata and all — the answer to "which build is on
-    /// that host", which is a question a fleet exists to answer (OPS-cargo-decides-product-version).
+    /// that host", which is a question a fleet exists to answer
+    /// (OPS-cargo-decides-product-version).
     service_build: String,
     /// The reported `os.description` (e.g. "Ubuntu 24.04.2 LTS"), falling back to `os.type`.
     os: String,
@@ -34,39 +36,43 @@ pub(super) struct AgentResponse {
     /// empty when it reports neither, so it is offered no package. The fleet search finds the
     /// Agent by this value.
     platform: String,
-    /// Every reported identifying attribute — what a Selector can match on (SRV-configurations-compose-one-map).
+    /// Every reported identifying attribute — what a Selector can match on
+    /// (SRV-configurations-compose-one-map).
     identifying_attributes: BTreeMap<String, String>,
     /// Every reported non-identifying attribute — Selectors match these too.
     non_identifying_attributes: BTreeMap<String, String>,
     /// The Configurations a press of the Deployment claiming this Agent would release to it — the
-    /// ones it holds that fit this Agent's type (SRV-deployments-and-pinned-rollouts), in name order. Never what it runs;
-    /// that is [`assigned_configurations`](Self::assigned_configurations).
+    /// ones it holds that fit this Agent's type (SRV-deployments-and-pinned-rollouts), in name
+    /// order. Never what it runs; that is
+    /// [`assigned_configurations`](Self::assigned_configurations).
     matched_configurations: Vec<String>,
-    /// The Configurations rolled out to this Agent (SRV-deployments-and-pinned-rollouts §6), in name order — what its
-    /// offer is composed from.
+    /// The Configurations rolled out to this Agent (SRV-deployments-and-pinned-rollouts §6), in
+    /// name order — what its offer is composed from.
     assigned_configurations: Vec<String>,
     /// The Deployment that claims this Agent **now** — whose Selector matches it — or empty when
     /// none does.
     ///
     /// This is not [`assigned_deployment`](Self::assigned_deployment), and the difference is what
-    /// tells four states apart that would otherwise look alike (PKG-signed-packages-and-delivery §27). Empty here
-    /// with no conflict means the host is in **no channel**: label it, or give it a `channel`
-    /// attribute. Set here with nothing assigned and nothing pending means the channel holds
-    /// nothing this Agent can take — no Package for its type, or none for its platform. The
-    /// operator's next move differs in each case, which is why the Server says which one it is
-    /// rather than showing an empty row three ways.
+    /// tells four states apart that would otherwise look alike
+    /// (PKG-signed-packages-and-delivery §27). Empty here with no conflict means the host is in
+    /// **no channel**: label it, or give it a `channel` attribute. Set here with nothing assigned
+    /// and nothing pending means the channel holds nothing this Agent can take — no Package for its
+    /// type, or none for its platform. The operator's next move differs in each case, which is why
+    /// the Server says which one it is rather than showing an empty row three ways.
     deployment: String,
-    /// The Deployment this Agent's release went **through** (SRV-deployments-and-pinned-rollouts §6), or empty when
-    /// nothing has been rolled out to it. Pinned as of that act, so it may name a channel that no
-    /// longer claims this Agent.
+    /// The Deployment this Agent's release went **through**
+    /// (SRV-deployments-and-pinned-rollouts §6), or empty when nothing has been rolled out to it.
+    /// Pinned as of that act, so it may name a channel that no longer claims this Agent.
     assigned_deployment: String,
-    /// The Package rolled out to this Agent (SRV-deployments-and-pinned-rollouts), as `<agent type>@<version>`, or empty.
+    /// The Package rolled out to this Agent (SRV-deployments-and-pinned-rollouts), as
+    /// `<agent type>@<version>`, or empty.
     ///
     /// It is pinned as of the act that released it: re-aiming its Deployment afterwards, or
-    /// putting a newer Package in that channel, changes what is *proposed* and never what this Agent
-    /// was already given.
+    /// putting a newer Package in that channel, changes what is *proposed* and never what this
+    /// Agent was already given.
     assigned_package: String,
-    /// The Configurations waiting for a rollout act toward this Agent (SRV-deployments-and-pinned-rollouts §8):
+    /// The Configurations waiting for a rollout act toward this Agent
+    /// (SRV-deployments-and-pinned-rollouts §8):
     /// one its Deployment holds and it is not assigned (`change: "new"`), one whose
     /// saved revision differs from the assigned one (`change: "update"`), one assigned that the
     /// next press drops from a release that keeps something else, applying the smaller map
@@ -74,14 +80,15 @@ pub(super) struct AgentResponse {
     /// any more, so the next press leaves it with no assignment and it keeps running what it runs
     /// (`change: "kept"`). The Server never acts on this by itself.
     pending_configurations: Vec<PendingConfigurationResponse>,
-    /// The Package waiting for a rollout act toward this Agent (SRV-deployments-and-pinned-rollouts §8) — at most one:
+    /// The Package waiting for a rollout act toward this Agent
+    /// (SRV-deployments-and-pinned-rollouts §8) — at most one:
     /// the candidate of the Deployment that claims it, when that is not what it is assigned, or
     /// the assigned one the next press drops (`change: "remove"`, or `"kept"` as for a
     /// Configuration).
     pending_packages: Vec<PendingPackageResponse>,
     /// The Deployment the next press releases through, when the assignment names another one or
-    /// none (SRV-deployments-and-pinned-rollouts §9); empty otherwise. Set alone, it says the press moves only the
-    /// assignment over to the claiming Deployment, with the same content.
+    /// none (SRV-deployments-and-pinned-rollouts §9); empty otherwise. Set alone, it says the press
+    /// moves only the assignment over to the claiming Deployment, with the same content.
     pending_deployment: String,
     /// Hex hash of the composed configuration this Agent should run; empty when it is assigned
     /// nothing.
@@ -91,15 +98,16 @@ pub(super) struct AgentResponse {
     capabilities: Vec<String>,
     /// The Agent's available components (top-level names, sorted); empty until reported.
     available_components: Vec<String>,
-    /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty until reported.
+    /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty
+    /// until reported.
     packages: Vec<PackageStatusResponse>,
     /// The last command an operator gave the Agent and where it stands (opamp-spec v0.21.0).
     /// Absent when there was none.
     #[serde(skip_serializing_if = "Option::is_none")]
     last_command: Option<CommandResponse>,
     /// Why this Agent is proposed nothing — more than one Deployment claims it, and an Agent
-    /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every Deployment in the way.
-    /// Absent when at most one claims it.
+    /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every
+    /// Deployment in the way. Absent when at most one claims it.
     #[serde(skip_serializing_if = "Option::is_none")]
     package_conflict: Option<String>,
     /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
@@ -110,8 +118,8 @@ pub(super) struct AgentResponse {
     package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
-    /// when the Agent has nothing to complain about.
+    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly
+    /// that case. Empty when the Agent has nothing to complain about.
     package_error: String,
     transport: String,
     connected: bool,
@@ -126,7 +134,8 @@ pub(super) struct AgentResponse {
     in_sync: bool,
     sequence_num: u64,
     last_seen_ms: u64,
-    /// Nothing has been heard from this Agent for longer than its staleness budget (SRV-fleet-record-agents-hosts).
+    /// Nothing has been heard from this Agent for longer than its staleness budget
+    /// (SRV-fleet-record-agents-hosts).
     ///
     /// Beside [`connected`](Self::connected), never instead of it: that one says a connection
     /// carrying this Agent is open — behind a Gateway, the *Gateway's* — and this one says whether
@@ -136,15 +145,17 @@ pub(super) struct AgentResponse {
     /// Only an Agent declaring `ReportsHeartbeat` can be stale: that capability is the promise that
     /// makes silence mean something. Derived on read, never stored.
     stale: bool,
-    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts) — matched by Selectors exactly like a
-    /// reported attribute, but set here rather than in `supervisor.toml` on the host, so moving a host
-    /// between rollout channels is an API call instead of an edit and a restart.
+    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts) — matched by Selectors
+    /// exactly like a reported attribute, but set here rather than in `supervisor.toml` on the
+    /// host, so moving a host between rollout channels is an API call instead of an edit and a
+    /// restart.
     labels: BTreeMap<String, String>,
     /// Labels this Agent's own reports shadow: set, matching nothing, and therefore doing nothing.
     ///
-    /// Reported attributes always win (SRV-fleet-record-agents-hosts) — they decide which artifact fits this machine.
-    /// A collision is refused when the label is set, so this fills only when an Agent *starts*
-    /// reporting a key that was labelled earlier. Shown rather than dropped in silence.
+    /// Reported attributes always win (SRV-fleet-record-agents-hosts) — they decide which artifact
+    /// fits this machine. A collision is refused when the label is set, so this fills only when an
+    /// Agent *starts* reporting a key that was labelled earlier. Shown rather than dropped in
+    /// silence.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     shadowed_labels: Vec<String>,
     /// Labels stored with a key in `fleet.` or `supervisor.`, which no label may speak in
@@ -153,9 +164,9 @@ pub(super) struct AgentResponse {
     /// label set put without them removes them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     ignored_labels: Vec<String>,
-    /// The labels of this Agent's Client Agent, which hold for it below its own (SRV-fleet-record-agents-hosts §19);
-    /// empty for the Client Agent itself, for an Agent whose Client the Server cannot
-    /// tell, and for an ambiguous one.
+    /// The labels of this Agent's Client Agent, which hold for it below its own
+    /// (SRV-fleet-record-agents-hosts §19); empty for the Client Agent itself, for an Agent whose
+    /// Client the Server cannot tell, and for an ambiguous one.
     inherited_labels: BTreeMap<String, String>,
     /// The Instance UID of this Agent's Client Agent — its own, for the Client Agent — or empty
     /// when the Server cannot tell.
@@ -163,8 +174,8 @@ pub(super) struct AgentResponse {
     /// The group this Agent's Client is recognised in holds more than one Client Agent, so it
     /// inherits nothing (SRV-fleet-record-agents-hosts §19).
     ambiguous: bool,
-    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16), or empty. Behind a Gateway, the
-    /// Gateway's.
+    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16), or empty. Behind
+    /// a Gateway, the Gateway's.
     host: String,
     /// On PostgreSQL, the instance id of the Server instance that holds this Agent under a live
     /// lease; empty without one, and always on the filesystem store.
@@ -239,7 +250,8 @@ impl From<fleet::AgentView> for AgentResponse {
     }
 }
 
-/// One Configuration waiting for a rollout act toward one Agent (SRV-deployments-and-pinned-rollouts).
+/// One Configuration waiting for a rollout act toward one Agent
+/// (SRV-deployments-and-pinned-rollouts).
 #[derive(Serialize, ToSchema)]
 #[schema(as = PendingConfigurationView)]
 struct PendingConfigurationResponse {
@@ -318,7 +330,8 @@ impl From<fleet::CommandView> for CommandResponse {
     }
 }
 
-/// One package's installation state as the REST API and UI see it (PKG-signed-packages-and-delivery).
+/// One package's installation state as the REST API and UI see it
+/// (PKG-signed-packages-and-delivery).
 #[derive(Serialize, ToSchema)]
 #[schema(as = PackageStatusView)]
 struct PackageStatusResponse {
@@ -579,7 +592,8 @@ pub(super) async fn restart_agent(
     }
 }
 
-/// The labels to put on an Agent (SRV-fleet-record-agents-hosts). The whole set, replacing what was there.
+/// The labels to put on an Agent (SRV-fleet-record-agents-hosts). The whole set, replacing what was
+/// there.
 #[derive(Deserialize, ToSchema)]
 pub(super) struct LabelsBody {
     /// Equality pairs a Selector can match, exactly like a reported attribute — `rollout: canary`
@@ -639,8 +653,8 @@ pub(super) async fn set_agent_labels(
     }
 }
 
-/// What a per-Agent rollout act names (SRV-deployments-and-pinned-rollouts §9): nothing, or the Deployment that claims
-/// the Agent. An empty body releases that Deployment just the same.
+/// What a per-Agent rollout act names (SRV-deployments-and-pinned-rollouts §9): nothing, or the
+/// Deployment that claims the Agent. An empty body releases that Deployment just the same.
 #[derive(Deserialize, ToSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub(super) struct AgentRolloutSpec {
@@ -654,11 +668,11 @@ pub(super) struct AgentRolloutSpec {
     deployment: Option<String>,
 }
 
-/// Rolls the Deployment that claims **this Agent** out to it (SRV-deployments-and-pinned-rollouts §9): its Package for
-/// the Agent's type, if that is a candidate, and every Configuration it holds that fits the
-/// Agent's type, at its saved revision — replacing the Agent's assignment. The operator's press is
-/// the only thing that distributes: saving, Selector edits and label moves all merely change what
-/// is *proposed* here.
+/// Rolls the Deployment that claims **this Agent** out to it
+/// (SRV-deployments-and-pinned-rollouts §9): its Package for the Agent's type, if that is a
+/// candidate, and every Configuration it holds that fits the Agent's type, at its saved revision —
+/// replacing the Agent's assignment. The operator's press is the only thing that distributes:
+/// saving, Selector edits and label moves all merely change what is *proposed* here.
 #[utoipa::path(
     post,
     path = "/api/v1/agents/{instance_uid}/rollout",
@@ -696,7 +710,8 @@ pub(super) async fn rollout_to_agent(
 ///
 /// Reaches no host: nothing is stopped, nothing is uninstalled, and no certificate is revoked —
 /// a certificate is the host's, not the Agent's. Its `instance_uid` is released from the Host it
-/// was bound to (SRV-fleet-record-agents-hosts §10). A Client that is still running reappears on its next report.
+/// was bound to (SRV-fleet-record-agents-hosts §10). A Client that is still running reappears on
+/// its next report.
 #[utoipa::path(
     delete,
     path = "/api/v1/agents/{instance_uid}",

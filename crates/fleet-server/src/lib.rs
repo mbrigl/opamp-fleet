@@ -197,9 +197,10 @@ pub fn audit_in_files(
 /// [`AgentStore`](domain::agent_store::AgentStore) — and never the filesystem behind it.
 impl AppState {
     /// Builds the state on the default storage adapters in the data directory `data_dir`
-    /// (SRV-state-stores-contract-pair) — one JSON file per Agent, its labels inside, under `agents/`, and one per
-    /// Configuration under `configurations/` — restoring every persisted Configuration and Agent
-    /// record. A store that cannot be opened (or holds an unparsable file) fails startup loudly.
+    /// (SRV-state-stores-contract-pair) — one JSON file per Agent, its labels inside, under
+    /// `agents/`, and one per Configuration under `configurations/` — restoring every persisted
+    /// Configuration and Agent record. A store that cannot be opened (or holds an unparsable file)
+    /// fails startup loudly.
     ///
     /// # Errors
     /// Returns an error when a store cannot be opened or holds an unparsable record.
@@ -213,8 +214,8 @@ impl AppState {
         )
     }
 
-    /// Builds the state on the adapters of `records` (SRV-state-stores-contract-pair), restoring every persisted
-    /// Configuration and Agent record.
+    /// Builds the state on the adapters of `records` (SRV-state-stores-contract-pair), restoring
+    /// every persisted Configuration and Agent record.
     ///
     /// # Errors
     /// Returns an error when a store cannot be opened or holds a record that does not decode.
@@ -244,7 +245,8 @@ impl domain::packages::PackageStore {
     }
 }
 
-/// The default wiring of the package offering to the Deployments' filesystem adapter (DEV-ports-and-adapters).
+/// The default wiring of the package offering to the Deployments' filesystem adapter
+/// (DEV-ports-and-adapters).
 impl PackageOffering {
     /// Arms the **Deployments** beside the package store, from `deployments/` in the data
     /// directory `data_dir` (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair).
@@ -273,7 +275,8 @@ impl PackageOffering {
     }
 }
 
-/// The default wiring of the bootstrap record to its filesystem adapter (DEV-ports-and-adapters, SRV-state-stores-contract-pair).
+/// The default wiring of the bootstrap record to its filesystem adapter (DEV-ports-and-adapters,
+/// SRV-state-stores-contract-pair).
 impl trust::bootstrap::BootstrapCertificates {
     /// Opens the record in the data directory `data_dir`, one file per certificate under
     /// `bootstrap/` (SRV-state-stores-contract-pair), forgetting what has ended.
@@ -305,9 +308,10 @@ impl trust::bootstrap::BootstrapCertificates {
     }
 }
 
-/// The **Agent plane** (SEC-tls13-transports-bounded): the OpAMP endpoint, guarded by Admission (SEC-admission-bootstrap-ca-optional), and the
-/// package download route beside it — behind the same handshake, and reached only with a
-/// certificate of the fleet (SEC-admission-bootstrap-ca-optional §18).
+/// The **Agent plane** (SEC-tls13-transports-bounded): the OpAMP endpoint, guarded by Admission
+/// (SEC-admission-bootstrap-ca-optional), and the package download route beside it — behind the
+/// same handshake, and reached only with a certificate of the fleet
+/// (SEC-admission-bootstrap-ca-optional §18).
 ///
 /// The download lives here rather than with the rest of `/api/v1` because the split between the
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
@@ -333,9 +337,10 @@ pub fn enrolment_app(
     )))
 }
 
-/// The **Operator plane** (SEC-tls13-transports-bounded): the REST API, its OpenAPI document and docs page, and the
-/// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
-/// (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is what its loopback default is for.
+/// The **Operator plane** (SEC-tls13-transports-bounded): the REST API, its OpenAPI document and
+/// docs page, and the bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when
+/// one is configured (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is
+/// what its loopback default is for.
 pub fn operator_app(
     state: Arc<AppState>,
     auth: Option<operator_plane::operator_cases::OperatorAuth>,

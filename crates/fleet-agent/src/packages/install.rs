@@ -7,9 +7,9 @@
 //! owns the first, [`crate::packages::update`] the second.
 //!
 //! What they share is the step in the middle, and they shared it by writing it twice: unpack the
-//! artifact — raw bytes or an archive holding the program (PKG-signed-packages-and-delivery) — to a path, make the result
-//! executable, and cope with the kernel refusing to exec a file that was written moments ago. That
-//! is what lives here, so each rule is stated once.
+//! artifact — raw bytes or an archive holding the program (PKG-signed-packages-and-delivery) — to a
+//! path, make the result executable, and cope with the kernel refusing to exec a file that was
+//! written moments ago. That is what lives here, so each rule is stated once.
 
 use std::path::Path;
 use std::time::Duration;
@@ -92,9 +92,9 @@ pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
 
 /// Writes the program held by `artifact` to `dest` and makes it executable.
 ///
-/// The artifact is the program itself or an archive holding it under `member` (PKG-signed-packages-and-delivery), decided
-/// by the leading bytes rather than by a file name. `dest` is overwritten if it exists; its parent
-/// directory must already be there.
+/// The artifact is the program itself or an archive holding it under `member`
+/// (PKG-signed-packages-and-delivery), decided by the leading bytes rather than by a file name.
+/// `dest` is overwritten if it exists; its parent directory must already be there.
 ///
 /// This writes one file and nothing else — no staging, no rename, no rollback. Where the bytes end
 /// up and what is done with them afterwards is the caller's, because that is exactly where the two

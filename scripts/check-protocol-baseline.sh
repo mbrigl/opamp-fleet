@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# The Protocol Baseline check (API-protocol-held-by-two-oracles §4, specification G-13): the pinned upstream
-# opamp-spec version all protocol code is written against must stay a deliberate choice, so the pin
-# is compared with upstream's newest release and a divergence is reported rather than discovered.
+# The Protocol Baseline check (API-protocol-held-by-two-oracles §4, specification G-13): the pinned
+# upstream opamp-spec version all protocol code is written against must stay a deliberate choice, so
+# the pin is compared with upstream's newest release and a divergence is reported rather than
+# discovered.
 #
 # - A conformance document without the '<!-- protocol-baseline: vX.Y.Z -->' marker is an error.
 # - A newer upstream release is a warning, never an error: upstream tagging a release says nothing

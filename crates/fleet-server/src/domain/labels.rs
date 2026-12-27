@@ -1,22 +1,25 @@
-//! Server-set labels on an Agent, and the effective description Selectors match (SRV-fleet-record-agents-hosts).
+//! Server-set labels on an Agent, and the effective description Selectors match
+//! (SRV-fleet-record-agents-hosts).
 //!
 //! The attribute a staged rollout wants — `rollout = "canary"` — is one an operator invents, and a
 //! label lets the operator invent it on the Server. Invented in `supervisor.toml` on the machine,
 //! moving a host between channels would be a file edit plus a restart *on that host*: the per-host
 //! wiring PKG-signed-packages-and-delivery removes, surviving in the one place it matters most.
 //!
-//! A label joins the attribute set a Deployment's Selector matches against (SRV-deployments-and-pinned-rollouts), which
-//! releases Configurations and packages alike. It never travels to the Agent: it is an input to
-//! matching here, and the Agent experiences it only as the Configurations and the packages it is
-//! offered. Labels are part of the Agent's record (SRV-fleet-record-agents-hosts §21), and the labels of a
-//! Client's own Agent hold for that Client's other Agents (SRV-fleet-record-agents-hosts §19).
+//! A label joins the attribute set a Deployment's Selector matches against
+//! (SRV-deployments-and-pinned-rollouts), which releases Configurations and packages alike. It
+//! never travels to the Agent: it is an input to matching here, and the Agent experiences it only
+//! as the Configurations and the packages it is offered. Labels are part of the Agent's record
+//! (SRV-fleet-record-agents-hosts §21), and the labels of a Client's own Agent hold for that
+//! Client's other Agents (SRV-fleet-record-agents-hosts §19).
 //!
 //! **A label can never restate a reported attribute.** `os.type` and `host.arch` decide which
-//! artifact an Agent is offered (PKG-signed-packages-and-delivery) and `service.name` decides which packages fit it at all
-//! (PKG-signed-packages-and-delivery), so a label that outranked them would let a typo hand a Windows binary to a Linux
-//! host. Labels annotate; they do not correct. **And nothing an Agent reports or an operator labels
-//! can speak in the Server's name**: `fleet.*` is the Server's own, filled from the Host's
-//! certificate (SRV-fleet-record-agents-hosts §18 and §20). **Nor can a label speak in a Supervisor's**:
+//! artifact an Agent is offered (PKG-signed-packages-and-delivery) and `service.name` decides which
+//! packages fit it at all (PKG-signed-packages-and-delivery), so a label that outranked them would
+//! let a typo hand a Windows binary to a Linux host. Labels annotate; they do not correct. **And
+//! nothing an Agent reports or an operator labels can speak in the Server's name**: `fleet.*` is
+//! the Server's own, filled from the Host's certificate (SRV-fleet-record-agents-hosts §18
+//! and §20). **Nor can a label speak in a Supervisor's**:
 //! `supervisor.*` is what a Supervisor states about its Client and the Package it installed
 //! (CLT-client-measures §10), and a label is refused there as in
 //! `fleet.*` (SRV-fleet-record-agents-hosts §20). **Nor can a label say which package signatures
@@ -44,8 +47,8 @@ pub fn is_reserved_label(key: &str) -> bool {
         || key == fleet_core::package::SIGNATURE_ATTRIBUTE
 }
 
-/// The labels a Client Agent's group inherits (SRV-fleet-record-agents-hosts §19): its own, without the ones in
-/// a reserved space, which match nothing.
+/// The labels a Client Agent's group inherits (SRV-fleet-record-agents-hosts §19): its own, without
+/// the ones in a reserved space, which match nothing.
 pub fn inheritable(labels: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     labels
         .iter()
@@ -127,8 +130,8 @@ pub fn reported_keys(description: Option<&AgentDescription>) -> Vec<&str> {
         .collect()
 }
 
-/// What an Agent's effective description is built from (SRV-fleet-record-agents-hosts §18), in order of
-/// precedence: for each key the first source that has it.
+/// What an Agent's effective description is built from (SRV-fleet-record-agents-hosts §18), in
+/// order of precedence: for each key the first source that has it.
 #[derive(Clone, Copy)]
 pub struct Sources<'a> {
     /// The `fleet.host.*` values of the Host the Agent arrived over directly; empty behind a
@@ -160,9 +163,10 @@ impl Sources<'_> {
     }
 }
 
-/// The description a Selector is matched against (SRV-fleet-record-agents-hosts §18): the Host's values, what the
-/// Agent reported without its `fleet.*` attributes, its own labels and then its Client Agent's,
-/// none in `fleet.*` or `supervisor.*` (clause 20) — each key from the first source that has it.
+/// The description a Selector is matched against (SRV-fleet-record-agents-hosts §18): the Host's
+/// values, what the Agent reported without its `fleet.*` attributes, its own labels and then its
+/// Client Agent's, none in `fleet.*` or `supervisor.*` (clause 20) — each key from the first source
+/// that has it.
 ///
 /// Reported wins over every label. The API refuses a colliding key up front, so this is the second
 /// line rather than the first — but it is the one that holds when an Agent *starts* reporting a
@@ -244,8 +248,8 @@ pub fn ignored_labels(labels: &BTreeMap<String, String>) -> Vec<String> {
         .collect()
 }
 
-/// Whether this is a Client's own Agent: it alone reports `supervisor.kind.*` (CLT-plugins-act-through-the-core §24,
-/// SRV-fleet-record-agents-hosts §19).
+/// Whether this is a Client's own Agent: it alone reports `supervisor.kind.*`
+/// (CLT-plugins-act-through-the-core §24, SRV-fleet-record-agents-hosts §19).
 pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {
         description
@@ -255,9 +259,9 @@ pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
     })
 }
 
-/// The machine an Agent behind a Gateway says it runs on (SRV-fleet-record-agents-hosts §19): its `host.id`, or
-/// its `host.name` where it reports no `host.id`. Kept apart, so a `host.id` never equals a
-/// `host.name` that happens to be spelled alike. `None` when it reports neither.
+/// The machine an Agent behind a Gateway says it runs on (SRV-fleet-record-agents-hosts §19): its
+/// `host.id`, or its `host.name` where it reports no `host.id`. Kept apart, so a `host.id` never
+/// equals a `host.name` that happens to be spelled alike. `None` when it reports neither.
 pub fn machine(description: Option<&AgentDescription>) -> Option<String> {
     let description = description?;
     let reported = |key: &str| hivevm_opamp::attributes::reported(description, key);
@@ -356,8 +360,8 @@ mod tests {
         ));
     }
 
-    /// The crux (SRV-fleet-record-agents-hosts §20): reported wins. A label that could rewrite `os.type` would let
-    /// a slip in the UI offer this Agent an artifact built for another machine.
+    /// The crux (SRV-fleet-record-agents-hosts §20): reported wins. A label that could rewrite
+    /// `os.type` would let a slip in the UI offer this Agent an artifact built for another machine.
     /// Verifies: SRV-fleet-record-agents-hosts, PKG-signed-packages-and-delivery
     #[test]
     fn a_label_never_overrides_what_the_agent_reports() {

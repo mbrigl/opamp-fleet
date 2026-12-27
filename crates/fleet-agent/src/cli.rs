@@ -2,12 +2,13 @@
 //!
 //! A `clap` subcommand CLI that stays deliberately thin: it only parses arguments and hands off.
 //! A bare invocation with no subcommand defaults to `run`, so `supervisor --config <path>` keeps
-//! working unchanged. The Client is file-configured (SRV-configuration-toml-and-environment) — there are no environment
-//! fallbacks; the flags only say where the file and the state directory are.
+//! working unchanged. The Client is file-configured (SRV-configuration-toml-and-environment) —
+//! there are no environment fallbacks; the flags only say where the file and the state directory
+//! are.
 //!
-//! There is no `--instance` (CLT-installed-service-and-layout §10). One build installs one service under the
-//! product's name, so the service verbs have nothing to look up and take no name at all; a second
-//! installation is a second build. The *grammar* that flag used survives as
+//! There is no `--instance` (CLT-installed-service-and-layout §10). One build installs one service
+//! under the product's name, so the service verbs have nothing to look up and take no name at all;
+//! a second installation is a second build. The *grammar* that flag used survives as
 //! [`parse_instance_name`], because `[[supervisor]]` block names still need it.
 
 use std::ffi::OsString;
@@ -20,21 +21,22 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(
     name = "supervisor",
-    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never clap's default, which
-    // would silently report the static crate version.
+    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never
+    // clap's default, which would silently report the static crate version.
     version = fleet_core::version::current(),
     about = "OpAMP Fleet Client — runs standalone or as a native OS service"
 )]
 pub struct Cli {
-    // SRV-configuration-toml-and-environment: the file is the whole configuration; the flag only says where it is.
+    // SRV-configuration-toml-and-environment: the file is the whole configuration; the flag only
+    // says where it is.
     /// Path to the TOML configuration file; defaults apply if it does not exist.
     #[arg(long, global = true, default_value = "supervisor.toml")]
     pub config: PathBuf,
     /// Overrides the configuration file's state directory. `service install` bakes this into the
     /// unit so an installed service never depends on a relative path, and every later install
-    /// keeps the one the unit names unless this flag names another (CLT-installed-service-and-layout). It is how an
-    /// operator names a state directory outside the data root and the layout root: one the file
-    /// names there is refused.
+    /// keeps the one the unit names unless this flag names another
+    /// (CLT-installed-service-and-layout). It is how an operator names a state directory outside
+    /// the data root and the layout root: one the file names there is refused.
     #[arg(long, global = true)]
     pub state_dir: Option<PathBuf>,
     /// The subcommand to run. Absent means `run` (foreground daemon).
@@ -43,7 +45,8 @@ pub struct Cli {
 }
 
 /// A parsed command line, plus the one thing the parsed struct cannot say: whether `--config`
-/// carries a path the operator named or the default that stands in for one (CLT-installed-service-and-layout).
+/// carries a path the operator named or the default that stands in for one
+/// (CLT-installed-service-and-layout).
 ///
 /// The distinction is load-bearing exactly once. `service install` bakes an absolute config path
 /// into the service unit, and when nobody named a path, the right one is not the default resolved
@@ -320,11 +323,12 @@ pub struct InstallArgs {
     #[command(flatten)]
     pub scope: ScopeArgs,
     /// The layout root, holding `versions/` and the `current` pointer. Defaults to
-    /// `<base>/<PRODUCT_NAME>` for the scope — no path is ever fixed (CLT-installed-service-and-layout §11).
+    /// `<base>/<PRODUCT_NAME>` for the scope — no path is ever fixed
+    /// (CLT-installed-service-and-layout §11).
     ///
     /// Given **alone** it collapses layout and data into the one directory it names, exactly as
-    /// CLT-installed-service-and-layout defined it, and the labeling and permissions of that directory are then yours to
-    /// manage.
+    /// CLT-installed-service-and-layout defined it, and the labeling and permissions of that
+    /// directory are then yours to manage.
     #[arg(long)]
     pub root: Option<PathBuf>,
     // CLT-installed-service-and-layout §12.
@@ -363,11 +367,12 @@ pub struct InstallArgs {
     /// Withdraw the Client's consent to be updated by the Server, in the configuration this
     /// install writes.
     ///
-    /// The consent stands by default (CLT-self-update-one-lifecycle): without this flag the written file says
-    /// `[packages] self_update = true` and the fleet can replace this Client like any other
-    /// program once a verification key is set. With it, the file says `self_update = false` and
-    /// this Client becomes the one program on the host that has to be updated by hand. The other non-interactive half of `--interactive`, for the same
-    /// installers `--endpoint` serves — the MSI's checkbox, and a `.deb`/`.rpm` post-install.
+    /// The consent stands by default (CLT-self-update-one-lifecycle): without this flag the written
+    /// file says `[packages] self_update = true` and the fleet can replace this Client like any
+    /// other program once a verification key is set. With it, the file says `self_update = false`
+    /// and this Client becomes the one program on the host that has to be updated by hand. The
+    /// other non-interactive half of `--interactive`, for the same installers `--endpoint` serves —
+    /// the MSI's checkbox, and a `.deb`/`.rpm` post-install.
     ///
     /// Only ever affects a file this install *creates*; an existing configuration is kept
     /// untouched, as it is for every other answer here.
@@ -375,8 +380,8 @@ pub struct InstallArgs {
     pub no_self_update: bool,
     // SEC-enrolment-bootstrap-or-token.
     /// Look for the fleet's files in this directory instead of beside the program:
-    /// `server-ca.pem`, `package-signing-key.pub`, and the bootstrap identity — `bootstrap.pem` with
-    /// `bootstrap-key.pem`, or `bootstrap.p12`. A `package-signing-key-ml-dsa.pub` beside
+    /// `server-ca.pem`, `package-signing-key.pub`, and the bootstrap identity — `bootstrap.pem`
+    /// with `bootstrap-key.pem`, or `bootstrap.p12`. A `package-signing-key-ml-dsa.pub` beside
     /// `package-signing-key.pub` is written too, and the Client then requires both signatures;
     /// without `package-signing-key.pub` it fails the install.
     ///
@@ -478,8 +483,8 @@ pub struct InstallArgs {
     /// account must exist. On Windows only passwordless account forms are accepted — the
     /// service's own virtual account (`NT SERVICE\<service name>`), a gMSA (`name$`),
     /// `NT AUTHORITY\LocalService`/`NetworkService`, or `LocalSystem`; a password is never taken
-    /// here — it would stand in the process list and in the installer log (CLT-installed-service-and-layout,
-    /// CLT-service-accounts-sysusers-network).
+    /// here — it would stand in the process list and in the installer log
+    /// (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network).
     #[arg(long, value_name = "ACCOUNT", conflicts_with = "user")]
     pub run_as: Option<String>,
     // CLT-service-accounts-sysusers-network.
@@ -607,9 +612,9 @@ mod tests {
         assert_eq!(cli.config, PathBuf::from("supervisor.toml"));
     }
 
-    /// CLT-installed-service-and-layout §10: removed, not hidden and not accepted-and-ignored. A unit written by an
-    /// older install would carry it, and this is what makes that fail loudly instead of running a
-    /// Client whose paths silently mean something else.
+    /// CLT-installed-service-and-layout §10: removed, not hidden and not accepted-and-ignored. A
+    /// unit written by an older install would carry it, and this is what makes that fail loudly
+    /// instead of running a Client whose paths silently mean something else.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn instance_is_not_a_flag_any_more() {
@@ -971,8 +976,9 @@ mod tests {
         ));
     }
 
-    /// CLT-installed-service-and-layout §12: the two halves can be named apart, which is what the Linux system-scope
-    /// split needs and what the manual tells an operator to do on a host that wants them apart.
+    /// CLT-installed-service-and-layout §12: the two halves can be named apart, which is what the
+    /// Linux system-scope split needs and what the manual tells an operator to do on a host that
+    /// wants them apart.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn both_roots_can_be_named() {
@@ -1020,8 +1026,8 @@ mod tests {
         assert_eq!(both.data_root(), Some(&PathBuf::from("/var/lib/x")));
     }
 
-    /// CLT-installed-service-and-layout: interactivity is something the operator asks for. Every invocation that existed
-    /// before this flag keeps meaning what it meant.
+    /// CLT-installed-service-and-layout: interactivity is something the operator asks for. Every
+    /// invocation that existed before this flag keeps meaning what it meant.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn install_is_not_interactive_unless_asked() {
@@ -1045,10 +1051,10 @@ mod tests {
         assert_eq!(args.endpoint, None);
     }
 
-    /// CLT-self-update-one-lifecycle: the withdrawal travels on the same non-interactive path the endpoint does, and
-    /// the consent stands unless the install withdraws it. No flag names the package — it is the
-    /// Client's own Agent type — and the withdrawal may not ride `--interactive`, which writes the
-    /// consent and leaves its effect to the verification key.
+    /// CLT-self-update-one-lifecycle: the withdrawal travels on the same non-interactive path the
+    /// endpoint does, and the consent stands unless the install withdraws it. No flag names the
+    /// package — it is the Client's own Agent type — and the withdrawal may not ride
+    /// `--interactive`, which writes the consent and leaves its effect to the verification key.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn install_carries_the_self_update_answer_without_a_terminal() {
@@ -1129,8 +1135,8 @@ mod tests {
         );
     }
 
-    /// SEC-enrolment-bootstrap-or-token §28: a packaged install passes the answer it collected. The endpoint is not
-    /// validated here — the loader's own rule does that, once, in `config::init`.
+    /// SEC-enrolment-bootstrap-or-token §28: a packaged install passes the answer it collected. The
+    /// endpoint is not validated here — the loader's own rule does that, once, in `config::init`.
     /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn install_takes_an_endpoint_without_a_terminal() {
@@ -1216,7 +1222,8 @@ mod tests {
     }
 
     /// The default value of `--config` must not be mistaken for a path someone chose: it decides
-    /// whether `install` writes into the install root or where the operator pointed (CLT-installed-service-and-layout).
+    /// whether `install` writes into the install root or where the operator pointed
+    /// (CLT-installed-service-and-layout).
     #[test]
     fn a_named_config_is_told_apart_from_the_default() {
         let default = parse_from(["client", "service", "install"]).expect("parse");

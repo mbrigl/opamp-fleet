@@ -1,8 +1,9 @@
-//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token): the approval of an
+//! Enrolment and certificates (SRV-state-stores-contract-pair §9,
+//! SEC-admission-bootstrap-ca-optional, SEC-enrolment-bootstrap-or-token): the approval of an
 //! enrolment and its take-back, the answer an enrolling Agent is given, the issuing and renewal of
 //! a host certificate on the connection the request arrived over, the records of what was issued
-//! and signed, each written with its decision, and the mark of a host as a Gateway (SEC-enrolment-bootstrap-or-token §17).
-//! Its entry points are methods of `AppState`.
+//! and signed, each written with its decision, and the mark of a host as a Gateway
+//! (SEC-enrolment-bootstrap-or-token §17). Its entry points are methods of `AppState`.
 //!
 //! It also holds the answers every refused report gets (`bad_request`, `unavailable` and what a
 //! refused certificate request is told), which it answers with itself and which `session` uses:
@@ -25,8 +26,9 @@ use super::{
 use crate::trust::signing::{CertificateSigner, KeyKind, UseCase};
 
 impl AppState {
-    /// Records a certificate the client CA signed on a renewal, before it is offered (SRV-state-stores-contract-pair §9,
-    /// SEC-audit-records-chained §1). An approval records through [`Approving`].
+    /// Records a certificate the client CA signed on a renewal, before it is offered
+    /// (SRV-state-stores-contract-pair §9, SEC-audit-records-chained §1). An approval records
+    /// through [`Approving`].
     ///
     /// For a move, `moves_to` picks the issuers of the kind it moves to, and the register checks
     /// again in its write that the Host has not moved meanwhile (SEC-post-quantum-hybrid
@@ -58,8 +60,8 @@ impl AppState {
         })
     }
 
-    /// The audit entry of a signature, `issuance.signed` (SEC-audit-records-chained §1): `predecessor` for a
-    /// renewal, and for an enrolment the request it approves.
+    /// The audit entry of a signature, `issuance.signed` (SEC-audit-records-chained §1):
+    /// `predecessor` for a renewal, and for an enrolment the request it approves.
     fn signature_entry(
         &self,
         signed: &Signed,
@@ -308,7 +310,8 @@ impl AppState {
         let signer = self.client_ca.as_deref().ok_or_else(|| {
             DecisionError::Sign("this Server issues no client certificates".into())
         })?;
-        // A new host: its identity is minted here and carried by every renewal (SEC-enrolment-bootstrap-or-token §17).
+        // A new host: its identity is minted here and carried by every renewal
+        // (SEC-enrolment-bootstrap-or-token §17).
         let host = InstanceUid::default().to_string();
         let revoked = |bootstrap: &CertId| {
             self.revocations
@@ -322,8 +325,9 @@ impl AppState {
             .find(|pending| pending.id == id)
             .and_then(|pending| pending.requester.gateway().map(str::to_string));
         let serial = enrolment.approve(id, signer, &host, &Approving(self), &revoked)?;
-        // Recorded before the approval is answered (SRV-state-stores-contract-pair §9). The decision is written
-        // already, so a record that cannot take it refuses nothing: the register answers for it.
+        // Recorded before the approval is answered (SRV-state-stores-contract-pair §9). The
+        // decision is written already, so a record that cannot take it refuses nothing: the
+        // register answers for it.
         if let Err(e) = self.audited(
             Entry::new("enrolment.approved", "approved")
                 .with("id", id.to_string())
@@ -338,8 +342,8 @@ impl AppState {
     /// Takes back every approved request whose certificate the register does not hold, so it
     /// waits again, and records each signature as undecided: what a start does with a store that
     /// writes the decision before the register entry, after a write between the two failed
-    /// (SRV-state-stores-contract-pair §9). `read` reads what a certificate, PEM, says about itself. Answers how
-    /// many it took back.
+    /// (SRV-state-stores-contract-pair §9). `read` reads what a certificate, PEM, says about
+    /// itself. Answers how many it took back.
     ///
     /// # Errors
     /// Returns an error when a decision cannot be taken back.
@@ -376,9 +380,9 @@ impl AppState {
         Ok(taken)
     }
 
-    /// What an enrolment connection is told (SEC-enrolment-bootstrap-or-token §14): the capabilities that say it may
-    /// send a CSR, and — once its request is approved — the issued certificate, as an ordinary
-    /// connection-settings offer with no private key in it.
+    /// What an enrolment connection is told (SEC-enrolment-bootstrap-or-token §14): the
+    /// capabilities that say it may send a CSR, and — once its request is approved — the issued
+    /// certificate, as an ordinary connection-settings offer with no private key in it.
     pub fn enrolment_answer(
         &self,
         instance_uid: &[u8],
@@ -408,11 +412,12 @@ impl AppState {
         }
     }
 
-    /// Signs and records the certificate a report asked for (SEC-admission-bootstrap-ca-optional): signing it here, on the
-    /// connection it arrived over, is the whole of the approval, since admission already required
-    /// every proof this endpoint asks of any message, which is what the Baseline's flow means by
-    /// awaiting one. A request the Server refuses, or one whose record cannot be written, which
-    /// the Agent retries (SEC-audit-records-chained §5), is answered here, the report's record persisted.
+    /// Signs and records the certificate a report asked for (SEC-admission-bootstrap-ca-optional):
+    /// signing it here, on the connection it arrived over, is the whole of the approval, since
+    /// admission already required every proof this endpoint asks of any message, which is what the
+    /// Baseline's flow means by awaiting one. A request the Server refuses, or one whose record
+    /// cannot be written, which the Agent retries (SEC-audit-records-chained §5), is answered here,
+    /// the report's record persisted.
     pub(super) fn issue(
         &self,
         csr: Vec<u8>,
@@ -515,9 +520,10 @@ impl AppState {
         Ok(signed)
     }
 
-    /// Marks `host` as a Gateway, or not (SEC-enrolment-bootstrap-or-token §17); answers whether this Server knows
-    /// the host. The mark decides whether the Agents arriving over it carry its values and how
-    /// they group (SRV-fleet-record-agents-hosts §18 and §19), so every Agent is placed again.
+    /// Marks `host` as a Gateway, or not (SEC-enrolment-bootstrap-or-token §17); answers whether
+    /// this Server knows the host. The mark decides whether the Agents arriving over it carry its
+    /// values and how they group (SRV-fleet-record-agents-hosts §18 and §19), so every Agent is
+    /// placed again.
     ///
     /// # Errors
     /// Returns an error when there is no host register or the change cannot be written.
@@ -534,9 +540,9 @@ impl AppState {
     }
 }
 
-/// What an approval keeps of what it signed (SRV-state-stores-contract-pair §9): the signature in the audit
-/// record before its decision is written, and its register entry and Host, prepared here, written
-/// with the decision and taken up once it is.
+/// What an approval keeps of what it signed (SRV-state-stores-contract-pair §9): the signature in
+/// the audit record before its decision is written, and its register entry and Host, prepared here,
+/// written with the decision and taken up once it is.
 struct Approving<'a>(&'a AppState);
 
 /// An approval's refusal by the register.
@@ -689,7 +695,8 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    // ---- An approval records its certificate with its decision (SRV-state-stores-contract-pair §9) ----
+    // ---- An approval records its certificate with its decision
+    // (SRV-state-stores-contract-pair §9) ----
 
     /// A fleet on files in `dir` that enrols: its register, its window and queue, its audit record
     /// in `dir/audit`, and a client CA kept in `dir` across a reopen.
@@ -967,7 +974,8 @@ mod tests {
         );
     }
 
-    // ---- A renewal carries on what the register holds, in every build (SEC-post-quantum-hybrid §43) ----
+    // ---- A renewal carries on what the register holds, in every build
+    // (SEC-post-quantum-hybrid §43) ----
 
     /// The client CA of a fleet `enrolling_fleet` made.
     fn ca_of(state: &AppState) -> &dyn CertificateSigner {
@@ -1324,7 +1332,8 @@ mod tests {
         }
     }
 
-    // ---- A Host moves to ML-DSA at once only once, from an approved enrolment (SEC-post-quantum-hybrid §43) ----
+    // ---- A Host moves to ML-DSA at once only once, from an approved enrolment
+    // (SEC-post-quantum-hybrid §43) ----
 
     /// The fleet of `enrolling_fleet` whose client CA also holds an ML-DSA CA, kept in `dir`.
     fn moving_fleet(dir: &std::path::Path) -> AppState {

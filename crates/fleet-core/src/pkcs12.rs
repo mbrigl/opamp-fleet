@@ -1,10 +1,10 @@
-//! The bootstrap certificate as a password-protected PKCS#12 file (SEC-enrolment-bootstrap-or-token): what the Server
-//! writes when an operator issues a bootstrap certificate with a password, and what the Client
-//! enrols with.
+//! The bootstrap certificate as a password-protected PKCS#12 file
+//! (SEC-enrolment-bootstrap-or-token): what the Server writes when an operator issues a bootstrap
+//! certificate with a password, and what the Client enrols with.
 //!
 //! One file holds one private key and the one certificate it belongs to, nothing else — neither the
-//! bootstrap CA nor the server CA (SEC-enrolment-bootstrap-or-token §4 and §6). Both are encrypted with PBES2
-//! (PBKDF2-HMAC-SHA-256, AES-256-CBC) and the file carries an HMAC-SHA-256 MAC, each at
+//! bootstrap CA nor the server CA (SEC-enrolment-bootstrap-or-token §4 and §6). Both are encrypted
+//! with PBES2 (PBKDF2-HMAC-SHA-256, AES-256-CBC) and the file carries an HMAC-SHA-256 MAC, each at
 //! [`ITERATIONS`].
 //!
 //! This module is the rule — the name, the bounds, the password — and [`file`](mod@file) writes and
@@ -16,18 +16,20 @@ pub mod file;
 /// program (SRV-state-stores-contract-pair §11 and SEC-enrolment-bootstrap-or-token §25).
 pub const FILE_NAME: &str = "bootstrap.p12";
 
-/// The largest file the Client reads (SEC-enrolment-bootstrap-or-token §26). A bootstrap certificate and its P-256
-/// key make about 2 KiB.
+/// The largest file the Client reads (SEC-enrolment-bootstrap-or-token §26). A bootstrap
+/// certificate and its P-256 key make about 2 KiB.
 pub const MAX_FILE_BYTES: u64 = 64 * 1024;
 
 /// The shortest password the Server takes where one is chosen, when a bootstrap certificate is
-/// issued (SEC-enrolment-bootstrap-or-token §5). A file issued before opens with the password it was issued under.
+/// issued (SEC-enrolment-bootstrap-or-token §5). A file issued before opens with the password it
+/// was issued under.
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
 /// The longest password the Server takes (SEC-enrolment-bootstrap-or-token §5).
 pub const MAX_PASSWORD_CHARS: usize = 128;
 
-/// The PBKDF2 iterations of the encryption, and those of the MAC (SEC-enrolment-bootstrap-or-token §4).
+/// The PBKDF2 iterations of the encryption, and those of the MAC
+/// (SEC-enrolment-bootstrap-or-token §4).
 pub const ITERATIONS: u32 = 600_000;
 
 /// The friendly name and local key id the key and its certificate share inside the file.

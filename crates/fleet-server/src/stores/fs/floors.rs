@@ -1,5 +1,5 @@
-//! The floors on the filesystem (PKG-versions-high-water-mark-floor §15): the default adapter behind
-//! [`FloorStore`](crate::domain::floors::FloorStore).
+//! The floors on the filesystem (PKG-versions-high-water-mark-floor §15): the default adapter
+//! behind [`FloorStore`](crate::domain::floors::FloorStore).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

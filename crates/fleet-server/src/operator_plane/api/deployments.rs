@@ -9,13 +9,14 @@ struct DeploymentView {
     /// The operator's name for this channel, and the path segment that addresses it.
     name: String,
     /// Equality pairs that must all match an attribute the Agent reported, labels included
-    /// (SRV-configurations-compose-one-map). **Never empty**: there is no fleet-wide default, because an Agent belongs to at
-    /// most one Deployment and an empty Selector would match every Agent in every other channel.
+    /// (SRV-configurations-compose-one-map). **Never empty**: there is no fleet-wide default,
+    /// because an Agent belongs to at most one Deployment and an empty Selector would match every
+    /// Agent in every other channel.
     selector: std::collections::BTreeMap<String, String>,
     /// At most one Package per Agent type — an Agent has one binary to replace.
     packages: Vec<DeploymentPackageView>,
-    /// The Configurations it holds, by name, in name order (SRV-deployments-and-pinned-rollouts). Each reaches the Agents of
-    /// this channel whose type it fits.
+    /// The Configurations it holds, by name, in name order (SRV-deployments-and-pinned-rollouts).
+    /// Each reaches the Agents of this channel whose type it fits.
     configurations: Vec<String>,
     /// The Agent types this channel uninstalls, in name order
     /// (PKG-uninstall-explicit-until-put-back §3): the next press offers its Agents of such a type
@@ -29,12 +30,12 @@ struct DeploymentView {
     /// write, so nothing else would say so.
     claiming_agents: usize,
     /// Of those, the Agents a rollout act would actually move — what it would release to them
-    /// differs from what their assignment pins (SRV-deployments-and-pinned-rollouts §9). Zero here with a non-zero
-    /// `claiming_agents` means everyone in the channel already holds it: nothing to do, and nothing
-    /// wrong.
+    /// differs from what their assignment pins (SRV-deployments-and-pinned-rollouts §9). Zero here
+    /// with a non-zero `claiming_agents` means everyone in the channel already holds it: nothing to
+    /// do, and nothing wrong.
     targeted_agents: usize,
-    /// Agents this channel matches that **another Deployment matches too**. They are offered nothing
-    /// new until an operator narrows a Selector, and they are not in `claiming_agents`.
+    /// Agents this channel matches that **another Deployment matches too**. They are offered
+    /// nothing new until an operator narrows a Selector, and they are not in `claiming_agents`.
     conflicting_agents: usize,
 }
 
@@ -164,14 +165,15 @@ pub(super) async fn get_deployment(
 
 /// Creates a Deployment, or replaces the channel it aims at.
 ///
-/// **This distributes nothing** (SRV-deployments-and-pinned-rollouts). Saving is saving; the rollout act is its own press,
-/// and until it happens no Agent is offered anything new.
+/// **This distributes nothing** (SRV-deployments-and-pinned-rollouts). Saving is saving; the
+/// rollout act is its own press, and until it happens no Agent is offered anything new.
 ///
 /// The Selector must name at least one pair. There is deliberately no fleet-wide default: an Agent
-/// belongs to at most one Deployment, so an empty Selector would collide with every other channel the
-/// moment a second one exists — and it is what a forgotten field looks like. Channels are a partition
-/// over an attribute every Agent carries (`channel = "stable"`), set at provisioning or as a Server
-/// label (SRV-fleet-record-agents-hosts), because a Selector is equality and cannot express "not".
+/// belongs to at most one Deployment, so an empty Selector would collide with every other channel
+/// the moment a second one exists — and it is what a forgotten field looks like. Channels are a
+/// partition over an attribute every Agent carries (`channel = "stable"`), set at provisioning or
+/// as a Server label (SRV-fleet-record-agents-hosts), because a Selector is equality and cannot
+/// express "not".
 #[utoipa::path(
     put,
     path = "/api/v1/deployments/{name}",
@@ -199,8 +201,9 @@ pub(super) async fn put_deployment(
 }
 
 /// Deletes a Deployment — refused with `409` while an Agent's assignment names it, saying how many
-/// (SRV-deployments-and-pinned-rollouts §12). Rolling those Agents out through another Deployment, or forgetting them,
-/// comes first. Nothing is uninstalled either way (SRV-deployments-and-pinned-rollouts).
+/// (SRV-deployments-and-pinned-rollouts §12). Rolling those Agents out through another Deployment,
+/// or forgetting them, comes first. Nothing is uninstalled either way
+/// (SRV-deployments-and-pinned-rollouts).
 #[utoipa::path(
     delete,
     path = "/api/v1/deployments/{name}",
@@ -227,8 +230,9 @@ pub(super) async fn delete_deployment(
     }
 }
 
-/// Re-aims a Deployment. Editable in every state (SRV-deployments-and-pinned-rollouts §11) — moving a channel is how a
-/// rollout proceeds. It changes whom the *next* act would reach, never a running offer.
+/// Re-aims a Deployment. Editable in every state (SRV-deployments-and-pinned-rollouts §11) — moving
+/// a channel is how a rollout proceeds. It changes whom the *next* act would reach, never a running
+/// offer.
 #[utoipa::path(
     put,
     path = "/api/v1/deployments/{name}/selector",
@@ -306,8 +310,9 @@ pub(super) async fn put_deployment_package(
     }
 }
 
-/// Takes a Package out of a Deployment. Editable in every state (SRV-deployments-and-pinned-rollouts §11): an Agent
-/// already released keeps the Package its assignment pins until the next press, which drops it.
+/// Takes a Package out of a Deployment. Editable in every state
+/// (SRV-deployments-and-pinned-rollouts §11): an Agent already released keeps the Package its
+/// assignment pins until the next press, which drops it.
 #[utoipa::path(
     delete,
     path = "/api/v1/deployments/{name}/packages/{agent_type}/{version}",
@@ -371,9 +376,9 @@ pub(super) async fn uninstall_deployment_package(
     }
 }
 
-/// Puts a Configuration into a Deployment (SRV-deployments-and-pinned-rollouts §5). A Configuration may sit in several
-/// Deployments; holding it already is the same request arriving twice. **This distributes
-/// nothing**: the Agents of the channel see it waiting until the next press.
+/// Puts a Configuration into a Deployment (SRV-deployments-and-pinned-rollouts §5). A Configuration
+/// may sit in several Deployments; holding it already is the same request arriving twice. **This
+/// distributes nothing**: the Agents of the channel see it waiting until the next press.
 #[utoipa::path(
     put,
     path = "/api/v1/deployments/{name}/configurations/{configuration}",
@@ -399,9 +404,9 @@ pub(super) async fn put_deployment_configuration(
     }
 }
 
-/// Takes a Configuration out of a Deployment. Editable in every state (SRV-deployments-and-pinned-rollouts §11): an
-/// Agent already released keeps the revision its assignment pins until the next press, which drops
-/// it from the Agent's map.
+/// Takes a Configuration out of a Deployment. Editable in every state
+/// (SRV-deployments-and-pinned-rollouts §11): an Agent already released keeps the revision its
+/// assignment pins until the next press, which drops it from the Agent's map.
 #[utoipa::path(
     delete,
     path = "/api/v1/deployments/{name}/configurations/{configuration}",
@@ -433,7 +438,8 @@ pub(super) struct ReplaceQuery {
     replace: Option<bool>,
 }
 
-/// Rolls a Deployment out to **every Agent it claims and would move** (SRV-deployments-and-pinned-rollouts §9).
+/// Rolls a Deployment out to **every Agent it claims and would move**
+/// (SRV-deployments-and-pinned-rollouts §9).
 ///
 /// **This is the moment the fleet changes.** Each such Agent's assignment is replaced with this
 /// channel's release, pinned as of this press: the Package it holds for the Agent's type, if that

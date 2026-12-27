@@ -46,9 +46,9 @@ impl AuditExportConfig {
     }
 }
 
-/// The `[database.postgres]` section (SRV-state-stores-contract-pair §24): the one database that keeps the records,
-/// and how the Server reaches it. Every setting of the connection is here and nowhere else; the
-/// Server reads no `PG*` variable that would change one.
+/// The `[database.postgres]` section (SRV-state-stores-contract-pair §24): the one database that
+/// keeps the records, and how the Server reaches it. Every setting of the connection is here and
+/// nowhere else; the Server reads no `PG*` variable that would change one.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PostgresConfig {
@@ -118,13 +118,14 @@ impl PostgresConfig {
 /// is placed under its name with, so no larger artifact can be stored.
 pub(crate) const LARGEST_COPY: u64 = 5 * 1024 * 1024 * 1024;
 
-/// The `[blobs.s3]` section (SRV-state-stores-contract-pair §16–§18): the one bucket that keeps the artifacts,
-/// and how the Server reaches it. Every setting of the connection is here and nowhere else; the
-/// Server reads no `AWS_*` variable that would change one.
+/// The `[blobs.s3]` section (SRV-state-stores-contract-pair §16–§18): the one bucket that keeps the
+/// artifacts, and how the Server reaches it. Every setting of the connection is here and nowhere
+/// else; the Server reads no `AWS_*` variable that would change one.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct S3BlobsConfig {
-    /// The store's URL, `https://`; `http://` only to 127.0.0.1 or ::1 (SRV-state-stores-contract-pair §17).
+    /// The store's URL, `https://`; `http://` only to 127.0.0.1 or ::1
+    /// (SRV-state-stores-contract-pair §17).
     pub endpoint: String,
     /// The bucket. The Server does not create it.
     pub bucket: String,
@@ -245,5 +246,6 @@ fn default_postgres_tls() -> bool {
     true
 }
 
-/// The connections an instance's pool holds at most, by default (SRV-state-stores-contract-pair §24).
+/// The connections an instance's pool holds at most, by default
+/// (SRV-state-stores-contract-pair §24).
 pub const DEFAULT_POOL_SIZE: usize = 16;

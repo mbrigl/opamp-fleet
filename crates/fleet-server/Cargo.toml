@@ -39,14 +39,15 @@ hivevm-tls.workspace = true
 hivevm-transport = { workspace = true, features = ["server"] }
 # The identifier of a command the Server gives an Agent, a UUID v7 (opamp-spec v0.21.0).
 uuid.workspace = true
-# The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
+# The PKCS#11 primitives the Server and the operator program share
+# (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-crates-cut-by-concern §7).
 hivevm-pki = { workspace = true, features = ["issue"] }
 # The private directories of the file store (DEV-crates-cut-by-concern §4).
 hivevm-nofollow.workspace = true
-# Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
-# dependency the Client already builds on, promoted from dev-only.
+# Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) —
+# the same workspace dependency the Client already builds on, promoted from dev-only.
 futures-util.workspace = true
 tokio.workspace = true
 axum.workspace = true
@@ -64,8 +65,9 @@ libc.workspace = true
 flate2.workspace = true
 base64.workspace = true
 constant_time_eq.workspace = true
-# SEC-admission-bootstrap-ca-optional: which CA issued the certificate a connection carries — the client CA's member, or the
-# bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
+# SEC-admission-bootstrap-ca-optional: which CA issued the certificate a connection carries — the
+# client CA's member, or the bootstrap CA's enrolling host. The parser rcgen itself uses, already in
+# the tree.
 x509-parser = { workspace = true, features = ["verify"] }
 # The configuration the listener of `hivevm-transport` serves with
 # (DEV-shared-communication-libraries).

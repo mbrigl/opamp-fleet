@@ -98,8 +98,8 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// The file is the scheme SEC-enrolment-bootstrap-or-token §4 names: PBES2 with AES-256 and a SHA-256 MAC, at
-    /// 600 000 iterations.
+    /// The file is the scheme SEC-enrolment-bootstrap-or-token §4 names: PBES2 with AES-256 and a
+    /// SHA-256 MAC, at 600 000 iterations.
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_sealed_file_is_pbes2_with_aes_256_and_a_sha_256_mac() {

@@ -1,5 +1,5 @@
-//! `server migrate` (SRV-state-stores-contract-pair §26): moves the state an older Server kept under `config_dir`
-//! and `packages_dir` into a new `data_dir`, once, while the Server is stopped.
+//! `server migrate` (SRV-state-stores-contract-pair §26): moves the state an older Server kept
+//! under `config_dir` and `packages_dir` into a new `data_dir`, once, while the Server is stopped.
 //!
 //! The Server reads no older layout; this is the one place that knows it, and it knows the layout
 //! the 0.5 releases wrote and no other. It copies and never moves, so the old directories stay as
@@ -16,7 +16,8 @@
 //!   signatures moved onto the entries, and a Package that was not carried leaves them, named.
 //! - **Configurations** keep their content; each loses its Selector, and is listed with the
 //!   Selector it had, for the operator to place in a Deployment. One without an Agent type is not
-//!   carried, because the Server refuses it at startup (SRV-deployments-and-pinned-rollouts §2): it is listed, and its
+//!   carried, because the Server refuses it at startup (SRV-deployments-and-pinned-rollouts §2): it
+//! is listed, and its
 //!   file stays in the old directory for the operator to save again with a type.
 //! - **Agents** are carried with their labels moved into the record. A Package released through a
 //!   Deployment stays assigned through it, while both were carried. A 0.5 Server released every
@@ -455,7 +456,8 @@ fn carry_packages(
                 continue;
             }
         };
-        // A version that is a token but not SemVer is carried over as read (PKG-versions-high-water-mark-floor §3):
+        // A version that is a token but not SemVer is carried over as read
+        // (PKG-versions-high-water-mark-floor §3):
         // the new Server keeps it, warns about it, and writes nothing to it.
         let id = match PackageId::load(&old.agent_type, &old.version) {
             Ok(id) => id,

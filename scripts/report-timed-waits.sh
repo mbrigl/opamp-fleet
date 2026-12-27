@@ -138,8 +138,8 @@ timed_candidates() {
 }
 
 # The candidates of each Rust file under crates/ the change adds to or modifies, as
-# 'path<TAB>line<TAB>kind<TAB>text': a file under 'crates/*/tests/' or a test path below 'src/' whole, any
-# other only in its #[cfg(test)] items.
+# 'path<TAB>line<TAB>kind<TAB>text': a file under 'crates/*/tests/' or a test path below 'src/'
+# whole, any other only in its #[cfg(test)] items.
 candidates=""
 while IFS= read -r path; do
   part=cfg

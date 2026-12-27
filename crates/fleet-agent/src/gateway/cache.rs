@@ -12,7 +12,8 @@
 //!   store holds them;
 //! - the **offers**: per `instance_uid`, the Server-hosted artifacts its last recorded
 //!   `packages_available` named, indexed by host;
-//! - the **held** artifacts, one file per stored copy under `<state_dir>/gateway-packages` beside the
+//! - the **held** artifacts, one file per stored copy under `<state_dir>/gateway-packages` beside
+//! the
 //!   store, which is none of them, verified
 //!   against the offered hash before it is renamed into place, and the room reserved for the
 //!   fetches in flight and counted for the files being deleted;
@@ -57,8 +58,9 @@ pub const ROUTE: &str = "/api/v1/packages/{agent_type}/{version}/file";
 /// What every offered path on the Server's download route begins with.
 const ROUTE_PREFIX: &str = "/api/v1/packages/";
 
-/// How many fetches run at a time (PKG-signed-packages-and-delivery §41): a rollout rarely offers more distinct
-/// artifacts at once, and each one holds a reservation of up to the per-artifact limit.
+/// How many fetches run at a time (PKG-signed-packages-and-delivery §41): a rollout rarely offers
+/// more distinct artifacts at once, and each one holds a reservation of up to the per-artifact
+/// limit.
 const CONCURRENT_FETCHES: usize = 4;
 
 /// The most `instance_uid`s bound at once, over all hosts (CLT-modes-and-gateway-bounds §15).
@@ -80,9 +82,10 @@ pub struct Artifact {
 
 impl Artifact {
     /// The artifact a relayed file names, when it is one the Server hosts: a path on its download
-    /// route (PKG-signed-packages-and-delivery). The Server offers every artifact as such a path. An absolute URL, which only
-    /// a foreign Server could send, is `None`: a downstream Client refuses it, since its only source
-    /// is its own origin, this Gateway. So is a hash that is no SHA-256 and could never verify.
+    /// route (PKG-signed-packages-and-delivery). The Server offers every artifact as such a path.
+    /// An absolute URL, which only a foreign Server could send, is `None`: a downstream Client
+    /// refuses it, since its only source is its own origin, this Gateway. So is a hash that is no
+    /// SHA-256 and could never verify.
     #[must_use]
     pub fn of(file: &DownloadableFile) -> Option<Artifact> {
         let url = &file.download_url;
@@ -285,8 +288,9 @@ impl Inner {
 }
 
 /// The artifacts to delete so that `need` more bytes fit within `capacity` beside `other` bytes
-/// already counted (PKG-signed-packages-and-delivery §45): those no current offer names first, then offered ones,
-/// each least recently used first. `None` when deleting every held artifact is not enough.
+/// already counted (PKG-signed-packages-and-delivery §45): those no current offer names first, then
+/// offered ones, each least recently used first. `None` when deleting every held artifact is not
+/// enough.
 fn victims(
     held: &HashMap<Vec<u8>, Held>,
     offered: &HashSet<Vec<u8>>,
@@ -310,7 +314,8 @@ fn victims(
 
 /// Why a fetch stored nothing.
 enum Failure {
-    /// Past the bound of PKG-signed-packages-and-delivery §45: remembered for the run, and not fetched again.
+    /// Past the bound of PKG-signed-packages-and-delivery §45: remembered for the run, and not
+    /// fetched again.
     TooLarge(u64),
     Other(String),
 }
@@ -606,9 +611,10 @@ enum Opened {
 }
 
 /// Opens the Gateway's directory `dir` without following a link, empties it of every artifact an
-/// earlier run left (PKG-signed-packages-and-delivery §45) and keeps the store, reads the bindings from it and
-/// rewrites it whole from what they are with `create` (CLT-modes-and-gateway-bounds §16). A store
-/// that cannot be read or rewritten is [`Opened::Unreadable`]: the Gateway does not rely on it.
+/// earlier run left (PKG-signed-packages-and-delivery §45) and keeps the store, reads the bindings
+/// from it and rewrites it whole from what they are with `create`
+/// (CLT-modes-and-gateway-bounds §16). A store that cannot be read or rewritten is
+/// [`Opened::Unreadable`]: the Gateway does not rely on it.
 fn open_dir(
     dir: &Path,
     create: fn(HeldDir, &[Change]) -> std::io::Result<Journal>,
@@ -679,8 +685,9 @@ pub fn log_unreadable(why: &str, store: &Path) {
 }
 
 impl PackageCache {
-    /// The cache of the Gateway `config` arms, its directory emptied of artifacts (PKG-signed-packages-and-delivery §45)
-    /// and its bindings read from the store (CLT-modes-and-gateway-bounds §16).
+    /// The cache of the Gateway `config` arms, its directory emptied of artifacts
+    /// (PKG-signed-packages-and-delivery §45) and its bindings read from the store
+    /// (CLT-modes-and-gateway-bounds §16).
     ///
     /// # Errors
     /// Returns an error when a directory left by an earlier run cannot be emptied. A store that
@@ -779,9 +786,10 @@ impl PackageCache {
     /// nothing is bound.
     ///
     /// The first half of a bind: [`PackageCache::written`] waits for the ticket of a
-    /// [`Begun::Writing`], and [`PackageCache::finish_bind`] decides. A report for an `instance_uid`
-    /// bound to another host, or one that could not be bound, is logged and [`Begun::Refused`].
-    /// Beside it, the `instance_uid`s whose bindings made room, whichever the answer.
+    /// [`Begun::Writing`], and [`PackageCache::finish_bind`] decides. A report for an
+    /// `instance_uid` bound to another host, or one that could not be bound, is logged and
+    /// [`Begun::Refused`]. Beside it, the `instance_uid`s whose bindings made room, whichever the
+    /// answer.
     pub fn begin_bind(
         &self,
         uid: InstanceUid,
@@ -1312,9 +1320,9 @@ impl PackageCache {
     }
 
     /// Reserves `need` bytes for the fetch of `hash`, deleting held artifacts to make room
-    /// (PKG-signed-packages-and-delivery §45). Files whose deletion failed before are deleted again first. The
-    /// victims are chosen under the lock and deleted after it is released; until they are gone
-    /// they stay counted.
+    /// (PKG-signed-packages-and-delivery §45). Files whose deletion failed before are deleted again
+    /// first. The victims are chosen under the lock and deleted after it is released; until they
+    /// are gone they stay counted.
     async fn reserve(&self, hash: &[u8], need: u64) -> Result<(), String> {
         let retry: Vec<(PathBuf, u64)> = {
             let mut inner = self.inner();
@@ -1389,8 +1397,8 @@ impl PackageCache {
         let config = self.config.clone();
         let path = artifact.path.clone();
         // This Gateway's own certificate to its Server's origin, as every Client's download
-        // (PKG-signed-packages-and-delivery §51), and no offered headers. The material is read from disk, so off the
-        // async workers.
+        // (PKG-signed-packages-and-delivery §51), and no offered headers. The material is read from
+        // disk, so off the async workers.
         let (url, origin, identified) = tokio::task::spawn_blocking(move || {
             let url = crate::packages::resolve_url(&path, &config.endpoint)?;
             let origin = crate::packages::ServerOrigin::new(&config)?;
@@ -1493,7 +1501,8 @@ impl PackageCache {
         }
     }
 
-    /// Logs one refused download request, aggregated per host (PKG-signed-packages-and-delivery §44).
+    /// Logs one refused download request, aggregated per host
+    /// (PKG-signed-packages-and-delivery §44).
     fn log_refusal(&self, host: Option<&str>, serial: Option<&str>, path: &str) {
         let host = host.unwrap_or("none");
         let serial = serial.unwrap_or("none");
@@ -1558,7 +1567,8 @@ pub struct Downloads {
     /// Tells an enrolling peer, which is served no download, from a member
     /// (CLT-modes-and-gateway-bounds §24).
     pub members: crate::gateway::Members,
-    /// The downstream hosts' buckets, which every download request takes a token from (CLT-modes-and-gateway-bounds).
+    /// The downstream hosts' buckets, which every download request takes a token from
+    /// (CLT-modes-and-gateway-bounds).
     pub rate: Arc<crate::gateway::rate::HostRate>,
     /// Where the route counts its answers and refusals (CLT-client-measures).
     pub counts: &'static crate::observability::telemetry::GatewayCounts,
@@ -1597,8 +1607,8 @@ fn store_unreadable() -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, STORE_UNREADABLE).into_response()
 }
 
-/// The answer to a download past the host's rate limit, as the Server gives it (SEC-tls13-transports-bounded §45,
-/// CLT-modes-and-gateway-bounds §30).
+/// The answer to a download past the host's rate limit, as the Server gives it
+/// (SEC-tls13-transports-bounded §45, CLT-modes-and-gateway-bounds §30).
 fn over_rate() -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -1861,7 +1871,8 @@ mod tests {
     }
 
     /// Every path on the Server's own download route with a SHA-256 is an artifact the Gateway
-    /// caches; an absolute URL is not, whichever host it names (PKG-signed-packages-and-delivery §42).
+    /// caches; an absolute URL is not, whichever host it names
+    /// (PKG-signed-packages-and-delivery §42).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn only_a_path_on_the_servers_route_is_cached() {

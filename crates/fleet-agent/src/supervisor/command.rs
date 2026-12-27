@@ -1,7 +1,7 @@
-//! The `command` plugin: the example Custom Supervisor (CLT-plugins-act-through-the-core). It brings a Foreign Agent —
-//! any process started by a command-line invocation — under management: spawned as configured,
-//! restarted when a remote configuration arrives (the files land in the Supervisor's
-//! `config/` directory for the process to re-read), health derived from the outside.
+//! The `command` plugin: the example Custom Supervisor (CLT-plugins-act-through-the-core). It
+//! brings a Foreign Agent — any process started by a command-line invocation — under management:
+//! spawned as configured, restarted when a remote configuration arrives (the files land in the
+//! Supervisor's `config/` directory for the process to re-read), health derived from the outside.
 
 use std::collections::BTreeMap;
 
@@ -30,17 +30,19 @@ struct CommandSettings {
     /// 2.0.0 version in its output becomes the Agent's `service.version`. A Foreign Agent's
     /// version flag is its own convention — hence opt-in, unlike the Collector's.
     ///
-    /// They are also this kind's **preflight** (CLT-plugins-act-through-the-core §33): a package's staged program is run with
-    /// them before the running one is stopped, and a non-zero exit refuses the package with the
-    /// program's own message. Same arguments, same contract — a check that is cheap and touches
-    /// no state — asked where a refusal costs nothing rather than after the swap.
+    /// They are also this kind's **preflight** (CLT-plugins-act-through-the-core §33): a package's
+    /// staged program is run with them before the running one is stopped, and a non-zero exit
+    /// refuses the package with the program's own message. Same arguments, same contract — a check
+    /// that is cheap and touches no state — asked where a refusal costs nothing rather than after
+    /// the swap.
     #[serde(default)]
     version_args: Option<Vec<String>>,
 }
 
-/// The keys this kind does not take (CLT-plugins-act-through-the-core), each with what answers it. Refused by name rather
-/// than met with serde's "unknown field", because a block carrying one expects a Client that needs
-/// it, and the operator deleting the line deserves to be told where the value went.
+/// The keys this kind does not take (CLT-plugins-act-through-the-core), each with what answers it.
+/// Refused by name rather than met with serde's "unknown field", because a block carrying one
+/// expects a Client that needs it, and the operator deleting the line deserves to be told where the
+/// value went.
 const RETIRED: &[(&str, &str)] = &[
     (
         "working_dir",
@@ -114,8 +116,9 @@ impl Instance for CommandInstance {
 mod tests {
     use super::*;
 
-    /// `command` is gone from these settings — the core resolves it (CLT-plugins-act-through-the-core) — so a block that
-    /// still carries it here would be an unknown key, which is exactly what must fail.
+    /// `command` is gone from these settings — the core resolves it
+    /// (CLT-plugins-act-through-the-core) — so a block that still carries it here would be an
+    /// unknown key, which is exactly what must fail.
     #[test]
     fn settings_parse_strictly() {
         let table: toml::Table = toml::from_str(
@@ -135,10 +138,10 @@ mod tests {
         assert!(typo.try_into::<CommandSettings>().is_err());
     }
 
-    /// The two keys CLT-supervisor-set-and-log-level retires are refused by name, on both sides of the seam: at startup,
-    /// and in an offered Supervisor set before any running process is touched (CLT-supervisor-set-and-log-level). Each
-    /// message says what supplies the value now, because a block carrying one was written against
-    /// a Client that took it.
+    /// The two keys CLT-supervisor-set-and-log-level retires are refused by name, on both sides of
+    /// the seam: at startup, and in an offered Supervisor set before any running process is touched
+    /// (CLT-supervisor-set-and-log-level). Each message says what supplies the value now, because a
+    /// block carrying one was written against a Client that took it.
     /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_retired_keys_are_refused_by_name() {

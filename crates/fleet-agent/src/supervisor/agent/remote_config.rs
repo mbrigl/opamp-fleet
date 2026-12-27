@@ -1,5 +1,5 @@
-//! The remote configuration channel (CLT-plugins-act-through-the-core): a received configuration applied or handed to
-//! the process adapter, and its outcome reported.
+//! The remote configuration channel (CLT-plugins-act-through-the-core): a received configuration
+//! applied or handed to the process adapter, and its outcome reported.
 
 use hivevm_opamp::proto::{AgentRemoteConfig, RemoteConfigStatus, RemoteConfigStatuses};
 use tracing::{debug, error, info, warn};
@@ -13,12 +13,13 @@ impl AgentState {
     }
 
     /// The verdict on an apply — the process adapter's for a Supervisor-backed Agent, the
-    /// Engine's Supervisor-set apply for the self-Agent (CLT-supervisor-set-and-log-level): closes the `APPLYING` →
-    /// `APPLIED`/`FAILED` lifecycle (goal 4, end to end).
+    /// Engine's Supervisor-set apply for the self-Agent (CLT-supervisor-set-and-log-level): closes
+    /// the `APPLYING` → `APPLIED`/`FAILED` lifecycle (goal 4, end to end).
     ///
     /// A verdict on a hash other than the one the status holds is on an offer the status has
     /// moved past, to one applying or one that failed before its hand-over: it leaves the status
-    /// as it is, so the Server's offer of the held hash again stays a repeat (CLT-supervisor-set-and-log-level §15).
+    /// as it is, so the Server's offer of the held hash again stays a repeat
+    /// (CLT-supervisor-set-and-log-level §15).
     pub fn config_applied(&mut self, hash: Vec<u8>, result: Result<(), String>) {
         let held = self.protocol.remote_config_status();
         if held.is_some_and(|held| held.last_remote_config_hash != hash) {
@@ -26,7 +27,8 @@ impl AgentState {
             return;
         }
         // The self-Agent's offer is persisted only now, on success: its hash is what a restarted
-        // Client reports as applied, and that must never get ahead of the file (CLT-plugins-act-through-the-core).
+        // Client reports as applied, and that must never get ahead of the file
+        // (CLT-plugins-act-through-the-core).
         if let Some(applying) = self.applying.take() {
             if result.is_ok() && applying.config_hash == hash {
                 match self.storage.store_remote_config(&applying) {
@@ -71,9 +73,10 @@ impl AgentState {
 
     /// An offer of the hash this Agent is applying or has applied is a report, not an apply
     /// (CLT-supervisor-set-and-log-level §15):
-    /// the status it holds is owed again and nothing is stored, handed over or restarted. A Server answers a heartbeat that crossed its push with the offer again, so
-    /// one offer arriving twice is the normal case. A hash whose apply `FAILED` is not held this
-    /// way and is applied again. Returns whether `hash` was such a repeat.
+    /// the status it holds is owed again and nothing is stored, handed over or restarted. A Server
+    /// answers a heartbeat that crossed its push with the offer again, so one offer arriving twice
+    /// is the normal case. A hash whose apply `FAILED` is not held this way and is applied again.
+    /// Returns whether `hash` was such a repeat.
     pub(super) fn report_a_repeated_offer(&mut self, hash: &[u8]) -> bool {
         let Some(held) = self.protocol.remote_config_status() else {
             return false;
@@ -95,9 +98,9 @@ impl AgentState {
     ///
     /// For a Supervisor-backed Agent the entry files are stored now — the process adapter is
     /// pointed at them — and the apply is handed over as pending. The self-Agent's configuration
-    /// is its Supervisor set (CLT-supervisor-set-and-log-level): it is left pending for the Engine's apply and stored
-    /// only once that succeeded, so a restart mid-apply reports nothing as applied and the
-    /// Server offers again.
+    /// is its Supervisor set (CLT-supervisor-set-and-log-level): it is left pending for the
+    /// Engine's apply and stored only once that succeeded, so a restart mid-apply reports nothing
+    /// as applied and the Server offers again.
     pub(super) fn apply(&mut self, config: &AgentRemoteConfig) {
         let status = if self.local.managed {
             match self.storage.store_remote_config(config) {

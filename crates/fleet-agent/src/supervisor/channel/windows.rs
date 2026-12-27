@@ -1028,9 +1028,10 @@ mod tests {
         (id_rx.recv().expect("its id"), end, joined)
     }
 
-    /// Not a test of its own: what [`a_second_service_listens_only_once_closed_to_the_process_account`]
-    /// runs in a process of its own, as the second service's program would, since closing a
-    /// process cannot be undone for the rest of it.
+    /// Not a test of its own: what
+    /// [`a_second_service_listens_only_once_closed_to_the_process_account`] runs in a process of
+    /// its own, as the second service's program would, since closing a process cannot be undone for
+    /// the rest of it.
     #[test]
     #[ignore = "run in a process of its own by a_second_service_listens_only_once_closed_to_the_process_account"]
     fn close_and_listen_as_the_second_service_would() {

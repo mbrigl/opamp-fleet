@@ -159,8 +159,8 @@ pub struct AgentRecord {
     /// runtime-only. An Agent that answers the demand without the map is not asked again for the
     /// same hash, or every answer would draw the next demand.
     pub components_demanded: Option<Vec<u8>>,
-    /// The outcome of the last connection-settings offer this Agent reported (SEC-connection-settings-never-plaintext); its
-    /// hash is what gates re-offering.
+    /// The outcome of the last connection-settings offer this Agent reported
+    /// (SEC-connection-settings-never-plaintext); its hash is what gates re-offering.
     pub connection_settings_status: Option<ConnectionSettingsStatus>,
     /// The package statuses this Agent last reported (PKG-signed-packages-and-delivery); the
     /// `server_provided_all_packages_hash` inside is what gates re-offering packages.
@@ -178,11 +178,13 @@ pub struct AgentRecord {
     /// of one it did not is what it loaded, which on a shared store another instance may have
     /// written since.
     pub heard: bool,
-    /// The operator's labels for this Agent (SRV-fleet-record-agents-hosts), part of its persisted record (SRV-fleet-record-agents-hosts §21):
+    /// The operator's labels for this Agent (SRV-fleet-record-agents-hosts), part of its persisted
+    /// record (SRV-fleet-record-agents-hosts §21):
     /// they follow a re-key and leave with a forget.
     pub labels: BTreeMap<String, String>,
-    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16): its own on a direct connection,
-    /// the Gateway's behind one. For the fleet view and label inheritance; it grants nothing.
+    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16): its own on a
+    /// direct connection, the Gateway's behind one. For the fleet view and label inheritance; it
+    /// grants nothing.
     pub host: Option<String>,
     /// The certificate, naming no host, that the connection carrying it presented — runtime-only.
     /// It is that connection's peer where `host` is none
@@ -194,10 +196,11 @@ pub struct AgentRecord {
     /// (SRV-instances-share-one-database §13);
     /// `None` for what this Server holds in memory.
     pub holder: Option<crate::domain::agent_store::Holder>,
-    /// What the operator's last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6). **Every offer
-    /// is composed from this**; matching only proposes. Written by the rollout acts, persisted like
-    /// `restart_pending` — operator intent that survives a restart (SRV-fleet-record-agents-hosts). `None` is what it
-    /// says: nothing has been rolled out.
+    /// What the operator's last rollout released to this Agent
+    /// (SRV-deployments-and-pinned-rollouts §6). **Every offer is composed from this**; matching
+    /// only proposes. Written by the rollout acts, persisted like `restart_pending` — operator
+    /// intent that survives a restart (SRV-fleet-record-agents-hosts). `None` is what it says:
+    /// nothing has been rolled out.
     pub assignment: Option<Assignment>,
 }
 
@@ -205,8 +208,9 @@ pub struct AgentRecord {
 static NO_CONFIGURATIONS: BTreeMap<String, String> = BTreeMap::new();
 
 impl AgentRecord {
-    /// What a Selector is matched against (SRV-fleet-record-agents-hosts §18): the Host's values, what the Agent
-    /// reported, its own labels and its Client Agent's, each key from the first that has it.
+    /// What a Selector is matched against (SRV-fleet-record-agents-hosts §18): the Host's values,
+    /// what the Agent reported, its own labels and its Client Agent's, each key from the first that
+    /// has it.
     ///
     /// Borrowed when it adds nothing to the report, which is the overwhelming majority of Agents —
     /// labelling should cost the fleet view nothing on the hosts nobody has labelled.
@@ -246,10 +250,11 @@ impl AgentRecord {
             .map_or(&NO_CONFIGURATIONS, |a| &a.configurations)
     }
 
-    /// What this Agent last reported as installed, per package name (SRV-deployments-and-pinned-rollouts): the versions
-    /// the upgrade test measures a Package against. A package reported with an empty
-    /// `agent_has_version` — offered, not yet installed — carries no version and is left out, so
-    /// it reads as "nothing installed under that name" rather than as an unorderable value.
+    /// What this Agent last reported as installed, per package name
+    /// (SRV-deployments-and-pinned-rollouts): the versions the upgrade test measures a Package
+    /// against. A package reported with an empty `agent_has_version` — offered, not yet installed —
+    /// carries no version and is left out, so it reads as "nothing installed under that name"
+    /// rather than as an unorderable value.
     fn installed_package_versions(&self) -> InstalledVersions {
         self.package_statuses
             .iter()
@@ -259,8 +264,8 @@ impl AgentRecord {
             .collect()
     }
 
-    /// What of this record survives a restart (SRV-fleet-record-agents-hosts): everything report-derived or
-    /// operator-queued, never what a live connection knows.
+    /// What of this record survives a restart (SRV-fleet-record-agents-hosts): everything
+    /// report-derived or operator-queued, never what a live connection knows.
     /// Where it is connected, as a presence batch writes it.
     /// What its derived values come from
     /// (API-lists-paged-by-cursor §8).
@@ -305,8 +310,8 @@ impl AgentRecord {
     }
 
     /// A restored record is **disconnected with no owning connection** until live evidence says
-    /// otherwise — connectedness is runtime-only (SRV-fleet-record-agents-hosts). Its placement is derived once the
-    /// fleet is whole.
+    /// otherwise — connectedness is runtime-only (SRV-fleet-record-agents-hosts). Its placement is
+    /// derived once the fleet is whole.
     fn from_persisted(persisted: PersistedAgent) -> AgentRecord {
         AgentRecord {
             sequence_num: persisted.sequence_num,
@@ -348,7 +353,8 @@ pub enum RestartError {
     Storage(String),
 }
 
-/// Why forgetting an Agent was refused (`DELETE /api/v1/agents/{uid}`, SRV-fleet-record-agents-hosts).
+/// Why forgetting an Agent was refused (`DELETE /api/v1/agents/{uid}`,
+/// SRV-fleet-record-agents-hosts).
 pub enum ForgetError {
     /// No Agent of that identity is known.
     UnknownAgent,
@@ -385,8 +391,8 @@ pub enum DeleteError {
     Storage(String),
 }
 
-/// The one `OpAMPConnectionSettings` this Server offers (SEC-connection-settings-never-plaintext), precompiled from the
-/// `[connection_offer]` section with the hash that gates its delivery.
+/// The one `OpAMPConnectionSettings` this Server offers (SEC-connection-settings-never-plaintext),
+/// precompiled from the `[connection_offer]` section with the hash that gates its delivery.
 pub struct ConnectionOffer {
     settings: OpAmpConnectionSettings,
 }
@@ -396,9 +402,9 @@ pub struct ConnectionOffer {
 /// ride, and hashed with them: one offer, one hash, one acknowledgement.
 ///
 /// A field here is `Some` for every signal the section mentions, **including one it withdraws** —
-/// a destination whose endpoint is empty (CLT-client-measures). That is why a withdrawal counts as something
-/// to offer in [`is_empty`](Self::is_empty): it has to reach the Agent to take effect, and a
-/// Server that has it to say declares `OffersConnectionSettings` for it like any other offer.
+/// a destination whose endpoint is empty (CLT-client-measures). That is why a withdrawal counts as
+/// something to offer in [`is_empty`](Self::is_empty): it has to reach the Agent to take effect,
+/// and a Server that has it to say declares `OffersConnectionSettings` for it like any other offer.
 #[derive(Default, Clone)]
 pub struct TelemetryOffer {
     pub own_metrics: Option<TelemetryConnectionSettings>,
@@ -414,8 +420,8 @@ impl TelemetryOffer {
 
 impl ConnectionOffer {
     /// The offer of `settings`. Its hash is computed over the whole `ConnectionSettingsOffers` at
-    /// send time, because an offer carries telemetry destinations too (CLT-client-measures) and the Agent
-    /// acknowledges the message rather than any one part of it.
+    /// send time, because an offer carries telemetry destinations too (CLT-client-measures) and the
+    /// Agent acknowledges the message rather than any one part of it.
     pub fn new(settings: OpAmpConnectionSettings) -> Self {
         ConnectionOffer { settings }
     }
@@ -425,7 +431,8 @@ impl ConnectionOffer {
 // no context (SRV-groups-ranked-stores-behind-ports), so each stands here, and its methods stay
 // with the context that owns it.
 
-/// The Agents one Client presents (SRV-fleet-record-agents-hosts §19), as far as the Server can tell them apart.
+/// The Agents one Client presents (SRV-fleet-record-agents-hosts §19), as far as the Server can
+/// tell them apart.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Group {
     /// On a direct connection: the Agents arriving over the same Host.
@@ -436,8 +443,8 @@ pub enum Group {
 }
 
 /// What the Host an Agent arrived over and its Client Agent add to its effective description
-/// (SRV-fleet-record-agents-hosts §18 and §19). Derived from the records and the host register whenever either
-/// changes; never persisted.
+/// (SRV-fleet-record-agents-hosts §18 and §19). Derived from the records and the host register
+/// whenever either changes; never persisted.
 #[derive(Clone, Debug, Default)]
 pub struct Placement {
     /// The `fleet.host.*` values of the Host it arrived over directly; empty behind a Gateway.
@@ -452,8 +459,8 @@ pub struct Placement {
     pub ambiguous: bool,
 }
 
-/// Which Agents each [`Group`] holds (SRV-fleet-record-agents-hosts §19), so placing one Agent touches its group
-/// alone. Locked strictly after `fleet`, and only while it is held.
+/// Which Agents each [`Group`] holds (SRV-fleet-record-agents-hosts §19), so placing one Agent
+/// touches its group alone. Locked strictly after `fleet`, and only while it is held.
 #[derive(Default)]
 struct Groups(Mutex<HashMap<Group, HashSet<InstanceUid>>>);
 
@@ -484,8 +491,8 @@ struct PresenceWritten {
     /// The count of takes last answered for an Agent whose take since lost its answer, or 0 where
     /// this instance created its record: still the count this instance was last answered, so the
     /// shutdown flush writes the record under it, where the row names no holder and no take was
-    /// counted since (SRV-fleet-record-agents-hosts §2). No batch names this instance by it. A count answered since
-    /// in `takes` outranks it, so an answer leaves it as it is.
+    /// counted since (SRV-fleet-record-agents-hosts §2). No batch names this instance by it. A
+    /// count answered since in `takes` outranks it, so an answer leaves it as it is.
     before_lost: HashMap<InstanceUid, u64>,
     generations: HashMap<InstanceUid, u64>,
     generation: u64,
@@ -533,9 +540,10 @@ struct Backoff {
     wait: u32,
 }
 
-/// The package store and the Deployments that release from it (PKG-signed-packages-and-delivery). Every `download_url`
-/// is a path the Client resolves against its own endpoint — the Agent plane, where the download
-/// is served behind the same handshake as `/v1/opamp` (PKG-signed-packages-and-delivery).
+/// The package store and the Deployments that release from it (PKG-signed-packages-and-delivery).
+/// Every `download_url` is a path the Client resolves against its own endpoint — the Agent plane,
+/// where the download is served behind the same handshake as `/v1/opamp`
+/// (PKG-signed-packages-and-delivery).
 pub struct PackageOffering {
     store: PackageStore,
     deployments: DeploymentStore,
@@ -581,7 +589,8 @@ impl PlaneName {
 /// WebSocket loops subscribe to.
 pub struct AppState {
     fleet: Mutex<HashMap<InstanceUid, AgentRecord>>,
-    /// Where Agent records survive a restart (SRV-fleet-record-agents-hosts) — the port, never a concrete backend:
+    /// Where Agent records survive a restart (SRV-fleet-record-agents-hosts) — the port, never a
+    /// concrete backend:
     /// the filesystem adapter is merely what [`AppState::new`] wires by default.
     agent_store: Box<dyn AgentStore>,
     /// What this instance keeps of each Agent beside its record and its group, dropped by a forget
@@ -593,32 +602,35 @@ pub struct AppState {
     push: watch::Sender<u64>,
     /// Hands every WebSocket connection its identity for the duplicate detection.
     next_conn: AtomicU64,
-    /// The connection settings offered to the fleet (SEC-connection-settings-never-plaintext); `None` offers nothing and leaves
-    /// `OffersConnectionSettings` undeclared.
+    /// The connection settings offered to the fleet (SEC-connection-settings-never-plaintext);
+    /// `None` offers nothing and leaves `OffersConnectionSettings` undeclared.
     connection_offer: Option<ConnectionOffer>,
-    /// The packages offered to the fleet (PKG-signed-packages-and-delivery); `None` offers nothing and leaves
-    /// `OffersPackages` undeclared.
+    /// The packages offered to the fleet (PKG-signed-packages-and-delivery); `None` offers nothing
+    /// and leaves `OffersPackages` undeclared.
     packages: Option<PackageOffering>,
-    /// The authority that signs Agent CSRs (SEC-admission-bootstrap-ca-optional); `None` signs nothing and leaves
-    /// `AcceptsConnectionSettingsRequest` undeclared.
+    /// The authority that signs Agent CSRs (SEC-admission-bootstrap-ca-optional); `None` signs
+    /// nothing and leaves `AcceptsConnectionSettingsRequest` undeclared.
     client_ca: Option<Box<dyn CertificateSigner>>,
-    /// The enrolment window and its queue (SEC-admission-bootstrap-ca-optional); `None` while `[enrolment]` is not set, and no
-    /// host enrols.
+    /// The enrolment window and its queue (SEC-admission-bootstrap-ca-optional); `None` while
+    /// `[enrolment]` is not set, and no host enrols.
     enrolment: Option<Arc<Enrolment>>,
-    /// The bootstrap certificates the Server issued (SEC-enrolment-bootstrap-or-token); `None` while `[enrolment]` is not
-    /// set.
+    /// The bootstrap certificates the Server issued (SEC-enrolment-bootstrap-or-token); `None`
+    /// while `[enrolment]` is not set.
     bootstrap: Option<Arc<crate::trust::bootstrap::BootstrapCertificates>>,
     /// The enrolment tokens (SEC-enrolment-bootstrap-or-token); `None` while
     /// `[enrolment] token_listen` is not set.
     enrolment_tokens: Option<Arc<crate::trust::enrolment_token::EnrolmentTokens>>,
-    /// What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional); `None` only where a test serves
-    /// without it.
+    /// What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional); `None`
+    /// only where a test serves without it.
     revocations: Option<Arc<Revocations>>,
-    /// The floor of each Agent type (PKG-versions-high-water-mark-floor); `None` only where a test serves without it.
+    /// The floor of each Agent type (PKG-versions-high-water-mark-floor); `None` only where a test
+    /// serves without it.
     floors: Option<Arc<crate::domain::floors::PackageFloors>>,
-    /// The audit record every security decision goes to (SEC-audit-records-chained); `None` only in tests.
+    /// The audit record every security decision goes to (SEC-audit-records-chained); `None` only in
+    /// tests.
     audit: Option<Arc<dyn Audit>>,
-    /// How often an admitted peer may be heard (SEC-tls13-transports-bounded); `None` only in tests.
+    /// How often an admitted peer may be heard (SEC-tls13-transports-bounded); `None` only in
+    /// tests.
     agent_rate: Option<Arc<crate::trust::agent_rate::AgentRate>>,
     /// When an Agent is heard from, and how long ago that was.
     clock: Box<dyn Clock>,
@@ -626,26 +638,28 @@ pub struct AppState {
     telemetry_offer: TelemetryOffer,
     /// The message size limit both transports enforce, in each direction (the Baseline's MUST).
     max_message_size: usize,
-    /// The largest package artifact the REST API accepts on upload (PKG-signed-packages-and-delivery) — a program, not a
-    /// message, so it is bounded separately and far more generously.
+    /// The largest package artifact the REST API accepts on upload
+    /// (PKG-signed-packages-and-delivery) — a program, not a message, so it is bounded separately
+    /// and far more generously.
     max_package_size: usize,
     /// The total size of all stored artifacts the REST API keeps before it refuses a new upload
-    /// (PKG-signed-packages-and-delivery): what bounds the store — and so the disk — against many uploads under distinct
-    /// names, where `max_package_size` bounds only one.
+    /// (PKG-signed-packages-and-delivery): what bounds the store — and so the disk — against many
+    /// uploads under distinct names, where `max_package_size` bounds only one.
     max_total_package_bytes: u64,
     /// The bytes of uploads still arriving, counted against `max_total_package_bytes` beside the
     /// stored artifacts, so uploads sent at once cannot pass the ceiling together.
     uploading_bytes: AtomicU64,
     /// How long an Agent that promised to report periodically may be silent before the fleet view
-    /// calls it stale (SRV-fleet-record-agents-hosts). Overridden by an offered heartbeat interval, which is the period
-    /// this Server actually asked for.
+    /// calls it stale (SRV-fleet-record-agents-hosts). Overridden by an offered heartbeat interval,
+    /// which is the period this Server actually asked for.
     stale_after: Duration,
     /// The most Agent records the fleet holds at once. A report bearing a new `instance_uid` past
     /// this ceiling is refused `Unavailable` rather than admitted, so a peer cycling fresh UIDs —
     /// each of which would pin an in-memory record and a persisted file — cannot exhaust memory or
-    /// disk (a self-asserted UID is free to mint, SEC-admission-bootstrap-ca-optional). Existing Agents keep reporting; only
-    /// growth past the ceiling is refused. The real defence against a flood is admission by client
-    /// certificate (SEC-admission-bootstrap-ca-optional); this is the backstop that bounds what an admitted peer can do.
+    /// disk (a self-asserted UID is free to mint, SEC-admission-bootstrap-ca-optional). Existing
+    /// Agents keep reporting; only growth past the ceiling is refused. The real defence against a
+    /// flood is admission by client certificate (SEC-admission-bootstrap-ca-optional); this is the
+    /// backstop that bounds what an admitted peer can do.
     max_agents: usize,
     /// How often an instance on a shared store writes the presence of the Agents it carries
     /// (SRV-fleet-record-agents-hosts §4); zero where the store keeps none.
@@ -658,7 +672,8 @@ pub struct AppState {
     /// is answered; unset where there is no lease.
     proof: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     /// The Agents forgotten while a WebSocket carried them, by that connection, until its loop
-    /// takes them and ends their session (SRV-fleet-record-agents-hosts §10). Locked strictly after `fleet`.
+    /// takes them and ends their session (SRV-fleet-record-agents-hosts §10). Locked strictly after
+    /// `fleet`.
     forgotten: Mutex<HashMap<ConnId, Vec<InstanceUid>>>,
     /// Each Agent's own lock, one of [`AGENT_LOCKS`] by its `instance_uid`. A report holds its
     /// Agent's from its start to its answer, across what it reads and writes in the store, and
@@ -695,7 +710,8 @@ impl AppState {
             );
         }
         // Every restored Agent comes back disconnected — what it last reported is knowledge,
-        // whether it is still there is not (SRV-fleet-record-agents-hosts) — and in the channel its labels put it in.
+        // whether it is still there is not (SRV-fleet-record-agents-hosts) — and in the channel its
+        // labels put it in.
         //
         // A record carrying no assignments is simply one nothing has been rolled out to. There is
         // no seed to run: the store this Server would have migrated from is not supported, so an
@@ -718,8 +734,8 @@ impl AppState {
         if !fleet.is_empty() {
             info!(agents = fleet.len(), "restored the fleet");
         }
-        // A rollout cut short leaves at most a revision no assignment references (SRV-state-stores-contract-pair §2);
-        // it is collected here, before anything is offered.
+        // A rollout cut short leaves at most a revision no assignment references
+        // (SRV-state-stores-contract-pair §2); it is collected here, before anything is offered.
         for config in configs.list() {
             configs.retain_only(
                 &config.name,
@@ -776,7 +792,8 @@ impl AppState {
         self.max_message_size
     }
 
-    /// Sets the largest package artifact the REST API accepts on upload (PKG-signed-packages-and-delivery).
+    /// Sets the largest package artifact the REST API accepts on upload
+    /// (PKG-signed-packages-and-delivery).
     #[must_use]
     pub fn with_max_package_size(mut self, limit: usize) -> Self {
         self.max_package_size = limit;
@@ -801,15 +818,16 @@ impl AppState {
         self.max_total_package_bytes
     }
 
-    /// Arms the connection-settings offer (SEC-connection-settings-never-plaintext); with it the Server declares
-    /// `OffersConnectionSettings`.
+    /// Arms the connection-settings offer (SEC-connection-settings-never-plaintext); with it the
+    /// Server declares `OffersConnectionSettings`.
     #[must_use]
     pub fn with_connection_offer(mut self, offer: Option<ConnectionOffer>) -> Self {
         self.connection_offer = offer;
         self
     }
 
-    /// Sets how long a heartbeating Agent may be silent before it reads as stale (SRV-fleet-record-agents-hosts).
+    /// Sets how long a heartbeating Agent may be silent before it reads as stale
+    /// (SRV-fleet-record-agents-hosts).
     #[must_use]
     pub fn with_stale_after(mut self, stale_after: Duration) -> Self {
         self.stale_after = stale_after;
@@ -904,15 +922,16 @@ impl AppState {
         self
     }
 
-    /// Arms enrolment (SEC-admission-bootstrap-ca-optional): a host with a bootstrap certificate may ask for its first one,
-    /// and an operator decides.
+    /// Arms enrolment (SEC-admission-bootstrap-ca-optional): a host with a bootstrap certificate
+    /// may ask for its first one, and an operator decides.
     #[must_use]
     pub fn with_enrolment(mut self, enrolment: Option<Arc<Enrolment>>) -> Self {
         self.enrolment = enrolment;
         self
     }
 
-    /// Arms the issuing of bootstrap certificates and their record (SEC-enrolment-bootstrap-or-token).
+    /// Arms the issuing of bootstrap certificates and their record
+    /// (SEC-enrolment-bootstrap-or-token).
     #[must_use]
     pub fn with_bootstrap(
         mut self,
@@ -1002,11 +1021,11 @@ impl AppState {
     }
 
     /// Records a connection that `plane` cut because its peer took what was written below the
-    /// write floor, as `write.stalled` with outcome `cut`: the peer address, the plane, and `write`,
-    /// `response` or `websocket`. A member is named by the host its certificate's `presented` facts
-    /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
-    /// handed over without waiting for it to be written, and aggregated as every refusal is
-    /// (SEC-tls13-transports-bounded §31).
+    /// write floor, as `write.stalled` with outcome `cut`: the peer address, the plane, and
+    /// `write`, `response` or `websocket`. A member is named by the host its certificate's
+    /// `presented` facts name, or by the certificate's serial and the role of the CA that issued
+    /// it. The entry is handed over without waiting for it to be written, and aggregated as every
+    /// refusal is (SEC-tls13-transports-bounded §31).
     pub(crate) fn write_stalled(
         &self,
         plane: PlaneName,
@@ -1047,8 +1066,8 @@ impl AppState {
         self.enrolment.as_ref()
     }
 
-    /// Arms package delivery (PKG-signed-packages-and-delivery); with a non-empty store the Server declares
-    /// `OffersPackages` and `AcceptsPackagesStatus`.
+    /// Arms package delivery (PKG-signed-packages-and-delivery); with a non-empty store the Server
+    /// declares `OffersPackages` and `AcceptsPackagesStatus`.
     #[must_use]
     pub fn with_packages(mut self, packages: Option<PackageOffering>) -> Self {
         self.packages = packages;
@@ -1060,7 +1079,8 @@ impl AppState {
         self.packages.as_ref().map(PackageOffering::store)
     }
 
-    /// Read access to the Deployment store, armed with the package store (PKG-signed-packages-and-delivery).
+    /// Read access to the Deployment store, armed with the package store
+    /// (PKG-signed-packages-and-delivery).
     pub fn deployment_store(&self) -> Option<&DeploymentStore> {
         self.packages.as_ref().map(PackageOffering::deployments)
     }
@@ -1071,11 +1091,12 @@ impl AppState {
     /// declared one never hollow.
     fn capabilities(&self) -> u64 {
         let mut caps = SERVER_CAPABILITIES;
-        // All three ways a `ConnectionSettingsOffers` leaves this Server (SEC-connection-settings-never-plaintext §3): the
-        // standing `[connection_offer]`, the own-telemetry destinations of `[telemetry_offer]`, and
-        // the certificate a `[client_ca]` issues in answer to a CSR — which travels as an ordinary
-        // offer. Keying the bit on the first alone left the other two exercising a capability this
-        // Server had not declared, which is exactly what the sentence above promises never happens.
+        // All three ways a `ConnectionSettingsOffers` leaves this Server
+        // (SEC-connection-settings-never-plaintext §3): the standing `[connection_offer]`, the
+        // own-telemetry destinations of `[telemetry_offer]`, and the certificate a `[client_ca]`
+        // issues in answer to a CSR — which travels as an ordinary offer. Keying the bit on the
+        // first alone left the other two exercising a capability this Server had not declared,
+        // which is exactly what the sentence above promises never happens.
         if self.connection_offer.is_some()
             || !self.telemetry_offer.is_empty()
             || self.client_ca.is_some()
@@ -1099,7 +1120,8 @@ fn parse_hex_uid(uid: &str) -> Option<InstanceUid> {
     InstanceUid::from_wire(&hex::decode(uid).ok()?)
 }
 
-/// Whether nothing has been heard from this Agent for longer than its budget (SRV-fleet-record-agents-hosts).
+/// Whether nothing has been heard from this Agent for longer than its budget
+/// (SRV-fleet-record-agents-hosts).
 ///
 /// Gated on `ReportsHeartbeat`: an Agent that never promised to report periodically is not late,
 /// however long it has been quiet, and flagging it would train an operator to ignore the flag.
@@ -1115,8 +1137,9 @@ fn is_stale(record: &AgentRecord, stale_after: Duration, now_ms: u64) -> bool {
 ///
 /// The two are deliberately not the same test. Calling an Agent *stale* accuses it of being late,
 /// which is only fair when it declared `ReportsHeartbeat` and so promised to be punctual. Asking
-/// whether it is safe to forget (SRV-fleet-record-agents-hosts) is a question about evidence, not about promises: an
-/// Agent nobody has heard from cannot be disturbed by being forgotten, whatever it once declared.
+/// whether it is safe to forget (SRV-fleet-record-agents-hosts) is a question about evidence, not
+/// about promises: an Agent nobody has heard from cannot be disturbed by being forgotten, whatever
+/// it once declared.
 fn is_silent(record: &AgentRecord, budget: Duration, now_ms: u64) -> bool {
     now_ms.saturating_sub(record.last_seen_ms) > budget.as_millis() as u64
 }
@@ -1286,9 +1309,11 @@ mod tests {
     use crate::trust::revocation::Presented;
     use hivevm_opamp::proto::{AgentToServer, AgentToServerFlags};
 
-    // ---- Hosts, the effective description and label inheritance (SRV-fleet-record-agents-hosts) ----
+    // ---- Hosts, the effective description and label inheritance (SRV-fleet-record-agents-hosts)
+    // ----
 
-    /// Whether a Selector of `pairs` matches this Agent — the one test every Selector is decided by.
+    /// Whether a Selector of `pairs` matches this Agent — the one test every Selector is decided
+    /// by.
     fn selects(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) -> bool {
         let selector: BTreeMap<String, String> = pairs
             .iter()
@@ -1471,8 +1496,8 @@ mod tests {
     }
 
     /// Behind a Gateway an Agent carries no `fleet.host.*`; the Agents sharing a `host.id` inherit
-    /// their Client Agent's labels, and two Client Agents with one `host.id` leave every Agent of it
-    /// inheriting nothing and marked ambiguous.
+    /// their Client Agent's labels, and two Client Agents with one `host.id` leave every Agent of
+    /// it inheriting nothing and marked ambiguous.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn behind_a_gateway_agents_sharing_a_host_id_inherit_unless_ambiguous() {

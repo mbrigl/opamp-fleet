@@ -1,6 +1,7 @@
 //! A checksum file `opamp-fleetctl package fetch` downloads beside an artifact: a sidecar holding a
-//! bare digest, or a `sha256sum`-style file of `<hash>  <name>` lines (OPS-operator-program-fleetctl).
-//! The first line of the input names the artifact, the rest is the file. Whatever it holds, the
+//! bare digest, or a `sha256sum`-style file of `<hash>  <name>` lines
+//! (OPS-operator-program-fleetctl). The first line of the input names the artifact, the rest is the
+//! file. Whatever it holds, the
 //! digest read out of it carries no whitespace. Verifies: Q-2
 #![no_main]
 

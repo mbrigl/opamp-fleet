@@ -465,8 +465,8 @@ async fn get(client: &reqwest::Client, gateway: SocketAddr, path: &str) -> reqwe
 }
 
 /// How long [`get`] waits before it asks again: the time the default bucket of a downstream host
-/// takes to gain one token (CLT-modes-and-gateway-bounds), so asking at this pace never runs it out. It holds while
-/// [`spawn_gateway`] sets no `[gateway.rate_limit]` of its own.
+/// takes to gain one token (CLT-modes-and-gateway-bounds), so asking at this pace never runs it
+/// out. It holds while [`spawn_gateway`] sets no `[gateway.rate_limit]` of its own.
 fn ask_again() -> Duration {
     Duration::from_secs(1) / fleet_agent::config::GatewayRateLimitConfig::default().messages_per_sec
 }

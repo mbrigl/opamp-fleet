@@ -1,5 +1,5 @@
-//! The signing file (PKG-signed-packages-and-delivery): what a Package's signatures cover, carried from the bundled UI to
-//! the machine that holds the key, and the signatures carried back.
+//! The signing file (PKG-signed-packages-and-delivery): what a Package's signatures cover, carried
+//! from the bundled UI to the machine that holds the key, and the signatures carried back.
 //!
 //! The file is read whole and checked whole before anything is signed — a file with one bad entry
 //! signs nothing — and every signature is made over [`fleet_core::package::statement`], the same
@@ -10,8 +10,9 @@
 //! `signature_ml_dsa` beside `signature` in each entry (SEC-post-quantum-hybrid §28).
 //!
 //! What it does **not** do is check a hash against anything: the hashes are the Server's, and
-//! comparing them with upstream's checksums or with the files is the operator's duty (PKG-signed-packages-and-delivery §23).
-//! The tool prints each one as it signs it so the comparison has something to look at.
+//! comparing them with upstream's checksums or with the files is the operator's duty
+//! (PKG-signed-packages-and-delivery §23). The tool prints each one as it signs it so the
+//! comparison has something to look at.
 
 use ring::signature::Ed25519KeyPair;
 use serde::{Deserialize, Serialize};
@@ -118,7 +119,8 @@ impl SigningFile {
         if self.agent_type.is_empty() || self.version.is_empty() {
             return Err("the agent_type and the version must both be named".to_string());
         }
-        // The key never signs a version a Client would refuse (PKG-versions-high-water-mark-floor §4).
+        // The key never signs a version a Client would refuse
+        // (PKG-versions-high-water-mark-floor §4).
         crate::package::require_semver(&self.version)?;
         if self.entries.is_empty() {
             return Err("there are no entries to sign".to_string());

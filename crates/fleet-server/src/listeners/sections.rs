@@ -6,9 +6,10 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-/// The `[rest.tls]` section (SEC-tls13-transports-bounded): the certificate the Operator plane serves in place of
-/// `[tls]`'s, typically from the operator's own PKI so that browsers trust it as they are. Nothing
-/// else: the Operator plane asks for no client certificate, so a `client_ca_file` here is refused.
+/// The `[rest.tls]` section (SEC-tls13-transports-bounded): the certificate the Operator plane
+/// serves in place of `[tls]`'s, typically from the operator's own PKI so that browsers trust it as
+/// they are. Nothing else: the Operator plane asks for no client certificate, so a `client_ca_file`
+/// here is refused.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestTlsConfig {

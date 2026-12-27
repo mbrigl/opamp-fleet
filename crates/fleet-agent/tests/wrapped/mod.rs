@@ -1,5 +1,6 @@
-//! Drives a Supervisor kind through the core's host the way the core drives it (CLT-plugins-act-through-the-core), with
-//! the stub standing in for its agent — the harness each kind's integration tests share.
+//! Drives a Supervisor kind through the core's host the way the core drives it
+//! (CLT-plugins-act-through-the-core), with the stub standing in for its agent — the harness each
+//! kind's integration tests share.
 //!
 //! The unit tests in each module check what a kind *builds* — the program's name per platform, the
 //! arguments, the refusals. What no unit test can show is that a two-line block is actually enough:
@@ -54,9 +55,9 @@ pub fn start(plugin: &dyn Plugin, name: &str, stub_args: &[String]) -> Harness {
 ///
 /// The program is put where the kind's `defaults()` say the install puts it: inside the unpacked
 /// tree for a kind that names a `program_path`, else as a single file named `name` in this
-/// Supervisor's own `program/` directory (CLT-plugins-act-through-the-core), found in its archive at the place the kind
-/// names (PKG-signed-packages-and-delivery §55). This is the install's side of the
-/// same agreement, so a kind whose path disagreed with the install would spawn nothing here.
+/// Supervisor's own `program/` directory (CLT-plugins-act-through-the-core), found in its archive
+/// at the place the kind names (PKG-signed-packages-and-delivery §55). This is the install's side
+/// of the same agreement, so a kind whose path disagreed with the install would spawn nothing here.
 ///
 /// `stub_args` are flags for the stub that the kind's own arguments cannot carry; the stub reads
 /// them, one per line, from `<program>.args` beside itself.
@@ -71,7 +72,8 @@ pub fn start_with(
     let program_dir = dir.path().join("program");
     let defaults = plugin.defaults();
     let (program, install) = match defaults.program_path {
-        // A tree package: the program sits inside the unpacked tree (PKG-signed-packages-and-delivery).
+        // A tree package: the program sits inside the unpacked tree
+        // (PKG-signed-packages-and-delivery).
         Some(path) => (
             program_dir.join("tree").join(path),
             InstallTarget::Tree {

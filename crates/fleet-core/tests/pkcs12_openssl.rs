@@ -1,8 +1,9 @@
-//! The bootstrap PKCS#12 file against the tool operators already have (SEC-enrolment-bootstrap-or-token): a file OpenSSL 3
-//! writes with its defaults opens, and one it writes with `-legacy` — RC2 and 3DES — is refused,
-//! since the legacy schemes are not compiled in. Both were written by OpenSSL 3.0 under the
-//! password below, the first with `openssl pkcs12 -export -iter 1000 -maciter -macalg sha256`, the
-//! second with `openssl pkcs12 -export -legacy`.
+//! The bootstrap PKCS#12 file against the tool operators already have
+//! (SEC-enrolment-bootstrap-or-token): a file OpenSSL 3 writes with its defaults opens, and one it
+//! writes with `-legacy` — RC2 and 3DES — is refused, since the legacy schemes are not compiled in.
+//! Both were written by OpenSSL 3.0 under the password below, the first with
+//! `openssl pkcs12 -export -iter 1000 -maciter -macalg sha256`, the second with
+//! `openssl pkcs12 -export -legacy`.
 
 use fleet_core::pkcs12::file::open;
 use hivevm_pki::pkcs12::OpenError;

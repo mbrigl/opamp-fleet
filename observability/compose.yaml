@@ -8,11 +8,13 @@
 # place to retain and delete, and joins *across* signals that three separate stores cannot do at
 # all. What it costs is named in README.md — read it before assuming this is strictly better.
 #
-# Nothing shipped depends on it. It exists so own telemetry (CLT-client-measures) can be looked at while
-# working on the Client and the Server, and it runs on the *host*, apart from the Dev Container:
+# Nothing shipped depends on it. It exists so own telemetry (CLT-client-measures) can be looked at
+# while working on the Client and the Server, and it runs on the *host*, apart from the Dev
+# Container:
 # start it when you want it, from this directory or with `-f observability/compose.yaml`. The Dev
 # Container reaches the Collector through the host (README.md → "Reaching it from the Dev
-# Container"); it needs no Docker socket for that, so NUC-container-hides-host-daemon stands as it is.
+# Container"); it needs no Docker socket for that, so NUC-container-hides-host-daemon stands as it
+# is.
 #
 # Every relative path below resolves against this file's directory, the Compose project directory.
 # The bind mounts carry `z`: on an SELinux host (Fedora, RHEL) a file mounted without it is
@@ -29,9 +31,10 @@
 # observability/README.md says which STORES_BIND lets the Dev Container reach them.
 #
 # rustfs is no part of the observability stack: it is the S3-compatible store a development Server
-# keeps its artifacts in when `[blobs] store = "s3"` (SRV-state-stores-contract-pair §20), here so that a developer
-# starts and forwards one stack rather than two. PostgreSQL is here for the same reason: the database
-# a development Server keeps its records in when `[database] store = "postgres"` (SRV-state-stores-contract-pair §25).
+# keeps its artifacts in when `[blobs] store = "s3"` (SRV-state-stores-contract-pair §20), here so
+# that a developer starts and forwards one stack rather than two. PostgreSQL is here for the same
+# reason: the database a development Server keeps its records in when
+# `[database] store = "postgres"` (SRV-state-stores-contract-pair §25).
 
 name: opamp-observability
 
@@ -108,8 +111,9 @@ services:
       clickhouse:
         condition: service_healthy
 
-  # The development S3 store (SRV-state-stores-contract-pair §20). The Server creates no bucket; README.md →
-  # "The S3 store" creates `fleet` once. The key pair is a development one, like Grafana's admin.
+  # The development S3 store (SRV-state-stores-contract-pair §20). The Server creates no bucket;
+  # README.md → "The S3 store" creates `fleet` once. The key pair is a development one, like
+  # Grafana's admin.
   rustfs:
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     restart: unless-stopped
@@ -121,9 +125,9 @@ services:
     ports:
       - "${STORES_BIND:-127.0.0.1}:9100:9000"   # S3 API — not 9000, which ClickHouse holds
 
-  # The development database (SRV-state-stores-contract-pair §25). The Server creates no database and no role; the
-  # image makes both, `fleet`, on its first start. The password is a development one, like
-  # Grafana's admin. Plaintext: the Server reaches it on the loopback with `tls = false`.
+  # The development database (SRV-state-stores-contract-pair §25). The Server creates no database
+  # and no role; the image makes both, `fleet`, on its first start. The password is a development
+  # one, like Grafana's admin. Plaintext: the Server reaches it on the loopback with `tls = false`.
   postgres:
     image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped

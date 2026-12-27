@@ -387,9 +387,9 @@ async fn one_agent_opens_one_upstream_connection() {
 }
 
 /// A single downstream connection is bounded in how many Agents it may carry: past the cap a
-/// report for a new Agent is dropped rather than growing the routing state, while the Agents already
-/// carried keep being served. This is what stops one hostile peer streaming endless fabricated
-/// `instance_uid`s from inflating the registry and pool maps without limit.
+/// report for a new Agent is dropped rather than growing the routing state, while the Agents
+/// already carried keep being served. This is what stops one hostile peer streaming endless
+/// fabricated `instance_uid`s from inflating the registry and pool maps without limit.
 /// Verifies: CLT-modes-and-gateway-bounds
 #[tokio::test]
 async fn a_downstream_connection_carries_no_more_than_its_agent_cap() {

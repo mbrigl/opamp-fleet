@@ -1,8 +1,9 @@
-//! How the Agents of one Client are placed under its Client Agent (SRV-fleet-record-agents-hosts §18 and §19,
-//! SRV-instances-share-one-database §8): the rule for one group, which the fleet in memory and a
-//! page read from the store share, the index of the groups this instance holds members of, how the
-//! Client Agents of a group another instance carries are read, and the placing again after a notice
-//! or a catch-up. Its entry points are methods of `AppState`.
+//! How the Agents of one Client are placed under its Client Agent
+//! (SRV-fleet-record-agents-hosts §18 and §19, SRV-instances-share-one-database §8): the rule for
+//! one group, which the fleet in memory and a page read from the store share, the index of the
+//! groups this instance holds members of, how the Client Agents of a group another instance carries
+//! are read, and the placing again after a notice or a catch-up. Its entry points are methods of
+//! `AppState`.
 //!
 //! It also builds the state, arms the host register, and reads the fleet from a shared store, since
 //! each ends by placing the Agents and the module root names no context
@@ -56,12 +57,12 @@ pub(super) enum Elsewhere {
 /// labels it inherits.
 pub type Placed = (Option<InstanceUid>, bool, BTreeMap<String, String>);
 
-/// Where the Agents that arrived over one Host place each other (SRV-fleet-record-agents-hosts §19): on a direct
-/// connection they are one group, behind a Gateway one group per machine they report. A group with
-/// exactly one Client Agent places the others under it, and they inherit its labels but those in a
-/// reserved space (clause 20); one with more places nobody and marks every member ambiguous.
-/// Answers, per Agent of a group, its Client Agent, whether it is ambiguous, and the labels it
-/// inherits.
+/// Where the Agents that arrived over one Host place each other
+/// (SRV-fleet-record-agents-hosts §19): on a direct connection they are one group, behind a Gateway
+/// one group per machine they report. A group with exactly one Client Agent places the others under
+/// it, and they inherit its labels but those in a reserved space (clause 20); one with more places
+/// nobody and marks every member ambiguous. Answers, per Agent of a group, its Client Agent,
+/// whether it is ambiguous, and the labels it inherits.
 #[must_use]
 pub fn place_on_host(
     gateway: bool,
@@ -96,12 +97,12 @@ pub fn place_on_host(
     placed
 }
 
-/// The one rule of SRV-fleet-record-agents-hosts §19, for one group: `members` placed by the group's Client Agents
-/// `clients`, with their labels. Exactly one places every member under it, and the others inherit
-/// its labels but those in a reserved space (clause 20); more place nobody and mark every member
-/// ambiguous; none places nobody. Answers each member's Client Agent, whether the group is
-/// ambiguous, and the labels it inherits. What the fleet holds in memory and what a page reads
-/// from the store are both placed by it.
+/// The one rule of SRV-fleet-record-agents-hosts §19, for one group: `members` placed by the
+/// group's Client Agents `clients`, with their labels. Exactly one places every member under it,
+/// and the others inherit its labels but those in a reserved space (clause 20); more place nobody
+/// and mark every member ambiguous; none places nobody. Answers each member's Client Agent, whether
+/// the group is ambiguous, and the labels it inherits. What the fleet holds in memory and what a
+/// page reads from the store are both placed by it.
 #[must_use]
 pub fn place_group(
     members: impl IntoIterator<Item = InstanceUid>,
@@ -130,10 +131,11 @@ pub fn place_group(
 /// from a shared store: each ends by placing the Agents, so each stands in `placement`, not in the
 /// module root, which names no context (SRV-groups-ranked-stores-behind-ports).
 impl AppState {
-    /// Builds the state on any backend for the Agent records, their labels included (SRV-fleet-record-agents-hosts), and
-    /// the Configurations (SRV-deployments-and-pinned-rollouts). The ports are the only thing the fleet logic knows about that
-    /// persistence, so a database or an external store is an implementation of [`AgentStore`] or
-    /// [`ConfigBackend`] plus one wiring call.
+    /// Builds the state on any backend for the Agent records, their labels included
+    /// (SRV-fleet-record-agents-hosts), and the Configurations
+    /// (SRV-deployments-and-pinned-rollouts). The ports are the only thing the fleet logic knows
+    /// about that persistence, so a database or an external store is an implementation of
+    /// [`AgentStore`] or [`ConfigBackend`] plus one wiring call.
     pub fn with_stores(
         agent_store: Box<dyn AgentStore>,
         configs: Box<dyn ConfigBackend>,
@@ -234,8 +236,8 @@ impl AppState {
 }
 
 impl AppState {
-    /// Where the Host an Agent arrived over places it (SRV-fleet-record-agents-hosts §18 and §19): the
-    /// `fleet.host.*` values of a Host it arrived over directly, and the group its Client is
+    /// Where the Host an Agent arrived over places it (SRV-fleet-record-agents-hosts §18 and §19):
+    /// the `fleet.host.*` values of a Host it arrived over directly, and the group its Client is
     /// recognised in. Nothing without a host register, and nothing for an Agent that names no
     /// Host.
     pub(super) fn locate(&self, record: &AgentRecord) -> (BTreeMap<String, String>, Option<Group>) {
@@ -658,8 +660,9 @@ impl AppState {
     }
 
     /// What a catch-up reads before the fleet lock of the Client Agents behind each Gateway whose
-    /// groups this instance holds members of: the Agents that arrived over each Gateway's Host, read
-    /// once per Gateway, not yet sifted of what is held (SRV-instances-share-one-database §10).
+    /// groups this instance holds members of: the Agents that arrived over each Gateway's Host,
+    /// read once per Gateway, not yet sifted of what is held
+    /// (SRV-instances-share-one-database §10).
     pub(super) fn read_behind_gateways(&self) -> ClientsByGroup {
         let gateways: Vec<Group> = self
             .groups
@@ -779,10 +782,10 @@ fn clients_of_host<'a>(
     clients
 }
 
-/// Places the members of one group under their Client Agent (SRV-fleet-record-agents-hosts §19): with exactly one,
-/// the others inherit its labels but those in a reserved space (clause 20); with more than one,
-/// nobody inherits and every member is marked ambiguous; with none, nobody inherits. `elsewhere`
-/// are the group's Client Agents that `fleet` does not hold, with their labels.
+/// Places the members of one group under their Client Agent (SRV-fleet-record-agents-hosts §19):
+/// with exactly one, the others inherit its labels but those in a reserved space (clause 20); with
+/// more than one, nobody inherits and every member is marked ambiguous; with none, nobody inherits.
+/// `elsewhere` are the group's Client Agents that `fleet` does not hold, with their labels.
 fn inherit(
     fleet: &mut HashMap<InstanceUid, AgentRecord>,
     groups: &HashMap<Group, HashSet<InstanceUid>>,

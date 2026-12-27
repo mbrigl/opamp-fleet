@@ -1,10 +1,10 @@
 //! The harness every kind's integration tests share ([`wrapped`]), and the stub features they rely
-//! on, held through the core's own `command` kind (CLT-plugins-act-through-the-core): a kind that knows its agent states
-//! the arguments itself, so the stub takes the flags a test needs from a file beside it, and a kind
-//! that reloads by signal needs a stub that shows the signal arrived. A Plugin of this test tree,
-//! on the port alone, shows what the core does for any kind: a refused call fails alone, the
-//! manifest's data directories and reload signal reach the process, and an uninstall reaches the
-//! Plugin after the stop and carries its answer.
+//! on, held through the core's own `command` kind (CLT-plugins-act-through-the-core): a kind that
+//! knows its agent states the arguments itself, so the stub takes the flags a test needs from a
+//! file beside it, and a kind that reloads by signal needs a stub that shows the signal arrived. A
+//! Plugin of this test tree, on the port alone, shows what the core does for any kind: a refused
+//! call fails alone, the manifest's data directories and reload signal reach the process, and an
+//! uninstall reaches the Plugin after the stop and carries its answer.
 
 mod wrapped;
 

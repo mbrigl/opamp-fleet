@@ -50,8 +50,8 @@ pub async fn run<S: Session, X: StopSignal>(
     let mut reports = session.connected();
     let mut ended = Ended::Stopped;
     // Refusals in a row, `Unavailable` and throttling alike, wait at least the next step, so a
-    // Server that names no wait, or zero, is not polled at once (SEC-tls13-transports-bounded §4); an exchange
-    // that is answered starts the steps again.
+    // Server that names no wait, or zero, is not polled at once (SEC-tls13-transports-bounded §4);
+    // an exchange that is answered starts the steps again.
     let mut refused = Backoff::new();
     'poll: loop {
         // The routine cycle, then immediate follow-ups until no Agent owes a report — an outcome
@@ -222,10 +222,11 @@ async fn exchange(
             .unwrap_or(MIN_RETRY_INTERVAL);
         return Err(Exchange::Throttled { status, after });
     }
-    // `413` is the size limit the Baseline puts on the Server's receiving side, and it adds: *"after
-    // which the Client MUST NOT retry the same request."* So it is reported as a refusal of *this*
-    // report rather than as a lost exchange — the difference matters, because a lost exchange arms
-    // a full snapshot, which would make the next request larger than the one just refused.
+    // `413` is the size limit the Baseline puts on the Server's receiving side, and it adds:
+    // *"after which the Client MUST NOT retry the same request."* So it is reported as a refusal of
+    // *this* report rather than as a lost exchange — the difference matters, because a lost
+    // exchange arms a full snapshot, which would make the next request larger than the one just
+    // refused.
     if status == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
         return Err(Exchange::Refused(format!(
             "the server refused the report as too large ({status}); not retrying it"
@@ -304,8 +305,9 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-transports-bounded); install the one
-    /// every binary installs, even though these exchanges are plaintext.
+    /// The workspace builds reqwest without a TLS provider of its own
+    /// (SEC-tls13-transports-bounded); install the one every binary installs, even though these
+    /// exchanges are plaintext.
     fn install_ring_provider() {
         hivevm_tls::install_ring_provider();
     }
@@ -387,9 +389,9 @@ mod tests {
         }
     }
 
-    /// The Baseline: *"The Client SHOULD set 'OpAMP-Instance-UID' request header to the value of the
-    /// instance_uid field encoded in canonical string representation of the UUID."* It is what lets
-    /// an intermediary route by Agent without decoding the body.
+    /// The Baseline: *"The Client SHOULD set 'OpAMP-Instance-UID' request header to the value of
+    /// the instance_uid field encoded in canonical string representation of the UUID."* It is what
+    /// lets an intermediary route by Agent without decoding the body.
     #[tokio::test]
     async fn the_instance_uid_rides_as_a_header() {
         install_ring_provider();
@@ -564,8 +566,8 @@ mod tests {
 
     /// The Baseline on the Server's receive limit: *"the Server MUST respond with HTTP 413 …, after
     /// which the Client MUST NOT retry the same request."* Reported as a refusal, which is what
-    /// keeps the poll loop from arming a full snapshot — that would make the retry *larger* than the
-    /// report just refused.
+    /// keeps the poll loop from arming a full snapshot — that would make the retry *larger* than
+    /// the report just refused.
     #[tokio::test]
     async fn an_oversized_report_is_refused_rather_than_treated_as_a_lost_exchange() {
         install_ring_provider();

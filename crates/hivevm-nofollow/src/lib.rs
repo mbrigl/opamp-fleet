@@ -409,7 +409,8 @@ pub fn read_privileged(
         if pending.is_empty() {
             break;
         }
-        // A directory the walk reached: one of the account's holds the file directly, or not at all.
+        // A directory the walk reached: one of the account's holds the file directly, or not at
+        // all.
         let real = std::fs::canonicalize(&at).map_err(|e| named(e.to_string()))?;
         if let Some((_, dir, root)) = owned.iter().find(|(form, _, _)| *form == real) {
             // The state directory directly in a root holds its own files, reached by its name.
@@ -1053,7 +1054,8 @@ mod sys {
 
     pub(super) fn open_for_appending(held: &HeldDir, name: &str, mode: u32) -> io::Result<File> {
         let path = held.path.join(name);
-        // `O_NOFOLLOW` refuses a link at the name; `O_NONBLOCK` keeps a FIFO from stalling the open.
+        // `O_NOFOLLOW` refuses a link at the name; `O_NONBLOCK` keeps a FIFO from stalling the
+        // open.
         let fd = at::create(
             held.fd.as_raw_fd(),
             &c_name(OsStr::new(name))?,
@@ -1079,7 +1081,8 @@ mod sys {
 
     fn open_regular(held: &HeldDir, name: &str, access: Flags) -> io::Result<File> {
         let path = held.path.join(name);
-        // `O_NONBLOCK`: a FIFO at the name must not stall a privileged run; a regular file ignores it.
+        // `O_NONBLOCK`: a FIFO at the name must not stall a privileged run; a regular file ignores
+        // it.
         let fd = at::open(
             held.fd.as_raw_fd(),
             &c_name(OsStr::new(name))?,
@@ -1110,7 +1113,8 @@ mod sys {
     ) -> io::Result<()> {
         let dir = held.fd.as_raw_fd();
         let temporary = c_name(OsStr::new(temporary))?;
-        // A leftover from an interrupted run would make `O_EXCL` refuse; a link there goes as a link.
+        // A leftover from an interrupted run would make `O_EXCL` refuse; a link there goes as a
+        // link.
         match at::unlink(dir, &temporary).map_err(io::Error::from) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}

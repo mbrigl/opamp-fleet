@@ -49,11 +49,11 @@ impl PgLedgerStore {
 }
 
 /// Moves the list's version on, inside the caller's transaction, and answers the new one
-/// (SRV-state-stores-contract-pair §10). A revocation added or widened and a lift move it, the prune's removal of
-/// a revocation among them, and so does every change to the register: what SEC-admission-bootstrap-ca-optional §28
-/// revokes depends on the register too, so an instance that missed an entry's notification finds
-/// the version moved, and never takes its own next write of the list as naming a register it does
-/// not hold.
+/// (SRV-state-stores-contract-pair §10). A revocation added or widened and a lift move it, the
+/// prune's removal of a revocation among them, and so does every change to the register: what
+/// SEC-admission-bootstrap-ca-optional §28 revokes depends on the register too, so an instance that
+/// missed an entry's notification finds the version moved, and never takes its own next write of
+/// the list as naming a register it does not hold.
 async fn bump_list_version(client: &impl GenericClient) -> Result<u64, String> {
     let row = client
         .query_one(
@@ -952,12 +952,12 @@ async fn decide_renewal(
 /// Registers `issued`, deciding from what is stored, with the Host an approval mints, `mint`,
 /// written when the store has no row of it and else its valid until moved forward, inside the
 /// caller's transaction, which commits it or not: the register's own transaction, or the one that
-/// decides an approval's request (SRV-state-stores-contract-pair §9). The table is held against every other
-/// adder while the bounds are counted, and an approval's bootstrap certificate, `bootstrap`, is
-/// looked up in the list the transaction holds, so a revocation another instance committed first
-/// refuses it. An entry written moves the list's version (SRV-state-stores-contract-pair §10), which the caller
-/// reads in the transaction to take up. Anything but [`Registered::Registered`] leaves the
-/// transaction to be rolled back.
+/// decides an approval's request (SRV-state-stores-contract-pair §9). The table is held against
+/// every other adder while the bounds are counted, and an approval's bootstrap certificate,
+/// `bootstrap`, is looked up in the list the transaction holds, so a revocation another instance
+/// committed first refuses it. An entry written moves the list's version
+/// (SRV-state-stores-contract-pair §10), which the caller reads in the transaction to take up.
+/// Anything but [`Registered::Registered`] leaves the transaction to be rolled back.
 ///
 /// # Errors
 /// Returns an error when a statement fails.
@@ -1268,9 +1268,9 @@ mod tests {
         );
         assert_eq!(ledger.hosts, fewer);
 
-        // A Gateway's Host is bound none, whatever its record lists (SRV-fleet-record-agents-hosts §16): the next
-        // Host that reports an instance_uid it lists binds it. A Host that is gone takes its
-        // bindings with it.
+        // A Gateway's Host is bound none, whatever its record lists
+        // (SRV-fleet-record-agents-hosts §16): the next Host that reports an instance_uid it lists
+        // binds it. A Host that is gone takes its bindings with it.
         let store = open();
         store.load().expect("load");
         let with_gateway = BTreeMap::from([
@@ -1787,8 +1787,8 @@ mod tests {
 
     /// A Gateway's mark and a binding to its Host made at once never leave a binding to it: the
     /// binding waits for the mark and sees it, or the mark waits for the binding and releases it
-    /// (SRV-fleet-record-agents-hosts §16). The Host has no row before either; a register entry names it, so the
-    /// mark knows it.
+    /// (SRV-fleet-record-agents-hosts §16). The Host has no row before either; a register entry
+    /// names it, so the mark knows it.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_gateway_mark_and_a_binding_at_once_leave_the_gateway_bound_none() {
@@ -2599,7 +2599,8 @@ mod tests {
 
     /// A stale instance re-keys only what the store binds: after another instance released the
     /// old `instance_uid`, a re-key on an instance that never heard of the release binds nothing,
-    /// and the new `instance_uid` is bound by the next Host that reports it (SRV-fleet-record-agents-hosts §10).
+    /// and the new `instance_uid` is bound by the next Host that reports it
+    /// (SRV-fleet-record-agents-hosts §10).
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_stale_rekey_binds_nothing_another_instance_released() {
@@ -2934,7 +2935,8 @@ mod tests {
         );
     }
 
-    /// An import binds none of the `instance_uid`s a Gateway's file lists (SRV-fleet-record-agents-hosts §16).
+    /// An import binds none of the `instance_uid`s a Gateway's file lists
+    /// (SRV-fleet-record-agents-hosts §16).
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_import_binds_nothing_to_a_gateways_host() {

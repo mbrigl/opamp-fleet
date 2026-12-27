@@ -153,8 +153,9 @@ pub fn seven_z(
     //
     // Only off Windows, which is 7-Zip's own rule: bit 15 means `FILE_ATTRIBUTE_INTEGRITY_STREAM`
     // there, and the Windows build neither writes nor expects the Unix extension. It costs the
-    // release nothing — each artifact is packed on a runner of its own platform (OPS-releases-glibc-floor-installers), so the
-    // Linux and macOS ones carry the mode and `client.exe`, which has no use for it, does not.
+    // release nothing — each artifact is packed on a runner of its own platform
+    // (OPS-releases-glibc-floor-installers), so the Linux and macOS ones carry the mode and
+    // `client.exe`, which has no use for it, does not.
     #[cfg(unix)]
     {
         entry.has_windows_attributes = true;

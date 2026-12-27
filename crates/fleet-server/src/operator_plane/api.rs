@@ -222,8 +222,9 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
                 std::future::ready(body.into_response())
             }),
         )
-        // The interactive API docs (SEC-tls13-transports-bounded): a Redoc page rendering /api/v1/openapi.json, with
-        // Redoc vendored and served from this same origin so the docs work offline.
+        // The interactive API docs (SEC-tls13-transports-bounded): a Redoc page rendering
+        // /api/v1/openapi.json, with Redoc vendored and served from this same origin so the docs
+        // work offline.
         .route("/api/v1/docs", get(docs))
         .route("/api/v1/docs/redoc.js", get(redoc_js))
         .route("/", get(index))
@@ -238,7 +239,8 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         router
     };
     // Outside every route, so the guard covers every route on this listener — including the
-    // UI and the API docs, which are as much of the plane as `/api/v1` is (SEC-admission-bootstrap-ca-optional).
+    // UI and the API docs, which are as much of the plane as `/api/v1` is
+    // (SEC-admission-bootstrap-ca-optional).
     let router = if state.guarded() {
         router.layer(middleware::from_fn_with_state(state.clone(), authenticate))
     } else {
@@ -282,10 +284,10 @@ static CONTENT_SECURITY_POLICY: std::sync::LazyLock<header::HeaderValue> =
 
 /// The response headers of the Operator plane: its policy, no framing, no content sniffing, no
 /// referrer, no cached `/api/v1` answer, and HSTS. The plane serves TLS on every address
-/// (SEC-tls13-transports-bounded), so a browser that once reached it by name never tries `http://` for it again,
-/// where an active attacker could answer and ask for the Basic credentials; browsers ignore the
-/// header for an IP address. It names no subdomains: what else runs on the plane's domain is not
-/// the plane's to bind.
+/// (SEC-tls13-transports-bounded), so a browser that once reached it by name never tries `http://`
+/// for it again, where an active attacker could answer and ask for the Basic credentials; browsers
+/// ignore the header for an IP address. It names no subdomains: what else runs on the plane's
+/// domain is not the plane's to bind.
 async fn security_headers(request: Request, next: Next) -> Response {
     let api = request.uri().path().starts_with("/api/v1/");
     let mut response = next.run(request).await;
@@ -330,8 +332,9 @@ async fn ui_css() -> Response {
     stylesheet(include_str!("../../static/ui.css"))
 }
 
-/// The vendored Shiki bundle the UI colours an Agent's effective configuration with (SRV-ui-colours-with-shiki),
-/// served from this origin like the stylesheet, so `script-src 'self'` admits it.
+/// The vendored Shiki bundle the UI colours an Agent's effective configuration with
+/// (SRV-ui-colours-with-shiki), served from this origin like the stylesheet, so `script-src 'self'`
+/// admits it.
 async fn shiki_js() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
@@ -344,7 +347,8 @@ fn stylesheet(css: &'static str) -> Response {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response()
 }
 
-/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle (SEC-tls13-transports-bounded).
+/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle
+/// (SEC-tls13-transports-bounded).
 async fn docs() -> Html<&'static str> {
     Html(include_str!("../../static/docs.html"))
 }
@@ -417,9 +421,10 @@ fn package_error(e: PackageError) -> Response {
 /// Fetch Metadata closes it. A browser sends `Sec-Fetch-Site` on every request and forbids page
 /// scripts from setting it, so a value other than `same-origin` (the bundled UI) or `none` (a
 /// user-initiated load) marks a cross-site caller, which is refused. A non-browser client — `curl`,
-/// a portal — sends no such header and is unaffected, which is why this needs no token and no change
-/// to any API client. It is not authentication (that is a separate decision, SEC-admission-bootstrap-ca-optional); it only
-/// keeps a browser from being turned into a confused deputy.
+/// a portal — sends no such header and is unaffected, which is why this needs no token and no
+/// change to any API client. It is not authentication (that is a separate decision,
+/// SEC-admission-bootstrap-ca-optional); it only keeps a browser from being turned into a confused
+/// deputy.
 ///
 /// A browser without Fetch Metadata still sends `Origin` on a `POST`, so without `Sec-Fetch-Site`
 /// an `Origin` other than the plane's own (`null` included) is refused the same way.

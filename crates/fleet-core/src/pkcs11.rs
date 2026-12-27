@@ -1,9 +1,9 @@
 //! What the Server's token adapter and the operator program's alike do on a PKCS#11 token
-//! (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5), with `cryptoki`: the module loaded once per process, the slot of
-//! a token found by its label, the user logged in, the curve P-256 named as a key's
-//! `CKA_EC_PARAMS`, its point read, and the `r || s` a token signs with `CKM_ECDSA` written as the
-//! DER X.509 carries. Each program names its own setting in what it reports; the Server's pool of
-//! sessions and the operator program's key generation stay with each.
+//! (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5), with `cryptoki`: the
+//! module loaded once per process, the slot of a token found by its label, the user logged in, the
+//! curve P-256 named as a key's `CKA_EC_PARAMS`, its point read, and the `r || s` a token signs
+//! with `CKM_ECDSA` written as the DER X.509 carries. Each program names its own setting in what it
+//! reports; the Server's pool of sessions and the operator program's key generation stay with each.
 //!
 //! Built only with the `pkcs11` feature, which the Server and the operator program turn on, so the
 //! Client does not build `cryptoki`.

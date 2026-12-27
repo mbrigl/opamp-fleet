@@ -20,7 +20,8 @@ use super::ws::Connect;
 pub(crate) const HEAD_LIMIT: usize = 8 * 1024;
 
 /// Asks the proxy on `stream`, named `proxy` in a message, for a tunnel to `authority`, with
-/// `authorization` as its `Proxy-Authorization` where one is given, and reads its answer. The tunnel is open once the proxy answers 200 with nothing past its head.
+/// `authorization` as its `Proxy-Authorization` where one is given, and reads its answer. The
+/// tunnel is open once the proxy answers 200 with nothing past its head.
 ///
 /// An I/O error, or a proxy that closes before its head ends, is a [`Connect::Refused`] with
 /// [`WsError::Io`]: the proxy was not reached, and its next address may be. An answer that is

@@ -1,13 +1,15 @@
 # The nuc the git hooks hand their work to (NUC-hooks-run-nuc §3): the minimum release, at least
 # the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of it, none
 # of which a project removes, and each rule of the list nuc carries for the template release.
-# 0.13.0 is the first nuc that reads not_gates.
+# comments/width, off until named, holds the convention "A comment wraps at 100 columns" of
+# docs/CONVENTIONS.md. 0.13.0 is the first nuc that reads not_gates.
 minimum = "0.15.0"
 rules = [
   "boundary/core",
   "budget/list",
   "budget/size",
   "checks/declared",
+  "comments/width",
   "devcontainer/definition",
   "devcontainer/git-settings",
   "devcontainer/lock",

@@ -1,6 +1,7 @@
-//! Configurations on the filesystem (SRV-deployments-and-pinned-rollouts): the default adapter behind
-//! [`ConfigBackend`](crate::domain::configs::ConfigBackend) — one JSON file per Configuration under
-//! `<data_dir>/configurations/`, owner-only, written in one step (SRV-state-stores-contract-pair).
+//! Configurations on the filesystem (SRV-deployments-and-pinned-rollouts): the default adapter
+//! behind [`ConfigBackend`](crate::domain::configs::ConfigBackend) — one JSON file per
+//! Configuration under `<data_dir>/configurations/`, owner-only, written in one step
+//! (SRV-state-stores-contract-pair).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -38,8 +39,8 @@ fn read(dir: &Path, name: &str) -> Result<Option<Configuration>, String> {
 }
 
 /// Adds one retained revision to the Configuration's file in `dir`, in one step — the write this
-/// store and a rollout's revisions (SRV-state-stores-contract-pair §2) share. The file is this Server's alone, so
-/// what it reads is what it wrote.
+/// store and a rollout's revisions (SRV-state-stores-contract-pair §2) share. The file is this
+/// Server's alone, so what it reads is what it wrote.
 pub(crate) fn retain(dir: &Path, pinned: &Pinned) -> Result<(), String> {
     let mut config = read(dir, &pinned.configuration)?
         .ok_or_else(|| format!("no configuration {:?}", pinned.configuration))?;
@@ -59,9 +60,9 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Configuration, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("cannot parse {}: {e}", path.display()))?;
     if names_a_selector(&value) {
-        // The shape before SRV-deployments-and-pinned-rollouts: a Configuration aimed by itself. Read as content only,
-        // it would silently reach nobody — or, put into a Deployment, other hosts than it
-        // named — so it is refused and the operator decides where it belongs.
+        // The shape before SRV-deployments-and-pinned-rollouts: a Configuration aimed by itself.
+        // Read as content only, it would silently reach nobody — or, put into a Deployment, other
+        // hosts than it named — so it is refused and the operator decides where it belongs.
         return Err(format!(
             "{} carries a selector, and a Configuration has none any more (SRV-deployments-and-pinned-rollouts): put \
              it into a Deployment, whose Selector aims it, and remove the selector from \
@@ -76,8 +77,8 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Configuration, String> {
     if config.name != stem {
         return Err(super::misnamed(path, "name"));
     }
-    // A Configuration is written for one Agent type (SRV-deployments-and-pinned-rollouts §2); one without it
-    // would reach no Agent, so the operator saves it again with a type.
+    // A Configuration is written for one Agent type (SRV-deployments-and-pinned-rollouts §2); one
+    // without it would reach no Agent, so the operator saves it again with a type.
     crate::domain::configs::check_type(&config.saved).map_err(|e| {
         format!(
             "{}: {e} — save it again with the Agent type it is written for",

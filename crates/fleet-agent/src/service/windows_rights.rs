@@ -5,8 +5,8 @@
 //! `CHANGE_CONFIG` handle [`windows_config`](super::windows_config) opens for the recovery actions,
 //! and the `sc config` / `sc description` calls after it. A running process cannot raise its own
 //! token, so a refusal from inside the install is not something the install can do anything about —
-//! CLT-installed-service-and-layout says such an install "must fail with a clear message", and this is where that message
-//! comes from.
+//! CLT-installed-service-and-layout says such an install "must fail with a clear message", and this
+//! is where that message comes from.
 //!
 //! It is a **capability probe, not an identity check**: opening the SCM with
 //! `SC_MANAGER_CREATE_SERVICE` asks the exact question the install turns on — may this process
@@ -61,9 +61,9 @@ pub fn ensure_can_register(level: ServiceLevel) -> Result<(), String> {
     }
 }
 
-/// Who keeps full control of a system-scope data root once its inherited rights are cut: LocalSystem
-/// and the Administrators group, by their aliases, which no localised name can miss. The service
-/// account is granted its own rights afterwards, by the handover.
+/// Who keeps full control of a system-scope data root once its inherited rights are cut:
+/// LocalSystem and the Administrators group, by their aliases, which no localised name can miss.
+/// The service account is granted its own rights afterwards, by the handover.
 #[cfg(any(windows, test))]
 const KEEPERS: [(&str, &str); 2] = [("S-1-5-18", "SY"), ("S-1-5-32-544", "BA")];
 
@@ -71,7 +71,8 @@ const KEEPERS: [(&str, &str); 2] = [("S-1-5-18", "SY"), ("S-1-5-32-544", "BA")];
 #[cfg(any(windows, test))]
 const FULL: u32 = 0x001f_01ff;
 
-/// The Administrators group, by alias: the owner of a system-scope data root (CLT-installed-service-and-layout §25).
+/// The Administrators group, by alias: the owner of a system-scope data root
+/// (CLT-installed-service-and-layout §25).
 #[cfg(any(windows, test))]
 const OWNER: &str = "BA";
 
@@ -248,9 +249,9 @@ pub enum Treatment {
 /// is the platform default, cut when the operator named it — and the state directory and the
 /// Supervisors' root wherever one lies outside every directory already listed. A state directory
 /// outside the data root is always cut: the install has taken it beneath its roots, from the
-/// operator's `--state-dir` or from the registration (CLT-installed-service-and-layout §14). A Supervisors' root
-/// outside both is cut when the install creates it (`exists` says it does not exist yet) and
-/// `ours` says it lies beneath the install's roots, and
+/// operator's `--state-dir` or from the registration (CLT-installed-service-and-layout §14). A
+/// Supervisors' root outside both is cut when the install creates it (`exists` says it does not
+/// exist yet) and `ours` says it lies beneath the install's roots, and
 /// left untouched otherwise: `supervisor.toml` is the service account's to rewrite, and a directory
 /// it names elsewhere would have the install create one wherever that account chose and grant it
 /// Modify there. A directory inside a listed one inherits its rights and is not listed. Decided
@@ -720,8 +721,9 @@ mod tests {
     }
 
     /// The message *is* the feature: this check exists only so that a refusal says what was
-    /// refused and what to do about it (CLT-installed-service-and-layout). It must not offer `--user` as the way out —
-    /// Windows has no user-scope service, so that would send an operator somewhere with no door.
+    /// refused and what to do about it (CLT-installed-service-and-layout). It must not offer
+    /// `--user` as the way out — Windows has no user-scope service, so that would send an operator
+    /// somewhere with no door.
     #[test]
     fn the_refusal_says_what_to_do_about_it() {
         assert!(NEEDS_ADMINISTRATOR.contains("Administrator"));

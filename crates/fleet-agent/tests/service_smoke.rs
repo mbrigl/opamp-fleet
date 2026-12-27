@@ -13,9 +13,10 @@
 //! stay up, the manager and not the test restarting it each time — what the self-update end-to-end
 //! test stands in for.
 //!
-//! It also installs as a script enrols a host after the package (SEC-enrolment-bootstrap-or-token §30): from
-//! `--fleet-files` with a `bootstrap.p12`, against a Server in the test that the service it
-//! registers then reaches on the certificate the enrolment was issued.
+//! It also installs as a script enrols a host after the package
+//! (SEC-enrolment-bootstrap-or-token §30): from `--fleet-files` with a `bootstrap.p12`, against a
+//! Server in the test that the service it registers then reaches on the certificate the enrolment
+//! was issued.
 //!
 //! **Ignored by default, and not part of any ordinary run.** It registers a system service, starts
 //! it, and kills it — it needs root or an Administrator, and it changes the machine. The
@@ -44,13 +45,13 @@ use fleet_agent::service::{ServiceLevel, ServiceState};
 use fleet_server::fleet::{AgentView, AppState};
 
 /// The operator's name for this Agent — written as `name` in the `supervisor.toml` below and
-/// reported as `service.instance.name` (CLT-client-measures), which is what the fleet view is searched by.
-/// Deliberately not `service.name`: that carries the Agent *type*, which for this Client is always
-/// `supervisor` (CLT-installed-service-and-layout).
+/// reported as `service.instance.name` (CLT-client-measures), which is what the fleet view is
+/// searched by. Deliberately not `service.name`: that carries the Agent *type*, which for this
+/// Client is always `supervisor` (CLT-installed-service-and-layout).
 ///
-/// There is no `--instance` to isolate this run under (CLT-installed-service-and-layout §10), and the service it
-/// registers carries the product's name like any other install. This test therefore takes over the
-/// host's one service for its duration, which is what `Registered` exists to undo.
+/// There is no `--instance` to isolate this run under (CLT-installed-service-and-layout §10), and
+/// the service it registers carries the product's name like any other install. This test therefore
+/// takes over the host's one service for its duration, which is what `Registered` exists to undo.
 const AGENT_NAME: &str = "service-smoke-client";
 
 fn service() -> NativeService {
@@ -306,8 +307,9 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
         machine_path()
     );
 
-    // launchd does not auto-start after an install (a known CLT-installed-service-and-layout gap), so every platform is
-    // started explicitly — which is also what the manual tells an operator to do.
+    // launchd does not auto-start after an install (a known CLT-installed-service-and-layout gap),
+    // so every platform is started explicitly — which is also what the manual tells an operator to
+    // do.
     client(&["service", "start"], &config).expect("start the service");
     wait_for(
         "the service to report running",
@@ -923,10 +925,10 @@ fn owner_and_mode(path: &Path) -> (u32, u32, u32) {
 /// `program/`. After a restart of the second service the Client reaches it again and the program
 /// runs again. A re-registration without either flag, as every package upgrade makes, keeps both
 /// accounts and leaves the program its data: what it wrote is still its own, and it writes there
-/// again. `--no-process-account` returns the program to the Client's account. The in-process tests stand in for the second
-/// service under the test's own uid; this is the one place the shipped binary starts a program
-/// over the socket under another account. On Linux under systemd, and on macOS under launchd with
-/// role accounts made as the refusal of a missing account says.
+/// again. `--no-process-account` returns the program to the Client's account. The in-process tests
+/// stand in for the second service under the test's own uid; this is the one place the shipped
+/// binary starts a program over the socket under another account. On Linux under systemd, and on
+/// macOS under launchd with role accounts made as the refusal of a missing account says.
 /// Verifies: CLT-service-accounts-sysusers-network
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
@@ -2529,9 +2531,10 @@ Set-Content -Path $out -Value $lines
 /// The password of the `bootstrap.p12` the enrolment smoke test installs with.
 const P12_PASSWORD: &str = "a password of the operator";
 
-/// The fleet's files a script puts in the directory `--fleet-files` names (SEC-enrolment-bootstrap-or-token §30),
-/// made from what `served` issued: its bootstrap certificate and key as `bootstrap.p12` under
-/// [`P12_PASSWORD`], and the CA of its certificate as `server-ca.pem`. Answers the bootstrap key.
+/// The fleet's files a script puts in the directory `--fleet-files` names
+/// (SEC-enrolment-bootstrap-or-token §30), made from what `served` issued: its bootstrap
+/// certificate and key as `bootstrap.p12` under [`P12_PASSWORD`], and the CA of its certificate as
+/// `server-ca.pem`. Answers the bootstrap key.
 fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     let pki = served.dir.path();
     let key = rcgen::KeyPair::from_pem(
@@ -2655,7 +2658,8 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
-/// The arguments of the install a script runs after the package (SEC-enrolment-bootstrap-or-token §30).
+/// The arguments of the install a script runs after the package
+/// (SEC-enrolment-bootstrap-or-token §30).
 fn install_args(root: &Path, port: u16, fleet_files: &Path, password_file: &Path) -> Vec<String> {
     vec![
         "service".into(),
@@ -2671,15 +2675,16 @@ fn install_args(root: &Path, port: u16, fleet_files: &Path, password_file: &Path
     ]
 }
 
-/// The install a script runs after the package (SEC-enrolment-bootstrap-or-token §30): `service install --endpoint
-/// --fleet-files --bootstrap-password-file` opens the `bootstrap.p12` in that directory, waits for
-/// an operator's approval with nothing staged or registered, and only then stages and registers.
-/// The configuration it wrote names a copy of the CA and no bootstrap identity, the Client's
-/// identity is the certificate the approval issued, the fleet's files are left as they were, and
-/// neither the `bootstrap.p12`, its password nor its key is in any file under the root. The
-/// service started then reaches the Server on the issued certificate: the Server takes it into the
-/// fleet as the Host that certificate names, and has issued no other.
-/// Verifies: SEC-enrolment-bootstrap-or-token, CLT-installed-service-and-layout, SEC-admission-bootstrap-ca-optional
+/// The install a script runs after the package (SEC-enrolment-bootstrap-or-token §30): `service
+/// install --endpoint --fleet-files --bootstrap-password-file` opens the `bootstrap.p12` in that
+/// directory, waits for an operator's approval with nothing staged or registered, and only then
+/// stages and registers. The configuration it wrote names a copy of the CA and no bootstrap
+/// identity, the Client's identity is the certificate the approval issued, the fleet's files are
+/// left as they were, and neither the `bootstrap.p12`, its password nor its key is in any file
+/// under the root. The service started then reaches the Server on the issued certificate: the
+/// Server takes it into the fleet as the Host that certificate names, and has issued no other.
+/// Verifies: SEC-enrolment-bootstrap-or-token, CLT-installed-service-and-layout
+/// Verifies: SEC-admission-bootstrap-ca-optional
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate() {
@@ -2799,13 +2804,15 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
         "the state directory holds another certificate than the one issued"
     );
 
-    // The fleet's files are read, never copied, changed or removed (SEC-enrolment-bootstrap-or-token §28 and §29).
+    // The fleet's files are read, never copied, changed or removed
+    // (SEC-enrolment-bootstrap-or-token §28 and §29).
     assert!(
         (read(&p12), read(&password_file)) == before,
         "the install changed bootstrap.p12 or the password file"
     );
     // The decrypted bootstrap key — as PKCS#8, in DER or in PEM however it is wrapped — the
-    // `bootstrap.p12` and its password are in no file under the root (SEC-enrolment-bootstrap-or-token §26).
+    // `bootstrap.p12` and its password are in no file under the root
+    // (SEC-enrolment-bootstrap-or-token §26).
     let key_der = key.serialize_der();
     let key_body: String = key
         .serialize_pem()

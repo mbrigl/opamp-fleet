@@ -68,8 +68,8 @@ impl PackageBackend for PgPackageBackend {
     /// ([`hold_unassigned`]). The transaction takes the blob store's lock shared first, and asks
     /// `stored` under it before it locks the Package's row: a sweep holds the lock alone, so none
     /// runs between the answer and the commit, and none deletes the blob the entry names
-    /// (SRV-state-stores-contract-pair §14). A blob a sweep marked is refused before the store is asked: that
-    /// sweep may still delete it once its lock is gone. The lock goes with the
+    /// (SRV-state-stores-contract-pair §14). A blob a sweep marked is refused before the store is
+    /// asked: that sweep may still delete it once its lock is gone. The lock goes with the
     /// transaction, its session's end included, which writes no entry.
     fn put_entry(&self, id: &PackageId, entry: &Entry, stored: Stored) -> Result<(), PackageError> {
         let (id, entry) = (id.clone(), entry.clone());
@@ -276,12 +276,12 @@ impl PackageBackend for PgPackageBackend {
         self.hold()
     }
 
-    /// On the session that holds the lock (SRV-state-stores-contract-pair §14): the marks of every lease that is
-    /// not live, or of none, are taken away first once they were last renewed more than
-    /// [`MARKS_OUTLIVE`](super::MARKS_OUTLIVE) before, which a sweep that stopped short left; then
-    /// each hash no stored entry names is marked in one statement, under the lease this instance
-    /// sweeps under and the hold's sweep. A hash another sweep marked is left to it. With the
-    /// session ended, the statement fails, and nothing is to be deleted.
+    /// On the session that holds the lock (SRV-state-stores-contract-pair §14): the marks of every
+    /// lease that is not live, or of none, are taken away first once they were last renewed more
+    /// than [`MARKS_OUTLIVE`](super::MARKS_OUTLIVE) before, which a sweep that stopped short left;
+    /// then each hash no stored entry names is marked in one statement, under the lease this
+    /// instance sweeps under and the hold's sweep. A hash another sweep marked is left to it. With
+    /// the session ended, the statement fails, and nothing is to be deleted.
     fn mark(
         &self,
         hold: &fleet_server::domain::blobs::BlobHold,
@@ -371,10 +371,10 @@ impl PgPackageBackend {
 }
 
 /// Holds the Package's row `FOR UPDATE` until the caller's transaction ends, and then counts the
-/// stored assignments that pin it, failing with `refusal` when any does (SRV-deployments-and-pinned-rollouts §12 and
-/// 13). A rollout holds the row of each Package it pins `FOR KEY SHARE` until its assignments are
-/// committed, so the count waits for it and sees them, and no rollout pins the Package until this
-/// transaction ends
+/// stored assignments that pin it, failing with `refusal` when any does
+/// (SRV-deployments-and-pinned-rollouts §12 and 13). A rollout holds the row of each Package it
+/// pins `FOR KEY SHARE` until its assignments are committed, so the count waits for it and sees
+/// them, and no rollout pins the Package until this transaction ends
 /// (SRV-instances-share-one-database §19).
 /// Answers whether the Package is stored.
 async fn hold_unassigned(

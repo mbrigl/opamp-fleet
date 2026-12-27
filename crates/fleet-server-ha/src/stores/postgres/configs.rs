@@ -242,8 +242,8 @@ async fn save(client: &impl GenericClient, name: &str, saved: &Revision) -> Resu
 }
 
 /// Adds each pinned revision to its Configuration by its hash, inside a rollout's transaction
-/// (SRV-state-stores-contract-pair §21), and deletes none; a revision already retained is left as it is, as its
-/// hash names its content.
+/// (SRV-state-stores-contract-pair §21), and deletes none; a revision already retained is left as
+/// it is, as its hash names its content.
 /// Each Configuration's row is held `FOR KEY SHARE`, in name order, until the transaction ends:
 /// a collection's `FOR UPDATE` waits for it, so no instance collects a revision this transaction
 /// pins before its assignments are committed, while rollouts and saves of the Configuration go on

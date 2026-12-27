@@ -1,7 +1,7 @@
-//! The floors the operator signed (PKG-versions-high-water-mark-floor): one per Agent type, the version below which no
-//! Client takes a package of that type. The Server stores them, serves them to every member on
-//! the Agent plane, and checks their signatures only to say what it found — the Client's check
-//! decides (PKG-versions-high-water-mark-floor §15).
+//! The floors the operator signed (PKG-versions-high-water-mark-floor): one per Agent type, the
+//! version below which no Client takes a package of that type. The Server stores them, serves them
+//! to every member on the Agent plane, and checks their signatures only to say what it found — the
+//! Client's check decides (PKG-versions-high-water-mark-floor §15).
 //!
 //! A floor is raised, or removed and set anew: a write below the one stored is refused. The Server
 //! cannot sign a floor, so a Server that is compromised can withhold one but never lower what a
@@ -154,7 +154,8 @@ impl PackageFloors {
         })
     }
 
-    /// Checks every floor against the operator's public key (PKG-versions-high-water-mark-floor §15) — feedback only.
+    /// Checks every floor against the operator's public key
+    /// (PKG-versions-high-water-mark-floor §15) — feedback only.
     #[must_use]
     pub fn with_verifier(mut self, verifier: Option<Box<dyn SignatureVerifier>>) -> Self {
         self.verifier = verifier;

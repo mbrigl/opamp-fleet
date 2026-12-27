@@ -28,14 +28,14 @@ const PACKAGE_FILE: &str = "installed-package.json";
 /// The echo of a Supervisor Agent's failed or refused offer (CLT-supervisor-set-and-log-level).
 const PACKAGE_ECHO_FILE: &str = "package-echo.json";
 
-/// The role each delivered entry carries (SRV-configurations-compose-one-map) — `<name> <role>` per line, written into the
-/// config directory beside the entries themselves.
+/// The role each delivered entry carries (SRV-configurations-compose-one-map) — `<name> <role>` per
+/// line, written into the config directory beside the entries themselves.
 ///
 /// It lives in that directory because that is where a plugin looks, and it is written only when
 /// there is something to say — a fleet that never sets a role never sees this file. The leading
-/// dot is what keeps it from colliding with an entry: a Configuration name follows the CLT-installed-service-and-layout
-/// grammar (lowercase letters, digits, `-`) and [`entry_file_name`] strips leading dots, so no
-/// entry file can ever be named this.
+/// dot is what keeps it from colliding with an entry: a Configuration name follows the
+/// CLT-installed-service-and-layout grammar (lowercase letters, digits, `-`) and
+/// [`entry_file_name`] strips leading dots, so no entry file can ever be named this.
 ///
 /// **The value is here because the Baseline says it matters.** `AgentConfigFile.role` is defined as
 /// *"Optional role of the content in the body field. The values and their semantics are Agent
@@ -165,10 +165,10 @@ impl Storage {
     }
 
     /// Takes a stored remote configuration out of force for a Supervisor whose remote
-    /// configuration is switched off (CLT-supervisor-set-and-log-level §32): each entry file, and `.supplementary`,
-    /// whose bytes are still the ones the stored map would write is deleted, every other file in
-    /// `config/` stays, and `remote-config.pb` goes. A `.pb` that does not decode is deleted and
-    /// `config/` is left alone. `None` when nothing was stored.
+    /// configuration is switched off (CLT-supervisor-set-and-log-level §32): each entry file, and
+    /// `.supplementary`, whose bytes are still the ones the stored map would write is deleted,
+    /// every other file in `config/` stays, and `remote-config.pb` goes. A `.pb` that does not
+    /// decode is deleted and `config/` is left alone. `None` when nothing was stored.
     ///
     /// # Errors
     /// Returns an error when a file that has to go cannot be read or deleted.
@@ -204,11 +204,11 @@ impl Storage {
 
 impl Storage {
     /// Takes the Client's own stored Supervisor set out of the way on a host that keeps its set
-    /// (CLT-supervisor-set-and-log-level §24): `remote-config.pb` goes **first**, so nothing that fails after it can
-    /// leave a hash to report, and then each entry copy in `config/` whose bytes are still the
-    /// stored ones goes as far as it can. Nothing runs on the copies, so one that cannot be read
-    /// or deleted is named in the result, not an error. A `.pb` that does not decode is deleted
-    /// and `config/` is left alone. `None` when nothing was stored.
+    /// (CLT-supervisor-set-and-log-level §24): `remote-config.pb` goes **first**, so nothing that
+    /// fails after it can leave a hash to report, and then each entry copy in `config/` whose bytes
+    /// are still the stored ones goes as far as it can. Nothing runs on the copies, so one that
+    /// cannot be read or deleted is named in the result, not an error. A `.pb` that does not decode
+    /// is deleted and `config/` is left alone. `None` when nothing was stored.
     ///
     /// # Errors
     /// Returns an error only when `remote-config.pb` itself cannot be read or deleted.
@@ -358,14 +358,15 @@ impl AgentStorage for Storage {
 
     /// Stores a received remote configuration: the protobuf for lossless restart, and each
     /// config-map entry as a plain file under `config/`. Entry files from a previous offer are
-    /// removed first — the composed entry set changes over time (SRV-configurations-compose-one-map), and a stale file
-    /// would otherwise still be handed to the Managed Process.
+    /// removed first — the composed entry set changes over time
+    /// (SRV-configurations-compose-one-map), and a stale file would otherwise still be handed to
+    /// the Managed Process.
     ///
-    /// Every entry is written, whatever its role. An entry that carries one (SRV-configurations-compose-one-map) is content
-    /// the process reads *by path* rather than being configured with, so it lands in the same
-    /// directory under the same name — that is what makes a `${file:...}` reference resolve — and
-    /// its name is recorded in [`SUPPLEMENTARY_FILE`] for the plugin to leave out of what it
-    /// starts the process with.
+    /// Every entry is written, whatever its role. An entry that carries one
+    /// (SRV-configurations-compose-one-map) is content the process reads *by path* rather than
+    /// being configured with, so it lands in the same directory under the same name — that is what
+    /// makes a `${file:...}` reference resolve — and its name is recorded in [`SUPPLEMENTARY_FILE`]
+    /// for the plugin to leave out of what it starts the process with.
     fn store_remote_config(&self, config: &AgentRemoteConfig) -> io::Result<()> {
         // Refused before the previous offer's files go: a refusal leaves them as they were.
         check_entry_names(config).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
@@ -386,7 +387,8 @@ impl AgentStorage for Storage {
             write_shared(&config_dir.join(file_name), &body, self.config_group())?;
         }
         // Last: a store cut short leaves the previous `.pb`, never a new one beside the previous
-        // offer's files, which `drop_remote_config` would keep as the operator's (CLT-supervisor-set-and-log-level §11).
+        // offer's files, which `drop_remote_config` would keep as the operator's
+        // (CLT-supervisor-set-and-log-level §11).
         write_private(&self.dir.join(CONFIG_PB_FILE), &config.encode_to_vec())
     }
 
@@ -486,7 +488,8 @@ impl AgentStorage for Storage {
 /// order — the Collector's own merge semantics are order-dependent.
 ///
 /// Everything written by [`Storage::store_remote_config`] except the entries that carry a role
-/// (SRV-configurations-compose-one-map) and the bookkeeping that names them. Those files are deliberately still *there*:
+/// (SRV-configurations-compose-one-map) and the bookkeeping that names them. Those files are
+/// deliberately still *there*:
 /// supplementary content is read by path, so leaving it out of this list is the whole of what the
 /// role changes.
 ///
@@ -1498,14 +1501,15 @@ fn entry_file_name(name: &str) -> String {
     }
 }
 
-/// The file under `state_dir` that holds the high-water marks (PKG-versions-high-water-mark-floor §8). It sits outside
-/// `supervisor_dir`, and its name holds a `.`, which no Supervisor name can: no purge of a
-/// Supervisor's directory deletes it, even where `supervisor_dir` is `state_dir` itself.
+/// The file under `state_dir` that holds the high-water marks
+/// (PKG-versions-high-water-mark-floor §8). It sits outside `supervisor_dir`, and its name holds a
+/// `.`, which no Supervisor name can: no purge of a Supervisor's directory deletes it, even where
+/// `supervisor_dir` is `state_dir` itself.
 pub const HIGH_WATER_FILE: &str = "package-high-water.json";
 
-/// The high-water marks on the filesystem (PKG-versions-high-water-mark-floor §8): `<state_dir>/package-high-water.json`,
-/// a JSON object mapping an Agent type to the highest version this Client installed for it,
-/// written owner-only through a temporary file and a rename.
+/// The high-water marks on the filesystem (PKG-versions-high-water-mark-floor §8):
+/// `<state_dir>/package-high-water.json`, a JSON object mapping an Agent type to the highest
+/// version this Client installed for it, written owner-only through a temporary file and a rename.
 ///
 /// Read once, when the Client starts. A file that exists but does not parse, or that maps a type to
 /// a value that is not SemVer, is never read as empty: every mark then answers the reason, which
@@ -1753,8 +1757,9 @@ mod tests {
     }
 
     /// An identity file the Client finds but cannot read fails the start, and is left in place: a
-    /// fresh identity would make the host a new Agent to the Server. A FIFO at the name stands in for
-    /// any such failure, since a denied access does not deny root, and the tests may run as root.
+    /// fresh identity would make the host a new Agent to the Server. A FIFO at the name stands in
+    /// for any such failure, since a denied access does not deny root, and the tests may run as
+    /// root.
     #[cfg(unix)]
     #[test]
     fn an_identity_that_cannot_be_read_fails_and_is_not_replaced() {
@@ -1858,8 +1863,8 @@ mod tests {
     }
 
     /// The state directory holds the identity and the Server-pushed configuration — which can carry
-    /// secret material by path (SRV-configurations-compose-one-map) — so the directories are owner-only and the secret-bearing
-    /// files are `0600`, whatever the process umask.
+    /// secret material by path (SRV-configurations-compose-one-map) — so the directories are
+    /// owner-only and the secret-bearing files are `0600`, whatever the process umask.
     /// Verifies: SRV-configurations-compose-one-map
     #[cfg(unix)]
     #[test]
@@ -2415,8 +2420,9 @@ mod tests {
 
     #[test]
     fn a_new_offer_replaces_the_previous_entry_files() {
-        // The composed entry set changes over time (SRV-configurations-compose-one-map); an entry dropped upstream must
-        // not survive on disk, where it would still be handed to the Managed Process.
+        // The composed entry set changes over time (SRV-configurations-compose-one-map); an entry
+        // dropped upstream must not survive on disk, where it would still be handed to the Managed
+        // Process.
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
         let offer = |entries: &[(&str, &[u8])]| AgentRemoteConfig {
@@ -2540,9 +2546,9 @@ mod tests {
         assert_eq!(meta.gid(), gid);
     }
 
-    /// SRV-configurations-compose-one-map: a roled entry is written like any other — it has to be on disk for a
-    /// `${file:...}` reference to resolve — but it is not among the files the process is
-    /// configured with.
+    /// SRV-configurations-compose-one-map: a roled entry is written like any other — it has to be
+    /// on disk for a `${file:...}` reference to resolve — but it is not among the files the process
+    /// is configured with.
     // Verifies: SRV-configurations-compose-one-map
     #[test]
     fn a_roled_entry_is_written_but_not_offered_as_configuration() {
@@ -2564,7 +2570,8 @@ mod tests {
         assert_eq!(entry_names(&config_dir), vec!["base"]);
     }
 
-    /// Any other value is handled like `supplementary` and never guessed at (SRV-configurations-compose-one-map).
+    /// Any other value is handled like `supplementary` and never guessed at
+    /// (SRV-configurations-compose-one-map).
     /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn an_unknown_role_is_treated_like_supplementary() {
@@ -2749,9 +2756,10 @@ mod tests {
 
     /// A store cut short leaves the previous `remote-config.pb`, never a new one beside the
     /// previous offer's files: the drop then still reads the previous map and deletes what it
-    /// wrote instead of keeping it as the operator's (CLT-supervisor-set-and-log-level §32). The store is stopped
-    /// by a directory standing where the next offer's entry file goes — `create_private_dir`
-    /// resets the mode of `config/`, so a failed removal cannot be staged from here.
+    /// wrote instead of keeping it as the operator's (CLT-supervisor-set-and-log-level §32). The
+    /// store is stopped by a directory standing where the next offer's entry file goes —
+    /// `create_private_dir` resets the mode of `config/`, so a failed removal cannot be staged from
+    /// here.
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_store_cut_short_leaves_no_previous_entry_file_beside_a_new_pb() {

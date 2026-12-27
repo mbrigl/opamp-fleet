@@ -183,13 +183,13 @@ impl Program {
     }
 }
 
-/// `server audit-verify <dir>` (SEC-audit-records-chained §3): walks the audit record's files in order and
-/// names the first entry whose `prev` does not match the entry before it. `server audit-verify
-/// --config <server.toml> [--archive <dir>]` walks every chain of the record in the database
-/// instead, lists the open ones, and checks the archive a move from files left
-/// (SEC-audit-records-chained §8 and §9). Either form, given `--audit-key <PEM file>`, checks every chain
-/// against the signed checkpoints too, from the saved checkpoint line in the file `--since` names
-/// where one is given, and prints the newest checkpoint's line after `checkpoint: `
+/// `server audit-verify <dir>` (SEC-audit-records-chained §3): walks the audit record's files in
+/// order and names the first entry whose `prev` does not match the entry before it. `server
+/// audit-verify --config <server.toml> [--archive <dir>]` walks every chain of the record in the
+/// database instead, lists the open ones, and checks the archive a move from files left
+/// (SEC-audit-records-chained §8 and §9). Either form, given `--audit-key <PEM file>`, checks every
+/// chain against the signed checkpoints too, from the saved checkpoint line in the file `--since`
+/// names where one is given, and prints the newest checkpoint's line after `checkpoint: `
 /// (SEC-audit-records-chained §13).
 fn audit_verify(program: &Program, mut args: impl Iterator<Item = String>) -> ! {
     let (mut dir, mut config, mut archive, mut key, mut since) = (None, None, None, None, None);
@@ -319,10 +319,11 @@ fn audit_verify_files(
     std::process::exit(i32::from(failed));
 }
 
-/// The configuration every command that reads one reads (SRV-configuration-toml-and-environment §2): the file `--config`
-/// or `FLEET_SERVER_CONFIG` names, or `server.toml` in the working directory when it exists, with
-/// the environment over it. The keys the environment set are logged by name. Stops the process on
-/// an error, and where the configuration names a store `program` refuses.
+/// The configuration every command that reads one reads
+/// (SRV-configuration-toml-and-environment §2): the file `--config` or `FLEET_SERVER_CONFIG` names,
+/// or `server.toml` in the working directory when it exists, with the environment over it. The keys
+/// the environment set are logged by name. Stops the process on an error, and where the
+/// configuration names a store `program` refuses.
 pub fn load_config(program: &Program, named: Option<PathBuf>) -> Layered {
     let layered = crate::config::config_file(
         named,
@@ -348,9 +349,9 @@ pub fn load_config(program: &Program, named: Option<PathBuf>) -> Layered {
     layered
 }
 
-/// `server pki status [--config <server.toml>]` (OPS-operator-program-fleetctl §22): when each certificate the
-/// Server host depends on ends. The commands that make certificates are the operator tool's
-/// (OPS-operator-program-fleetctl); the Server binary makes none.
+/// `server pki status [--config <server.toml>]` (OPS-operator-program-fleetctl §22): when each
+/// certificate the Server host depends on ends. The commands that make certificates are the
+/// operator tool's (OPS-operator-program-fleetctl); the Server binary makes none.
 fn pki(program: &Program, mut args: impl Iterator<Item = String>) -> ! {
     use crate::trust::pki;
     let named = match (
@@ -389,7 +390,8 @@ fn pki(program: &Program, mut args: impl Iterator<Item = String>) -> ! {
     std::process::exit(pki::exit_code(&endings, now));
 }
 
-/// `server migrate --config-dir <old> --packages-dir <old> --data-dir <new>` (SRV-state-stores-contract-pair §26):
+/// `server migrate --config-dir <old> --packages-dir <old> --data-dir <new>`
+/// (SRV-state-stores-contract-pair §26):
 /// moves the state an older Server kept under `config_dir` and `packages_dir` into a new, empty
 /// `data_dir`, copying, so the old directories stay as the backup. It is run while the Server is
 /// stopped — a Server still writing the old directories would be copied half-way — and that is the
@@ -445,7 +447,8 @@ fn migrate(program: &Program, mut args: impl Iterator<Item = String>) -> ! {
 type Hasher = fn(&str) -> Result<String, String>;
 
 /// The hash `server hash-credential` makes for a scheme: Basic, for an operator's password in
-/// `[rest.auth]`, and nothing else — the Agent plane has no credential (SEC-admission-bootstrap-ca-optional §21).
+/// `[rest.auth]`, and nothing else — the Agent plane has no credential
+/// (SEC-admission-bootstrap-ca-optional §21).
 fn hasher(scheme: Option<&str>) -> Option<Hasher> {
     match scheme {
         Some("--basic") => Some(crate::operator_plane::credentials::hash_basic),
@@ -453,8 +456,9 @@ fn hasher(scheme: Option<&str>) -> Option<Hasher> {
     }
 }
 
-/// `server hash-credential --basic` (SEC-admission-bootstrap-ca-optional §21): reads the password from standard input —
-/// without echo on a terminal — and prints the entry `server.toml` keeps instead of it.
+/// `server hash-credential --basic` (SEC-admission-bootstrap-ca-optional §21): reads the password
+/// from standard input — without echo on a terminal — and prints the entry `server.toml` keeps
+/// instead of it.
 fn hash_credential(program: &Program, scheme: Option<String>) -> ! {
     let Some(hash) = hasher(scheme.as_deref()) else {
         program.usage()
@@ -536,9 +540,9 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
                 None => program.usage(),
             },
             "--version" => {
-                // The baked version, not `CARGO_PKG_VERSION` (OPS-cargo-decides-product-version): the number in the file is
-                // the release this build is *heading for*, and only `fleet_core::version::current` knows
-                // whether this is it.
+                // The baked version, not `CARGO_PKG_VERSION` (OPS-cargo-decides-product-version):
+                // the number in the file is the release this build is *heading for*, and only
+                // `fleet_core::version::current` knows whether this is it.
                 println!("{} {}", program.name, fleet_core::version::current());
                 std::process::exit(0);
             }
@@ -640,7 +644,8 @@ async fn serve(program: &Program) {
         ))
         .init();
 
-    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system library.
+    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system
+    // library.
     hivevm_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
@@ -655,7 +660,8 @@ async fn serve(program: &Program) {
     info!("{}", opens.startup_line());
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
-    // to know which CA issued what (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional).
+    // to know which CA issued what (SEC-tls13-transports-bounded,
+    // SEC-admission-bootstrap-ca-optional).
     let ml_dsa_65 = hivevm_tls::ml_dsa::available();
     let planes = match config
         .tls
@@ -720,8 +726,8 @@ async fn serve(program: &Program) {
         }
     };
     let clock: Arc<dyn crate::domain::time::Clock> = Arc::new(crate::clock::SystemClock);
-    // SEC-admission-bootstrap-ca-optional: closed until an operator opens it; the window and its queue survive a restart
-    // (SRV-state-stores-contract-pair §8).
+    // SEC-admission-bootstrap-ca-optional: closed until an operator opens it; the window and its
+    // queue survive a restart (SRV-state-stores-contract-pair §8).
     let enrolment = match config.enrolment.as_ref().map(|section| {
         info!("hosts with a bootstrap certificate may enrol while an operator opens the window");
         crate::trust::enrolment::Enrolment::open_on(clock.clone(), stores.records().enrolment())
@@ -813,7 +819,8 @@ async fn serve(program: &Program) {
             std::process::exit(1);
         }
     };
-    // The bootstrap CA's key, when the Server issues bootstrap certificates (SEC-enrolment-bootstrap-or-token).
+    // The bootstrap CA's key, when the Server issues bootstrap certificates
+    // (SEC-enrolment-bootstrap-or-token).
     let bootstrap = match config.enrolment.as_ref().map(|enrolment| {
         crate::trust::ca::BootstrapCa::from_config_on(
             enrolment,
@@ -864,7 +871,8 @@ async fn serve(program: &Program) {
         // CLT-client-measures.
         info!("offering the fleet somewhere to send its own telemetry");
     }
-    // What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional), kept beside the fleet's records.
+    // What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional), kept
+    // beside the fleet's records.
     let revocations = match stores.records().ledger().and_then(|store| {
         crate::trust::revocation::Revocations::open(store, clock.clone(), planes.3.clone())
     }) {
@@ -874,8 +882,8 @@ async fn serve(program: &Program) {
             std::process::exit(1);
         }
     };
-    // The floor of each Agent type (PKG-versions-high-water-mark-floor), checked against the same key as the package
-    // signatures, and served to every member.
+    // The floor of each Agent type (PKG-versions-high-water-mark-floor), checked against the same
+    // key as the package signatures, and served to every member.
     // Beside it, the ML-DSA-65 key the second signature of each is checked against
     // (SEC-post-quantum-hybrid §21). A build without the `post-quantum` feature has none, its
     // start refused a key, and it reports each ML-DSA-65 signature unchecked
@@ -971,8 +979,8 @@ async fn serve(program: &Program) {
             std::process::exit(1);
         }
     };
-    // The audit record (SEC-audit-records-chained), opened before anything is decided: one chain in files, or on
-    // PostgreSQL the chain of each lease
+    // The audit record (SEC-audit-records-chained), opened before anything is decided: one chain in
+    // files, or on PostgreSQL the chain of each lease
     // (SEC-audit-records-chained).
     // With the audit key, the heads of every chain are signed about once a minute and at the
     // shutdown's close; without it the chains alone are the record, and the Server says so
@@ -1104,9 +1112,9 @@ async fn serve(program: &Program) {
             .await
         }
     }
-    // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and the package
-    // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
-    // plane's use cases and router are built only where the instance opens that plane
+    // Two planes, two listeners (SEC-tls13-transports-bounded): Agents reach the OpAMP endpoint and
+    // the package downloads their offers point at; operators reach the REST API, its docs, and the
+    // UI. Each plane's use cases and router are built only where the instance opens that plane
     // (SRV-instances-share-one-database §24).
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
     // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
@@ -1128,8 +1136,8 @@ async fn serve(program: &Program) {
         )
     });
     let agents = opens.agent.then(|| {
-        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional): the configuration was refused at load
-        // without the client CA.
+        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional): the
+        // configuration was refused at load without the client CA.
         info!("the OpAMP endpoint admits by client certificate");
         crate::agent_app(
             state.clone(),
@@ -1167,8 +1175,8 @@ async fn serve(program: &Program) {
     // (SRV-instances-share-one-database §25).
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
-            // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never crosses a network in clear
-            // (SEC-tls13-transports-bounded).
+            // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never
+            // crosses a network in clear (SEC-tls13-transports-bounded).
             info!("the REST API and the UI require authentication");
         }
         crate::operator_app(state.clone(), operator_auth)
@@ -1262,8 +1270,8 @@ async fn serve(program: &Program) {
     if let Some(refusal) = stores.outdated() {
         eprintln!("{refusal}");
     }
-    // The graceful-shutdown flush (SRV-fleet-record-agents-hosts): every record's current timestamp and sequence
-    // number, so the ordinary restart restores a fleet without gaps or false silence.
+    // The graceful-shutdown flush (SRV-fleet-record-agents-hosts): every record's current timestamp
+    // and sequence number, so the ordinary restart restores a fleet without gaps or false silence.
     state.flush_agents();
     // And the presence of every Agent, its sessions ended by the drain, before the lease goes
     // (SRV-instances-share-one-database §3).
@@ -1284,7 +1292,8 @@ async fn serve(program: &Program) {
 /// The shutdown signal: `SIGTERM`, which a service manager sends on stop, or `SIGINT` from a
 /// terminal. Either one drains both planes and saves the fleet before the process exits. Both
 /// handlers are installed when this is called, not when the future is first polled, so a signal
-/// that arrives while the Server is still starting is not left to its default of ending the process.
+/// that arrives while the Server is still starting is not left to its default of ending the
+/// process.
 fn shutdown_signal() -> impl std::future::Future<Output = ()> {
     #[cfg(unix)]
     {
@@ -1307,9 +1316,9 @@ fn shutdown_signal() -> impl std::future::Future<Output = ()> {
     }
 }
 
-/// What a Server that signs no CSRs says once at startup (SRV-fleet-record-agents-hosts §16): its hosts hold the
-/// certificates an operator provisioned, and only one that names its host is served an uploaded
-/// artifact.
+/// What a Server that signs no CSRs says once at startup (SRV-fleet-record-agents-hosts §16): its
+/// hosts hold the certificates an operator provisioned, and only one that names its host is served
+/// an uploaded artifact.
 fn uploaded_artifacts_notice(signs_csrs: bool) -> Option<String> {
     (!signs_csrs).then(|| {
         format!(

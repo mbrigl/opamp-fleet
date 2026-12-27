@@ -1,5 +1,6 @@
-//! The daemon body (CLT-installed-service-and-layout): the same loop whether started standalone in the foreground or
-//! under a service manager, stopping cleanly on a shutdown request instead of running forever.
+//! The daemon body (CLT-installed-service-and-layout): the same loop whether started standalone in
+//! the foreground or under a service manager, stopping cleanly on a shutdown request instead of
+//! running forever.
 //!
 //! systemd and launchd stop a service with `SIGTERM`; the Windows SCM delivers a Stop control.
 //! Both funnel into one [`Shutdown`] handle the transports select on, so the clean-shutdown
@@ -23,13 +24,15 @@ use crate::supervisor;
 /// override (`--state-dir`, baked into installed units so they never depend on a relative path).
 #[derive(Debug, Clone)]
 pub struct RunSpec {
-    /// Path to `supervisor.toml` (SRV-configuration-toml-and-environment); defaults apply if the file does not exist.
+    /// Path to `supervisor.toml` (SRV-configuration-toml-and-environment); defaults apply if the
+    /// file does not exist.
     pub config_path: PathBuf,
     /// Overrides the configuration file's `state_dir` when present.
     pub state_dir: Option<PathBuf>,
-    /// Started by the machine's service manager rather than by a person (CLT-installed-service-and-layout). Set from the
-    /// hidden `--service` marker `service install` writes into the command line on every platform,
-    /// and the whole of the condition for writing the log file: it says no terminal is watching.
+    /// Started by the machine's service manager rather than by a person
+    /// (CLT-installed-service-and-layout). Set from the hidden `--service` marker `service install`
+    /// writes into the command line on every platform, and the whole of the condition for writing
+    /// the log file: it says no terminal is watching.
     pub service: bool,
     /// The second service every Managed Process is started through, where a process account is
     /// registered (CLT-service-accounts-sysusers-network §18): from the hidden `--agents-socket`
@@ -52,9 +55,10 @@ pub struct AgentsChannel {
 pub enum Exit {
     /// The operator stopped it. A clean exit, and the service manager leaves it stopped.
     Normal,
-    /// A self-update switched to a new version (CLT-self-update-one-lifecycle). The process must exit *non-zero* so
-    /// the manager's restart-on-failure brings the new version up: none of the three managers
-    /// offers "restart on success", and issuing the restart from inside the unit deadlocks.
+    /// A self-update switched to a new version (CLT-self-update-one-lifecycle). The process must
+    /// exit *non-zero* so the manager's restart-on-failure brings the new version up: none of the
+    /// three managers offers "restart on success", and issuing the restart from inside the unit
+    /// deadlocks.
     RestartForUpdate,
 }
 
@@ -165,7 +169,8 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-and-layout, CLT-self-update-one-lifecycle).
+        // clean exit is precisely what tells them not to (CLT-installed-service-and-layout,
+        // CLT-self-update-one-lifecycle).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::packages::update::EXIT_RESTART_FOR_UPDATE);
     }
@@ -228,16 +233,17 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 /// **The version is the point of the first line.** It rides in every report to the Server and names
 /// the directory this binary runs from (CLT-service-accounts-sysusers-network), and logged here it
 /// lets the file a self-update
-/// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout) be attributed to the version that wrote it, which is the
-/// situation that file exists for. The rest of the line is what an operator otherwise has to
-/// reconstruct from the command line of a service they did not start.
+/// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout) be attributed to
+/// the version that wrote it, which is the situation that file exists for. The rest of the line is
+/// what an operator otherwise has to reconstruct from the command line of a service they did not
+/// start.
 ///
 /// **The second line is the trust and the identity in force**, resolved through the same two
-/// accessors the transports build their TLS from (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional) rather than read off the
-/// configuration — so it states what *will* be presented, including a Server-issued certificate
-/// that no `supervisor.toml` mentions. Without it, a handshake that fails because the identity is
-/// not the one anybody assumed is diagnosed from the peer's error message, which is written by the
-/// end that knows least about it.
+/// accessors the transports build their TLS from (SEC-tls13-transports-bounded,
+/// SEC-admission-bootstrap-ca-optional) rather than read off the configuration — so it states what
+/// *will* be presented, including a Server-issued certificate that no `supervisor.toml` mentions.
+/// Without it, a handshake that fails because the identity is not the one anybody assumed is
+/// diagnosed from the peer's error message, which is written by the end that knows least about it.
 fn announce(config: &ClientConfig, config_path: &std::path::Path) {
     // A missing file is not an error — `ClientConfig::load` runs on defaults, deliberately, so a
     // Client can start before anything is written. It is worth a word all the same: a mistyped
@@ -267,8 +273,9 @@ fn announce(config: &ClientConfig, config_path: &std::path::Path) {
 ///
 /// Its own function because it makes a claim worth a test: the certificate named here is whichever
 /// [`ClientConfig::client_identity`] resolves to, which prefers the **Server-issued** one in the
-/// state directory over anything `[tls]` names (SEC-admission-bootstrap-ca-optional). A line that reported the configured
-/// certificate while the connection presented the issued one would be worse than no line at all.
+/// state directory over anything `[tls]` names (SEC-admission-bootstrap-ca-optional). A line that
+/// reported the configured certificate while the connection presented the issued one would be worse
+/// than no line at all.
 fn tls_posture(config: &ClientConfig) -> (String, String) {
     let trust = config.ca_file().map_or_else(
         || "the built-in roots".to_string(),
@@ -291,7 +298,8 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 /// Without this, the net catches everything except the one failure a *new* version is most likely
 /// to bring: a file it refuses. A removed configuration key is exactly that
 /// ([CLT-plugins-act-through-the-core](../../../../docs/adr/CLT-plugins-act-through-the-core.md)),
-/// and for some kinds there is no block both versions accept, so the cutover per host cannot be avoided — only caught.
+/// and for some kinds there is no block both versions accept, so the cutover per host cannot be
+/// avoided — only caught.
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
     tracing::error!(error = %error, state_dir = %state_dir.display(), "cannot read the configuration");
@@ -304,7 +312,8 @@ fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
 ///
 /// A start that fails before `on_start` would otherwise leave without counting the attempt: the
 /// manager restarts the version that fails, for ever, and the rollback of
-/// CLT-self-update-one-lifecycle §27 never fires. So the failure is a failed attempt like any other.
+/// CLT-self-update-one-lifecycle §27 never fires. So the failure is a failed attempt like any
+/// other.
 fn ended_before_probation(
     state_dir: &Path,
     deadline: std::time::Duration,
@@ -386,10 +395,10 @@ fn forget_spent_token(config: &ClientConfig) {
 
 /// Where to look for the update marker when the configuration did not load.
 ///
-/// Three sources, in the order of how much they can be trusted to be right. `--state-dir` is what an
-/// installed service passes (`service install` bakes it into the unit), so the case that matters —
-/// a service updating itself into a file it cannot read — is answered by the command line alone. A
-/// foreground run falls back to reading **only** `state_dir` out of the file, leniently: the file
+/// Three sources, in the order of how much they can be trusted to be right. `--state-dir` is what
+/// an installed service passes (`service install` bakes it into the unit), so the case that matters
+/// — a service updating itself into a file it cannot read — is answered by the command line alone.
+/// A foreground run falls back to reading **only** `state_dir` out of the file, leniently: the file
 /// that fails to load usually parses as TOML and fails on a key's meaning, so its own answer is
 /// still there to be read. What is left is the default, which is right for a Client that never
 /// named one.
@@ -410,7 +419,8 @@ fn recovery_state_dir(spec: &RunSpec) -> PathBuf {
 }
 
 /// Load the configuration, build the Engine (the configured Supervisors, or the self-Agent when
-/// none are), and run the transport the endpoint selects (SEC-tls13-transports-bounded) until `shutdown` fires.
+/// none are), and run the transport the endpoint selects (SEC-tls13-transports-bounded) until
+/// `shutdown` fires.
 ///
 /// # Errors
 /// Returns an error if the configuration cannot be loaded or the Agent state cannot be restored.
@@ -419,9 +429,10 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut config = match load_effective_config(&spec) {
         Ok(config) => config,
         // A version that cannot read this host's file is a failed update like any other, and one
-        // the probation of CLT-self-update-one-lifecycle would not see on its own: the load happens before `on_start`,
-        // so the process would leave before the attempt was counted, the manager would restart it,
-        // and the host would stay on a version that never reaches the Server to say so.
+        // the probation of CLT-self-update-one-lifecycle would not see on its own: the load happens
+        // before `on_start`, so the process would leave before the attempt was counted, the manager
+        // would restart it, and the host would stay on a version that never reaches the Server to
+        // say so.
         Err(error) => return unreadable_config(&spec, error),
     };
     // From here on a panic leaves its record for the next run (CLT-panic-logged-ended-reported §3).
@@ -480,9 +491,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         tracing::warn!(config = %spec.config_path.display(), "{notice}");
     }
 
-    // Resolve any self-update in flight before anything else runs (CLT-self-update-one-lifecycle): this process may be
-    // a freshly installed version on probation, or the previous one brought back after a rollback.
-    // The new version reads its deadline from its own file
+    // Resolve any self-update in flight before anything else runs (CLT-self-update-one-lifecycle):
+    // this process may be a freshly installed version on probation, or the previous one brought
+    // back after a rollback. The new version reads its deadline from its own file
     // (CLT-self-update-one-lifecycle §28).
     let deadline = config.probation_deadline();
     let (startup, record) =
@@ -536,9 +547,10 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The state directory stands now: a torn end of the audit record is repaired before the
     // run records anything (SEC-audit-records-chained §21).
     crate::observability::audit::open(&config.state_dir);
-    // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
-    // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
-    // key, a floor is kept only when both its signatures verify (SEC-post-quantum-hybrid §24).
+    // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir`
+    // once, fetched from the endpoint as it falls due, and held to by every Agent of this Client.
+    // With the ML-DSA-65 key, a floor is kept only when both its signatures verify
+    // (SEC-post-quantum-hybrid §24).
     let floors = Arc::new(
         crate::packages::floors::FloorFile::open(
             &config.state_dir,
@@ -582,9 +594,10 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             let _ = deadline_passed.send(());
         });
     }
-    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle): without `[packages] verification_key` no
-    // Agent of this Client takes packages, its own self-update included. Said once at startup, since
-    // the Server only sees an Agent that declares no package capability.
+    // There is no unsigned posture (PKG-signed-packages-and-delivery,
+    // CLT-self-update-one-lifecycle): without `[packages] verification_key` no Agent of this Client
+    // takes packages, its own self-update included. Said once at startup, since the Server only
+    // sees an Agent that declares no package capability.
     if config.package_key().is_none() {
         tracing::warn!(
             "taking no packages and no self-update: [packages] verification_key is not set, and \
@@ -631,8 +644,8 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             tokio::spawn(crate::packages::update::installer::watch_retry(watch, left));
         }
     }
-    // Own telemetry (CLT-client-measures) is owned here rather than by a transport loop, because the
-    // destinations outlive a connection: a reconnect must not tear the exporters down, and a
+    // Own telemetry (CLT-client-measures) is owned here rather than by a transport loop, because
+    // the destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
     let telemetry = crate::observability::telemetry::Telemetry::new();
     // Without a `System` there is no pid to sample, so every tick records nothing: what `sample`
@@ -725,16 +738,18 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 telemetry.shutdown();
                 return Ok(Exit::RestartForUpdate);
             }
-            // Verified connection settings took effect (SEC-connection-settings-never-plaintext): re-resolve the effective
-            // configuration — endpoint, certificate, intervals, possibly the other transport —
-            // and reconnect. The Engine (and its Managed Processes) carries on.
+            // Verified connection settings took effect (SEC-connection-settings-never-plaintext):
+            // re-resolve the effective configuration — endpoint, certificate, intervals, possibly
+            // the other transport — and reconnect. The Engine (and its Managed Processes) carries
+            // on.
             RunOutcome::Reconfigured => {
                 config = load_effective_config(&spec)?;
                 // The telemetry destinations of the same offer are already in force: since
-                // SEC-connection-settings-never-plaintext `process_connection_offer` applies them before it asks for the
-                // reconnect, and it composes the one acknowledgement that names anything refused.
-                // Re-applying here would be a no-op through `in_force` whose only visible effect
-                // was a `warn!` with no acknowledgement attached — which was the bug.
+                // SEC-connection-settings-never-plaintext `process_connection_offer` applies them
+                // before it asks for the reconnect, and it composes the one acknowledgement that
+                // names anything refused. Re-applying here would be a no-op through `in_force`
+                // whose only visible effect was a `warn!` with no acknowledgement attached — which
+                // was the bug.
                 if let Some(handle) = gateway.take() {
                     handle.abort();
                     // The listener is only released once the task has unwound; binding the new
@@ -858,9 +873,9 @@ async fn sample_beside<T>(
     }
 }
 
-/// The configuration in force: `supervisor.toml` (SRV-configuration-toml-and-environment), with the `[proxy]` password read,
-/// the `--state-dir` override, and the persisted Server-offered connection settings on top
-/// (SEC-connection-settings-never-plaintext).
+/// The configuration in force: `supervisor.toml` (SRV-configuration-toml-and-environment), with the
+/// `[proxy]` password read, the `--state-dir` override, and the persisted Server-offered connection
+/// settings on top (SEC-connection-settings-never-plaintext).
 fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     let mut config = ClientConfig::load(&spec.config_path)?;
     // The running Client's own read of the proxy password, which no load does
@@ -1480,8 +1495,9 @@ mod tests {
     }
 
     /// And it reports what will actually be presented: a Server-issued pair in the state directory
-    /// outranks the configured one (SEC-admission-bootstrap-ca-optional), so the line has to name the issued one — that is the
-    /// whole reason it resolves the identity instead of printing `[tls] cert_file`.
+    /// outranks the configured one (SEC-admission-bootstrap-ca-optional), so the line has to name
+    /// the issued one — that is the whole reason it resolves the identity instead of printing
+    /// `[tls] cert_file`.
     #[test]
     fn the_tls_line_names_the_issued_certificate_over_the_configured_one() {
         let dir = tempfile::tempdir().expect("tempdir");

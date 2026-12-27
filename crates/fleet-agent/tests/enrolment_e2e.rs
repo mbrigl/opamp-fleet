@@ -1,7 +1,7 @@
-//! Enrolment and the renewals after it, end to end (SEC-admission-bootstrap-ca-optional §8 and §10 and SEC-enrolment-bootstrap-or-token §14 and §16): the real
-//! Client binary enrols with a bootstrap certificate over mutual TLS, an operator approves its
-//! request, and it renews what it was issued — each step costing the register exactly one
-//! certificate.
+//! Enrolment and the renewals after it, end to end (SEC-admission-bootstrap-ca-optional §8 and §10
+//! and SEC-enrolment-bootstrap-or-token §14 and §16): the real Client binary enrols with a
+//! bootstrap certificate over mutual TLS, an operator approves its request, and it renews what it
+//! was issued — each step costing the register exactly one certificate.
 
 mod common;
 #[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
@@ -225,9 +225,10 @@ async fn an_enrolment_needs_no_heartbeat() {
     .await;
 }
 
-/// The questionnaire's enrolment (SEC-enrolment-bootstrap-or-token §27) carries a host to its first certificate with
-/// the bootstrap pair where it lies: it returns once an operator approved the request, the issued
-/// certificate is in the state directory, and nothing was copied beside the configuration.
+/// The questionnaire's enrolment (SEC-enrolment-bootstrap-or-token §27) carries a host to its first
+/// certificate with the bootstrap pair where it lies: it returns once an operator approved the
+/// request, the issued certificate is in the state directory, and nothing was copied beside the
+/// configuration.
 /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_nothing() {

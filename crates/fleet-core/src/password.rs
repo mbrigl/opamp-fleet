@@ -61,7 +61,8 @@ mod tests {
     }
 
     /// The password is the file's first line without its line ending; an empty first line, a
-    /// missing file and a file over 4 KiB are refused, naming the flag (SEC-enrolment-bootstrap-or-token §29).
+    /// missing file and a file over 4 KiB are refused, naming the flag
+    /// (SEC-enrolment-bootstrap-or-token §29).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_password_file_gives_its_first_line_and_refuses_the_rest() {
