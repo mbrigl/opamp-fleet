@@ -1,7 +1,7 @@
-//! When a certificate counts as ending (OPS-operator-program-fleetctl §21): one rule, plain date arithmetic on
-//! Unix seconds, so the operator tool's `pki status`, the Server's `pki status` and the running
-//! Server judge alike. [`read`] reads a certificate's end and puts it in the line `pki status`
-//! prints (OPS-operator-program-fleetctl §6).
+//! When a certificate counts as ending (OPS-operator-program-fleetctl §21): one rule, plain date
+//! arithmetic on Unix seconds, so the operator tool's `pki status`, the Server's `pki status` and
+//! the running Server judge alike. [`read`] reads a certificate's end and puts it in the line
+//! `pki status` prints (OPS-operator-program-fleetctl §6).
 
 pub mod read;
 
@@ -35,8 +35,8 @@ pub fn standing(not_before: i64, not_after: i64, now: i64) -> Standing {
     }
 }
 
-/// The exit code of a `pki status` command (OPS-operator-program-fleetctl §22): `0` when nothing is ending, `1`
-/// when something is, `2` when something has ended.
+/// The exit code of a `pki status` command (OPS-operator-program-fleetctl §22): `0` when nothing is
+/// ending, `1` when something is, `2` when something has ended.
 #[must_use]
 pub fn exit_code(standings: impl IntoIterator<Item = Standing>) -> i32 {
     standings

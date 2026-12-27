@@ -128,7 +128,8 @@ pub struct AgentRate {
 
 impl AgentRate {
     /// The limit as a Server keeps it: the subjects and aggregates as many as the certificate
-    /// register holds, the Agents behind Gateways as many as the fleet holds (SEC-tls13-transports-bounded §47).
+    /// register holds, the Agents behind Gateways as many as the fleet holds
+    /// (SEC-tls13-transports-bounded §47).
     #[must_use]
     pub fn new(limits: Limits, max_agents: usize, clock: Arc<dyn Clock>) -> Self {
         AgentRate::with_capacities(
@@ -178,9 +179,9 @@ impl AgentRate {
     /// from that certificate's bucket, sized by `messages_per_sec` and `burst`, and one from the
     /// Gateway's enrolment aggregate, sized by `gateway_messages_per_sec` and `gateway_burst`, so
     /// one certificate empties its own bucket long before the aggregate. Without, it takes one from
-    /// the Gateway's bucket for unchecked enrolments alone, sized by `messages_per_sec` and `burst`,
-    /// so forged proofs spend neither the members' tokens nor the checked enrolments'. On a host
-    /// that is no Gateway it is the host's message.
+    /// the Gateway's bucket for unchecked enrolments alone, sized by `messages_per_sec` and
+    /// `burst`, so forged proofs spend neither the members' tokens nor the checked enrolments'. On
+    /// a host that is no Gateway it is the host's message.
     ///
     /// # Errors
     /// Answers the empty [`Bucket`]; nothing is taken then.

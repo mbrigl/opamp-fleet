@@ -28,9 +28,10 @@ fn spawn_client(config_path: &Path) -> common::ClientUnderTest {
     )
 }
 
-/// Places the stub where a Managed Process must live (CLT-plugins-act-through-the-core): inside the Supervisor's own
-/// `program/` directory, under a bare name the configuration can spell. `root` is whatever
-/// `supervisor_dir` resolves to for the Client under test — `<state_dir>/supervisors` by default.
+/// Places the stub where a Managed Process must live (CLT-plugins-act-through-the-core): inside the
+/// Supervisor's own `program/` directory, under a bare name the configuration can spell. `root` is
+/// whatever `supervisor_dir` resolves to for the Client under test — `<state_dir>/supervisors` by
+/// default.
 ///
 /// Copied rather than symlinked, and named with the platform's executable suffix: Windows spawns
 /// `x.exe` when told `x` and would not find a file missing it.
@@ -63,10 +64,10 @@ fn write_config(dir: &Path, marker: &Path) -> std::path::PathBuf {
     path
 }
 
-/// CLT-plugins-act-through-the-core end to end: what the Foreign Agent is actually invoked with. The stub writes every
-/// argument it received into the marker, so this asserts on the expanded command line rather than
-/// on the substitution function — the argument has to survive all the way into `argv`, which is
-/// the only place the silent failure this prevents would show up.
+/// CLT-plugins-act-through-the-core end to end: what the Foreign Agent is actually invoked with.
+/// The stub writes every argument it received into the marker, so this asserts on the expanded
+/// command line rather than on the substitution function — the argument has to survive all the way
+/// into `argv`, which is the only place the silent failure this prevents would show up.
 /// Verifies: CLT-plugins-act-through-the-core
 #[test]
 fn a_command_supervisors_arguments_are_expanded_to_its_own_directories() {
@@ -116,10 +117,11 @@ fn a_command_supervisors_arguments_are_expanded_to_its_own_directories() {
     common::stop_client(&mut client);
 }
 
-/// PKG-signed-packages-and-delivery end to end: a Supervisor configured for a package that is a whole tree runs the
-/// program from inside it. The tree is put in place here rather than delivered, because what this
-/// has to prove is the half the unit tests cannot — that the path the *configuration* resolves to
-/// at startup is the path the process is actually spawned from, across the process boundary.
+/// PKG-signed-packages-and-delivery end to end: a Supervisor configured for a package that is a
+/// whole tree runs the program from inside it. The tree is put in place here rather than delivered,
+/// because what this has to prove is the half the unit tests cannot — that the path the
+/// *configuration* resolves to at startup is the path the process is actually spawned from, across
+/// the process boundary.
 #[test]
 fn a_command_supervisor_runs_its_program_from_inside_an_unpacked_tree() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -214,8 +216,9 @@ fn a_collector_supervisor_passes_each_config_entry_as_a_config_flag() {
     common::stop_client(&mut client);
 }
 
-/// SRV-configurations-compose-one-map: supplementary content is on disk next to the configuration — that is what makes a
-/// `${file:...}` reference resolve — but it is never handed to the Collector as `--config`.
+/// SRV-configurations-compose-one-map: supplementary content is on disk next to the configuration —
+/// that is what makes a `${file:...}` reference resolve — but it is never handed to the Collector
+/// as `--config`.
 // Verifies: SRV-configurations-compose-one-map
 #[test]
 fn a_collector_supervisor_leaves_supplementary_entries_out_of_its_config_flags() {
@@ -265,9 +268,9 @@ fn a_collector_supervisor_leaves_supplementary_entries_out_of_its_config_flags()
     common::stop_client(&mut client);
 }
 
-/// CLT-supervisor-set-and-log-level §33 end to end: a listed Collector runs on the files the operator placed in its
-/// `config/` directory, and the Server's last configuration stored there before the switch is not
-/// among what it is started with.
+/// CLT-supervisor-set-and-log-level §33 end to end: a listed Collector runs on the files the
+/// operator placed in its `config/` directory, and the Server's last configuration stored there
+/// before the switch is not among what it is started with.
 /// Verifies: CLT-supervisor-set-and-log-level
 #[test]
 fn a_listed_collector_runs_on_the_entries_the_operator_placed() {

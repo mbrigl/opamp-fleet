@@ -9,20 +9,21 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-/// `supervisor.toml`. Every setting has a default; unknown keys are rejected so a typo fails loudly at
-/// startup instead of silently applying a default.
+/// `supervisor.toml`. Every setting has a default; unknown keys are rejected so a typo fails loudly
+/// at startup instead of silently applying a default.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientConfig {
-    /// The Server's OpAMP endpoint. The URL scheme selects the transport (SEC-tls13-transports-bounded):
+    /// The Server's OpAMP endpoint. The URL scheme selects the transport
+    /// (SEC-tls13-transports-bounded):
     /// `ws://` / `wss://` is the WebSocket transport, `http://` / `https://` the polling one.
     #[serde(default = "default_endpoint")]
     pub endpoint: String,
     /// The operator's name for the Client's own Agent, reported as `service.instance.name`
     /// (CLT-client-measures) — *which* Client this is. Its `service.name` is the type
     /// [`CLIENT_AGENT_TYPE`](crate::supervisor::agent::CLIENT_AGENT_TYPE) — `supervisor`, a
-    /// constant (CLT-installed-service-and-layout) — so this key cannot state it: every Client in a fleet is the same kind
-    /// of thing.
+    /// constant (CLT-installed-service-and-layout) — so this key cannot state it: every Client in a
+    /// fleet is the same kind of thing.
     #[serde(default = "default_name")]
     pub name: String,
     /// The deployment's `service.namespace`. The Baseline asks for it "if it is used in the
@@ -48,10 +49,10 @@ pub struct ClientConfig {
     /// Managed Processes' programs somewhere `state_dir` cannot go — off a `noexec` mount, or
     /// onto a volume sized for a few hundred megabytes of agent rather than for state.
     pub supervisor_dir: Option<PathBuf>,
-    /// Operator-defined attributes (CLT-client-measures §10), reported as non-identifying attributes of
-    /// **every** Agent this Client presents — machine-level tags like `env = "prod"` that
-    /// Selectors can match. Attributes the code reports win over configured ones; a configured one
-    /// stands against whatever a Managed Process reports. A key in the `supervisor.` namespace,
+    /// Operator-defined attributes (CLT-client-measures §10), reported as non-identifying
+    /// attributes of **every** Agent this Client presents — machine-level tags like `env = "prod"`
+    /// that Selectors can match. Attributes the code reports win over configured ones; a configured
+    /// one stands against whatever a Managed Process reports. A key in the `supervisor.` namespace,
     /// however the file spells it, fails at startup naming the key: it is the Supervisor's own
     /// statement. A `[[supervisor]]` block carrying its own `attributes` fails at startup too:
     /// tagging one Agent is a Server label's job.
@@ -71,24 +72,25 @@ pub struct ClientConfig {
     /// at all.
     pub enrolment: Option<EnrolmentConfig>,
     /// An `[auth]` section a file written for an earlier version still holds. The Client sends
-    /// no credential (SEC-admission-bootstrap-ca-optional §3): the section is read only so that it does not fail the
-    /// load — whatever keys it has — and nothing in it is kept. Its presence is what
-    /// [`leftover_auth_notice`](Self::leftover_auth_notice) reports, once, at startup.
+    /// no credential (SEC-admission-bootstrap-ca-optional §3): the section is read only so that it
+    /// does not fail the load — whatever keys it has — and nothing in it is kept. Its presence is
+    /// what [`leftover_auth_notice`](Self::leftover_auth_notice) reports, once, at startup.
     #[serde(default, rename = "auth")]
     pub leftover_auth: Option<serde::de::IgnoredAny>,
-    /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
-    /// content hash alone.
+    /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are
+    /// accepted on their content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// Where this Client's own log goes when it runs as a service (CLT-installed-service-and-layout). Absent takes the
-    /// defaults: a rotating file in the state directory, seven days kept.
+    /// Where this Client's own log goes when it runs as a service
+    /// (CLT-installed-service-and-layout). Absent takes the defaults: a rotating file in the state
+    /// directory, seven days kept.
     #[serde(default)]
     pub logging: LoggingConfig,
-    /// The fleet's timing policy for every Managed Process (CLT-plugins-act-through-the-core): the graceful-stop budget
-    /// and the apply grace. Absent takes the defaults.
+    /// The fleet's timing policy for every Managed Process (CLT-plugins-act-through-the-core): the
+    /// graceful-stop budget and the apply grace. Absent takes the defaults.
     #[serde(default, rename = "supervisors")]
     pub supervisor_defaults: SupervisorsConfig,
-    /// How Managed-Process package updates behave once applied (PKG-signed-packages-and-delivery) — the retention of a
-    /// superseded version. Absent takes the defaults: one day.
+    /// How Managed-Process package updates behave once applied (PKG-signed-packages-and-delivery) —
+    /// the retention of a superseded version. Absent takes the defaults: one day.
     #[serde(default)]
     pub updates: UpdatesConfig,
     /// The `[packages].verification_key` decoded once at load — the Ed25519 public key a package
@@ -108,8 +110,9 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub source: Option<String>,
     /// The path this configuration was loaded from — where an accepted Supervisor set is written
-    /// back to (CLT-supervisor-set-and-log-level). Kept even when the file does not exist yet: the first applied offer
-    /// creates it. `None` only for a configuration never loaded from a path (tests, defaults).
+    /// back to (CLT-supervisor-set-and-log-level). Kept even when the file does not exist yet: the
+    /// first applied offer creates it. `None` only for a configuration never loaded from a path
+    /// (tests, defaults).
     #[serde(skip)]
     pub path: Option<PathBuf>,
     /// `state_dir` as the file wrote it, before [`load`](Self::load) resolved it against the
@@ -118,9 +121,9 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub state_dir_as_written: PathBuf,
     /// The bootstrap identity a `bootstrap.p12` opened to, held in memory for the enrolment and
-    /// never written to disk (SEC-enrolment-bootstrap-or-token §26). Presented while the Client holds no issued
-    /// certificate; set by the install, never by the file. The key is locked against swap
-    /// (SEC-client-secrets-kept-close).
+    /// never written to disk (SEC-enrolment-bootstrap-or-token §26). Presented while the Client
+    /// holds no issued certificate; set by the install, never by the file. The key is locked
+    /// against swap (SEC-client-secrets-kept-close).
     #[serde(skip)]
     pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
@@ -141,44 +144,47 @@ pub struct ClientConfig {
     #[serde(default = "default_max_message_size")]
     pub max_message_size_bytes: usize,
     /// The largest package or self-update artifact the Client downloads before verifying it
-    /// (PKG-signed-packages-and-delivery). Streaming already caps peak memory at one chunk, but disk is finite: without a
-    /// ceiling a Server could answer the artifact GET with an endless body and fill the staging
-    /// filesystem before the content hash is ever checked. Matches the Server's own per-package
-    /// ceiling; `0` is refused at load, the same as the message limit.
+    /// (PKG-signed-packages-and-delivery). Streaming already caps peak memory at one chunk, but
+    /// disk is finite: without a ceiling a Server could answer the artifact GET with an endless
+    /// body and fill the staging filesystem before the content hash is ever checked. Matches the
+    /// Server's own per-package ceiling; `0` is refused at load, the same as the message limit.
     #[serde(default = "default_max_artifact_size")]
     pub max_artifact_size_bytes: u64,
-    /// The `[[supervisor]]` blocks (CLT-plugins-act-through-the-core): each runs one Supervisor managing one local
-    /// process, appearing to the Server as its own Agent. Absent means the Client presents
-    /// itself as a single Agent, as before.
+    /// The `[[supervisor]]` blocks (CLT-plugins-act-through-the-core): each runs one Supervisor
+    /// managing one local process, appearing to the Server as its own Agent. Absent means the
+    /// Client presents itself as a single Agent, as before.
     #[serde(default, rename = "supervisor")]
     pub supervisors: Vec<SupervisorBlock>,
 }
 
-/// One `[[supervisor]]` block (CLT-plugins-act-through-the-core). The common keys are extracted here; everything else
-/// stays in [`settings`](Self::settings) for the plugin the `type` selects, which parses it
-/// strictly — serde cannot combine `flatten` with `deny_unknown_fields` (serde-rs/serde#1547),
-/// so this two-stage split is what keeps a typo anywhere in the block failing loudly at startup.
+/// One `[[supervisor]]` block (CLT-plugins-act-through-the-core). The common keys are extracted
+/// here; everything else stays in [`settings`](Self::settings) for the plugin the `type` selects,
+/// which parses it strictly — serde cannot combine `flatten` with `deny_unknown_fields`
+/// (serde-rs/serde#1547), so this two-stage split is what keeps a typo anywhere in the block
+/// failing loudly at startup.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "toml::Table")]
 pub struct SupervisorBlock {
     /// The plugin this block selects (the TOML key `type`), e.g. `"collector"` or `"command"`.
     pub kind: String,
     /// The Supervisor's name: the Agent's `service.instance.name` and its state directory name, so
-    /// it follows the instance-name grammar of CLT-installed-service-and-layout. Must be unique across blocks.
+    /// it follows the instance-name grammar of CLT-installed-service-and-layout. Must be unique
+    /// across blocks.
     ///
     /// It is the operator's name for *this* Agent, never its type — that is
     /// [`service_name`](Self::service_name), which the grammar here could not spell anyway
-    /// (CLT-client-measures): a reverse FQDN has dots, and this value is a path component on three operating
-    /// systems.
+    /// (CLT-client-measures): a reverse FQDN has dots, and this value is a path component on three
+    /// operating systems.
     pub name: String,
     /// The Agent *type* this Supervisor presents as `service.name` — the Baseline's "reverse FQDN
-    /// that uniquely identifies the Agent type" (CLT-client-measures). `None` falls back to the program's own
-    /// file name. A Managed Process never overrides it: a type the process reports, such as the
-    /// `dist.name` a Collector's `opampextension` states, is dropped with a warning naming this
-    /// key.
+    /// that uniquely identifies the Agent type" (CLT-client-measures). `None` falls back to the
+    /// program's own file name. A Managed Process never overrides it: a type the process reports,
+    /// such as the `dist.name` a Collector's `opampextension` states, is dropped with a warning
+    /// naming this key.
     ///
     /// Set it where the file name is not the type — a Collector whose `dist.name` should be its
-    /// type, every Foreign Agent — so a Selector can aim at what this Agent *is* (PKG-signed-packages-and-delivery).
+    /// type, every Foreign Agent — so a Selector can aim at what this Agent *is*
+    /// (PKG-signed-packages-and-delivery).
     pub service_name: Option<String>,
     /// The Supervisor Endpoint's loopback port; `0` (the default) binds an ephemeral port. Pin
     /// it when the distributed configuration carries the `opampextension` pointing at it.
@@ -187,23 +193,24 @@ pub struct SupervisorBlock {
     /// graceful stop may take before the Managed Process is killed. `None` — the default — takes
     /// the global value.
     ///
-    /// Only a kind that knows nothing about its agent may state it (CLT-plugins-act-through-the-core): how long an agent
-    /// needs to shut down is a property of that agent, so a wrapped kind holds the value and the
-    /// key is refused in its block.
+    /// Only a kind that knows nothing about its agent may state it
+    /// (CLT-plugins-act-through-the-core): how long an agent needs to shut down is a property of
+    /// that agent, so a wrapped kind holds the value and the key is refused in its block.
     pub stop_timeout_secs: Option<u64>,
     /// Overrides the global `[supervisors] apply_grace_secs` for this Supervisor: how long a
     /// freshly (re)started Managed Process must survive before a received configuration is
     /// acknowledged `APPLIED`; exiting within the grace reports `FAILED` (the health-gated
-    /// acknowledgement CLT-plugins-act-through-the-core names). `0` acknowledges on start. `None` takes the global value,
-    /// and a wrapped kind refuses the key for the reason above.
+    /// acknowledgement CLT-plugins-act-through-the-core names). `0` acknowledges on start. `None`
+    /// takes the global value, and a wrapped kind refuses the key for the reason above.
     pub apply_grace_secs: Option<u64>,
-    /// Overrides the global `[updates] retain_previous_secs` for this Supervisor (PKG-signed-packages-and-delivery): how
-    /// long the version a successful update supersedes is kept before deletion. `None` — the
-    /// default — takes the global value.
+    /// Overrides the global `[updates] retain_previous_secs` for this Supervisor
+    /// (PKG-signed-packages-and-delivery): how long the version a successful update supersedes is
+    /// kept before deletion. `None` — the default — takes the global value.
     pub retain_previous_secs: Option<u64>,
-    /// Where the program sits *inside* a package that is a whole directory tree (PKG-signed-packages-and-delivery), e.g.
-    /// `bin/fluent-bit`. `None` — the default — is the single-file package of PKG-signed-packages-and-delivery: one
-    /// member, one file. Setting it is what asks for the tree to be unpacked whole.
+    /// Where the program sits *inside* a package that is a whole directory tree
+    /// (PKG-signed-packages-and-delivery), e.g. `bin/fluent-bit`. `None` — the default — is the
+    /// single-file package of PKG-signed-packages-and-delivery: one member, one file. Setting it is
+    /// what asks for the tree to be unpacked whole.
     ///
     /// It never decides *whether* packages are taken; the written shape of `binary`/`command`
     /// still does that alone (CLT-plugins-act-through-the-core).
@@ -212,16 +219,18 @@ pub struct SupervisorBlock {
     pub settings: toml::Table,
 }
 
-/// The subdirectory of a Supervisor's own directory holding its Managed Process (CLT-plugins-act-through-the-core).
+/// The subdirectory of a Supervisor's own directory holding its Managed Process
+/// (CLT-plugins-act-through-the-core).
 ///
 /// Called `program` and not `bin` on purpose: it holds one file for a single-file package, and a
 /// Foreign Agent's whole tree — an executable with the shared objects it loads — is unpacked under
-/// the same root (PKG-signed-packages-and-delivery, in [`TREE_DIR`]), so no path on disk moved when that arrived. A
-/// directory name is cheap; a layout migration on every host is not.
+/// the same root (PKG-signed-packages-and-delivery, in [`TREE_DIR`]), so no path on disk moved when
+/// that arrived. A directory name is cheap; a layout migration on every host is not.
 pub const PROGRAM_DIR: &str = "program";
 
-/// The subdirectory of `program/` holding an unpacked package tree (PKG-signed-packages-and-delivery), with the tree it
-/// replaced kept beside it under the same name plus `.rollback`.
+/// The subdirectory of `program/` holding an unpacked package tree
+/// (PKG-signed-packages-and-delivery), with the tree it replaced kept beside it under the same name
+/// plus `.rollback`.
 ///
 /// Two fixed names rather than a version directory and a pointer: it is the mechanism the
 /// single-file swap already uses, a directory rename is atomic on every platform this Client runs
@@ -265,10 +274,11 @@ pub(crate) const CLIENT_ENTRIES: [(&str, &str); 6] = [
 pub struct Program {
     /// What the process is spawned from, and what a package is installed over.
     ///
-    /// Always inside this Supervisor's own `program/` directory (CLT-plugins-act-through-the-core): a Managed Process is
-    /// always the fleet's. There is no `owned` flag beside this, because there is nothing for it to
-    /// distinguish — every block that parses names a program this Client installs, so
-    /// `AcceptsPackages` is a constant of this Client rather than a function of its configuration.
+    /// Always inside this Supervisor's own `program/` directory (CLT-plugins-act-through-the-core):
+    /// a Managed Process is always the fleet's. There is no `owned` flag beside this, because there
+    /// is nothing for it to distinguish — every block that parses names a program this Client
+    /// installs, so `AcceptsPackages` is a constant of this Client rather than a function of its
+    /// configuration.
     pub path: PathBuf,
 }
 
@@ -279,8 +289,9 @@ pub struct Program {
 /// `key` is the block's own name for it (`binary`, `command`) so the error names what the operator
 /// wrote. **One shape** (CLT-plugins-act-through-the-core): a **bare file name**, resolving to
 /// `<supervisor_dir>/program/<value>` — or `program/tree/<program_path>` for a multi-file package
-/// (PKG-signed-packages-and-delivery) — a directory this Client creates and owns, so it may replace what is in it. A bare
-/// name cannot escape that directory, which is why nothing here has to sanitize a path.
+/// (PKG-signed-packages-and-delivery) — a directory this Client creates and owns, so it may replace
+/// what is in it. A bare name cannot escape that directory, which is why nothing here has to
+/// sanitize a path.
 ///
 /// Everything else is refused, and an **absolute path** gets its own message: it names a program on
 /// the machine, so its refusal is the only notice an operator writing such a block will get and it
@@ -295,10 +306,10 @@ pub fn resolve_program(
     supervisor_dir: &Path,
     name: &str,
 ) -> Result<Program, String> {
-    // The machine's program, which this Client does not manage (CLT-plugins-act-through-the-core). `has_root` rather than
-    // `is_absolute` so the Windows drive-relative form — `\Program Files\otelcol\otelcol.exe`, no
-    // drive letter — folds into the same message: it is a near-miss of the absolute form, and both
-    // have the same answer.
+    // The machine's program, which this Client does not manage (CLT-plugins-act-through-the-core).
+    // `has_root` rather than `is_absolute` so the Windows drive-relative form —
+    // `\Program Files\otelcol\otelcol.exe`, no drive letter — folds into the same message: it is a
+    // near-miss of the absolute form, and both have the same answer.
     if value.is_absolute() || value.has_root() {
         return Err(format!(
             "supervisor {name:?}: `{key} = {}` names a program on the machine, and this Client \
@@ -314,8 +325,9 @@ pub fn resolve_program(
     let bare = matches!(components.next(), Some(std::path::Component::Normal(_)))
         && components.next().is_none();
     if bare {
-        // With a tree the program is one file *inside* the unpacked package (PKG-signed-packages-and-delivery), and the
-        // bare name above is what it always was: the consent, readable in the file.
+        // With a tree the program is one file *inside* the unpacked package
+        // (PKG-signed-packages-and-delivery), and the bare name above is what it always was: the
+        // consent, readable in the file.
         let path = match program_path {
             Some(inside) => supervisor_dir.join(PROGRAM_DIR).join(TREE_DIR).join(inside),
             None => supervisor_dir.join(PROGRAM_DIR).join(value),
@@ -333,8 +345,8 @@ pub fn resolve_program(
 /// A name validated against the intersection of the systemd-unit, launchd-label, Windows
 /// service-name, and directory-name grammars (CLT-installed-service-and-layout).
 ///
-/// It names no instance, since there is no instance flag (CLT-installed-service-and-layout §10): it governs
-/// `[[supervisor]]` block names, and `build.rs` holds a second copy of the same rules for
+/// It names no instance, since there is no instance flag (CLT-installed-service-and-layout §10): it
+/// governs `[[supervisor]]` block names, and `build.rs` holds a second copy of the same rules for
 /// `PRODUCT_NAME` — which cannot borrow this one, because a build script cannot depend on the crate
 /// it builds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,9 +470,9 @@ impl TryFrom<toml::Table> for SupervisorBlock {
         let stop_timeout_secs = take_secs(&mut table, &name, "stop_timeout_secs")?;
         let apply_grace_secs = take_secs(&mut table, &name, "apply_grace_secs")?;
         let retain_previous_secs = take_secs(&mut table, &name, "retain_previous_secs")?;
-        // Not a supervisor key (CLT-plugins-act-through-the-core §20), and refused by name rather than left to the
-        // plugin's strict parse: a block carrying it expects a Client that takes it, and what
-        // answers it is not another key but a different place entirely.
+        // Not a supervisor key (CLT-plugins-act-through-the-core §20), and refused by name rather
+        // than left to the plugin's strict parse: a block carrying it expects a Client that takes
+        // it, and what answers it is not another key but a different place entirely.
         if table.contains_key("attributes") {
             return Err(format!(
                 "supervisor {name:?}: `[supervisor.attributes]` is no longer a supervisor key — a \
@@ -479,7 +491,8 @@ impl TryFrom<toml::Table> for SupervisorBlock {
             ),
         };
         // `package = "name"` would choose the artifact on the host, a decision that is the Server's
-        // Selector's (PKG-signed-packages-and-delivery). Refuse it loudly rather than ignore a key an operator believes in.
+        // Selector's (PKG-signed-packages-and-delivery). Refuse it loudly rather than ignore a key
+        // an operator believes in.
         if table.contains_key("package") {
             return Err(format!(
                 "supervisor {name:?}: `package` is no longer a supervisor key — the Server \
@@ -488,8 +501,8 @@ impl TryFrom<toml::Table> for SupervisorBlock {
             ));
         }
         // And `accepts_packages = true` would say *whether*, while the program's path says *where*
-        // — two keys for one truth. CLT-plugins-act-through-the-core leaves one shape, so every Supervisor accepts packages
-        // and the key would only be a way to disagree with a constant.
+        // — two keys for one truth. CLT-plugins-act-through-the-core leaves one shape, so every
+        // Supervisor accepts packages and the key would only be a way to disagree with a constant.
         if table.contains_key("accepts_packages") {
             return Err(format!(
                 "supervisor {name:?}: `accepts_packages` is no longer a supervisor key — a \
@@ -512,8 +525,8 @@ impl TryFrom<toml::Table> for SupervisorBlock {
     }
 }
 
-/// Checks a `program_path` (PKG-signed-packages-and-delivery): a relative path inside the package, and nothing that could
-/// reach outside it.
+/// Checks a `program_path` (PKG-signed-packages-and-delivery): a relative path inside the package,
+/// and nothing that could reach outside it.
 ///
 /// The same three refusals the archive sanitizer makes, made here instead — at startup, where the
 /// operator is still looking at the file, rather than at rollout time on every matched host.
@@ -576,26 +589,28 @@ fn take_integer(table: &mut toml::Table, key: &str) -> Result<Option<i64>, Strin
 
 /// Keys whose values are secrets: `[packages]`'s `archive_key`, and the `bearer_token` and
 /// `password` a leftover `[auth]` section may still hold — the Client ignores the section
-/// (SEC-admission-bootstrap-ca-optional §3), but the file's text is reported as it stands, so its values stay masked.
-/// Paths and public keys are not on the list — a path locates a secret, it is not one, and the
-/// `verification_key` is the *public* half of the signing pair.
+/// (SEC-admission-bootstrap-ca-optional §3), but the file's text is reported as it stands, so its
+/// values stay masked. Paths and public keys are not on the list — a path locates a secret, it is
+/// not one, and the `verification_key` is the *public* half of the signing pair.
 pub(crate) const SECRET_KEYS: &[&str] = &["bearer_token", "password", "archive_key"];
 
-/// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are verified, and whether
-/// this Client takes its own (CLT-self-update-one-lifecycle). Where they come from is not configurable: always this
-/// Client's own Server origin (PKG-signed-packages-and-delivery).
+/// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are
+/// verified, and whether this Client takes its own (CLT-self-update-one-lifecycle). Where they come
+/// from is not configurable: always this Client's own Server origin
+/// (PKG-signed-packages-and-delivery).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
-    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-one-lifecycle). **Absent means
-    /// consent**: a Client the fleet cannot update has to be updated by hand on every host, which
-    /// is the state fleet management exists to end. `false` withdraws it; the Supervisors' Agents
-    /// still take their packages.
+    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-one-lifecycle).
+    /// **Absent means consent**: a Client the fleet cannot update has to be updated by hand on
+    /// every host, which is the state fleet management exists to end. `false` withdraws it; the
+    /// Supervisors' Agents still take their packages.
     ///
     /// The consent is narrowed to one package, the Client's own Agent type, and that name is not
     /// configurable: a package with an empty Selector reaches every Agent that accepts packages
-    /// (PKG-signed-packages-and-delivery), so without the name the first fleet-wide Collector artifact would be installed
-    /// over the Client. Whether the consent takes effect is decided by `verification_key`.
+    /// (PKG-signed-packages-and-delivery), so without the name the first fleet-wide Collector
+    /// artifact would be installed over the Client. Whether the consent takes effect is decided by
+    /// `verification_key`.
     #[serde(default = "default_self_update")]
     pub self_update: bool,
     /// Hex-encoded Ed25519 public key. Every offered package MUST carry a valid signature against
@@ -607,8 +622,9 @@ pub struct PackagesConfig {
     /// signature, and each must verify. Valid only beside `verification_key`. The Server never
     /// sets it.
     pub verification_key_ml_dsa: Option<String>,
-    /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery). Unset means artifacts are
-    /// expected unencrypted; an encrypted one then fails to install, naming this key.
+    /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery).
+    /// Unset means artifacts are expected unencrypted; an encrypted one then fails to install,
+    /// naming this key.
     ///
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
     /// wiped when it is dropped (SEC-client-secrets-kept-close).
@@ -772,12 +788,13 @@ fn default_rollback_retry_secs() -> u64 {
     21_600
 }
 
-/// The `[logging]` section (CLT-installed-service-and-layout): this Client's own log, on disk, while it runs as a service.
+/// The `[logging]` section (CLT-installed-service-and-layout): this Client's own log, on disk,
+/// while it runs as a service.
 ///
 /// It exists because the Windows SCM discards a service's stderr, so a Client installed there had
-/// no readable log at all — and because the OTLP own-logs bridge (CLT-client-measures) needs a Server that is
-/// already reachable, which is precisely what a startup failure is not. In the foreground nothing
-/// is written: somebody is reading stderr there.
+/// no readable log at all — and because the OTLP own-logs bridge (CLT-client-measures) needs a
+/// Server that is already reachable, which is precisely what a startup failure is not. In the
+/// foreground nothing is written: somebody is reading stderr there.
 ///
 /// It is the machine's, never the Server's. A Server able to redirect or silence a Client's own log
 /// could hide its own effects, so nothing here arrives over the wire. The one exception is a log
@@ -791,8 +808,9 @@ pub struct LoggingConfig {
     #[serde(default = "default_logging_enabled")]
     pub enabled: bool,
     /// Where the file goes. Absent puts it in the instance's state directory, which survives an
-    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-and-layout) — the lifetime a log
-    /// wants, since one that vanished with a failed install would be missing exactly when needed.
+    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-and-layout)
+    /// — the lifetime a log wants, since one that vanished with a failed install would be missing
+    /// exactly when needed.
     pub dir: Option<PathBuf>,
     /// How many daily files to keep. The bound is not optional: `0` is refused at load rather than
     /// read as "keep everything", because unbounded is the setting that fills a disk on a host
@@ -848,7 +866,8 @@ impl Default for LoggingConfig {
     }
 }
 
-/// The `[supervisors]` section (CLT-plugins-act-through-the-core): the fleet's timing policy for every Managed Process.
+/// The `[supervisors]` section (CLT-plugins-act-through-the-core): the fleet's timing policy for
+/// every Managed Process.
 ///
 /// Global here, because these are decisions about *this deployment* — how long an operator is
 /// willing to wait for a stop, how long a restart must hold before it counts as applied — and not
@@ -866,24 +885,24 @@ pub struct SupervisorsConfig {
     #[serde(default = "default_apply_grace_secs")]
     pub apply_grace_secs: u64,
     /// The environment variables a Server-delivered block may set, each name exact or ending in
-    /// `*` as a prefix (CLT-supervisor-set-and-log-level §5). Empty — the default — lets a delivered block keep only
-    /// the environment its running block already has.
+    /// `*` as a prefix (CLT-supervisor-set-and-log-level §5). Empty — the default — lets a
+    /// delivered block keep only the environment its running block already has.
     #[serde(default)]
     pub delivered_env: Vec<String>,
     /// Whether a Server-delivered block may state `args` and `version_args` its running block does
     /// not already have (CLT-supervisor-set-and-log-level §5).
     #[serde(default)]
     pub delivered_args: bool,
-    /// The Supervisors whose Agents neither declare nor act on remote configuration (CLT-supervisor-set-and-log-level),
-    /// by name: each runs only on what the operator placed in its `config/` directory, and a
-    /// delivered block brings it no `args`, `version_args` or `env`. Read from this file only —
-    /// the Supervisor-set apply never writes this section.
+    /// The Supervisors whose Agents neither declare nor act on remote configuration
+    /// (CLT-supervisor-set-and-log-level), by name: each runs only on what the operator placed in
+    /// its `config/` directory, and a delivered block brings it no `args`, `version_args` or `env`.
+    /// Read from this file only — the Supervisor-set apply never writes this section.
     #[serde(default)]
     pub remote_config_disabled: Vec<String>,
     /// Whether the Server manages the set of `[[supervisor]]` blocks through the Client's own
-    /// Agent (CLT-supervisor-set-and-log-level §1 and §21). `false` builds that Agent without remote configuration,
-    /// and the blocks in this file are the operator's alone. Read from this file only, like the
-    /// rest of the section.
+    /// Agent (CLT-supervisor-set-and-log-level §1 and §21). `false` builds that Agent without
+    /// remote configuration, and the blocks in this file are the operator's alone. Read from this
+    /// file only, like the rest of the section.
     #[serde(default = "default_server_manages_set")]
     pub server_manages_set: bool,
 }
@@ -905,14 +924,16 @@ impl Default for SupervisorsConfig {
     }
 }
 
-/// The `[updates]` section (PKG-signed-packages-and-delivery): how a Managed Process's package updates behave once applied.
-/// Global here, overridable per `[[supervisor]]` block, the shape `apply_grace_secs` already has.
+/// The `[updates]` section (PKG-signed-packages-and-delivery): how a Managed Process's package
+/// updates behave once applied. Global here, overridable per `[[supervisor]]` block, the shape
+/// `apply_grace_secs` already has.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpdatesConfig {
     /// How long the version a successful update supersedes is kept before it is deleted, so an
-    /// operator has a fallback window (PKG-signed-packages-and-delivery). `0` deletes it on success, with no
-    /// fallback window. A per-Supervisor `retain_previous_secs` overrides this for one block.
+    /// operator has a fallback window (PKG-signed-packages-and-delivery). `0` deletes it on
+    /// success, with no fallback window. A per-Supervisor `retain_previous_secs` overrides this for
+    /// one block.
     #[serde(default = "default_retain_previous_secs")]
     pub retain_previous_secs: u64,
 }
@@ -961,9 +982,9 @@ pub struct GatewayConfig {
     #[serde(default = "default_max_connections")]
     pub max_connections: usize,
     /// The most bytes of package artifacts this Gateway holds for the Agents behind it
-    /// (PKG-signed-packages-and-delivery §45), under `<state_dir>/gateway-packages`. An artifact larger than this, or
-    /// than `max_artifact_size_bytes`, is not cached and not delivered through the Gateway. `0` is
-    /// refused at load.
+    /// (PKG-signed-packages-and-delivery §45), under `<state_dir>/gateway-packages`. An artifact
+    /// larger than this, or than `max_artifact_size_bytes`, is not cached and not delivered through
+    /// the Gateway. `0` is refused at load.
     #[serde(default = "default_package_cache_bytes")]
     pub package_cache_bytes: u64,
     /// The bucket each downstream host is counted in (CLT-modes-and-gateway-bounds).
@@ -975,9 +996,9 @@ pub struct GatewayConfig {
     pub tls: Option<GatewayTlsConfig>,
 }
 
-/// The `[gateway.rate_limit]` section (CLT-modes-and-gateway-bounds §29): the bucket of each downstream host,
-/// sized as the Server sizes a host's (SEC-tls13-transports-bounded §41). Both keys have a default, and neither
-/// is `0`: no value switches the limit off.
+/// The `[gateway.rate_limit]` section (CLT-modes-and-gateway-bounds §29): the bucket of each
+/// downstream host, sized as the Server sizes a host's (SEC-tls13-transports-bounded §41). Both
+/// keys have a default, and neither is `0`: no value switches the limit off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct GatewayRateLimitConfig {
@@ -1071,8 +1092,8 @@ impl GatewayConfig {
                  Gateway"
             ));
         }
-        // A Gateway admits Agents, so the downstream hop is mutual TLS 1.3 and nothing less — on the
-        // loopback too (CLT-modes-and-gateway-bounds).
+        // A Gateway admits Agents, so the downstream hop is mutual TLS 1.3 and nothing less — on
+        // the loopback too (CLT-modes-and-gateway-bounds).
         match &self.tls {
             None => Err(
                 "[gateway.tls] is required — a Gateway admits Agents over mutual TLS only; set \
@@ -1382,13 +1403,15 @@ pub struct TlsConfig {
     /// PEM CA bundle that *replaces* the built-in webpki roots — the self-signed-deployment case.
     /// Optional, so a `[tls]` section can carry a client identity alone and keep the public roots.
     pub ca_file: Option<PathBuf>,
-    /// PEM client certificate chain this Client presents (SEC-admission-bootstrap-ca-optional), for a fleet whose Server
-    /// demands mutual TLS. Together with [`key_file`](Self::key_file), and useless without it.
+    /// PEM client certificate chain this Client presents (SEC-admission-bootstrap-ca-optional), for
+    /// a fleet whose Server demands mutual TLS. Together with [`key_file`](Self::key_file), and
+    /// useless without it.
     ///
     /// This is the operator-provisioned identity, including the **bootstrap certificate** a host
     /// enrols with. An identity the Server issued outranks it: the Client stores that one in its
     /// state directory and prefers it, exactly as persisted connection settings outrank the
-    /// endpoint written here (SEC-connection-settings-never-plaintext). Deleting the stored pair falls back to this one.
+    /// endpoint written here (SEC-connection-settings-never-plaintext). Deleting the stored pair
+    /// falls back to this one.
     pub cert_file: Option<PathBuf>,
     /// PEM private key for [`cert_file`](Self::cert_file). Never leaves the host.
     pub key_file: Option<PathBuf>,
@@ -1421,13 +1444,15 @@ fn default_endpoint() -> String {
 }
 
 fn default_name() -> String {
-    // A *display* name, and deliberately not the program's own (CLT-installed-service-and-layout): this key is the one
-    // place an operator says which Client this is, and a default that reads exactly like the Agent
-    // type would put the same word in both columns of the fleet view — the collapse CLT-client-measures ended.
-    // Spelled as a person would write it, spaces and capitals included: nothing resolves a path or
-    // a service from it, the grammar of CLT-installed-service-and-layout governs the `--instance` and the `[[supervisor]]`
-    // block names instead, and the questionnaire asks for this one first (SEC-enrolment-bootstrap-or-token) so that a fleet
-    // is told apart by names somebody chose.
+    // A *display* name, and deliberately not the program's own (CLT-installed-service-and-layout):
+    // this key is the one place an operator says which Client this is, and a default that reads
+    // exactly like the Agent type would put the same word in both columns of the fleet view — the
+    // collapse CLT-client-measures ended. Spelled as a person would write it, spaces and capitals
+    // included:
+    // nothing resolves a path or a service from it, the grammar of CLT-installed-service-and-layout
+    // governs the `--instance` and the `[[supervisor]]` block names instead, and the questionnaire
+    // asks for this one first (SEC-enrolment-bootstrap-or-token) so that a fleet is told apart by
+    // names somebody chose.
     "Supervisor Agent".to_string()
 }
 
@@ -1599,7 +1624,8 @@ impl ClientConfig {
     pub fn checked(self, path: &Path, ml_dsa_65: bool) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
-        // A name no block can ever carry would switch nothing off, silently (CLT-supervisor-set-and-log-level §29).
+        // A name no block can ever carry would switch nothing off, silently
+        // (CLT-supervisor-set-and-log-level §29).
         for name in &config.supervisor_defaults.remote_config_disabled {
             parse_instance_name(name).map_err(|e| {
                 format!(
@@ -1609,7 +1635,8 @@ impl ClientConfig {
                 )
             })?;
         }
-        // Plaintext is for the loopback alone, and refused rather than warned about (SEC-tls13-transports-bounded).
+        // Plaintext is for the loopback alone, and refused rather than warned about
+        // (SEC-tls13-transports-bounded).
         config
             .transport()
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1714,9 +1741,9 @@ impl ClientConfig {
                 path.display()
             ));
         }
-        // The retention bound is not optional (CLT-installed-service-and-layout). Elsewhere a zero often means "no limit";
-        // here that is the one setting that fills a disk on a host nobody is watching, so it fails
-        // startup instead of being reachable by typing a digit.
+        // The retention bound is not optional (CLT-installed-service-and-layout). Elsewhere a zero
+        // often means "no limit"; here that is the one setting that fills a disk on a host nobody
+        // is watching, so it fails startup instead of being reachable by typing a digit.
         if config.logging.enabled && config.logging.keep == 0 {
             return Err(format!(
                 "{}: [logging] keep must be at least 1 — it is a retention bound, not a switch; \
@@ -1756,7 +1783,8 @@ impl ClientConfig {
         Ok(config)
     }
 
-    /// The Ed25519 public key package signatures are verified against (PKG-signed-packages-and-delivery), or `None`.
+    /// The Ed25519 public key package signatures are verified against
+    /// (PKG-signed-packages-and-delivery), or `None`.
     pub fn package_key(&self) -> Option<&[u8]> {
         self.package_key.as_deref()
     }
@@ -1767,13 +1795,14 @@ impl ClientConfig {
         self.package_key_ml_dsa.as_deref()
     }
 
-    /// The CA bundle that replaces the built-in roots, when one is configured (SEC-tls13-transports-bounded).
+    /// The CA bundle that replaces the built-in roots, when one is configured
+    /// (SEC-tls13-transports-bounded).
     pub fn ca_file(&self) -> Option<&Path> {
         self.tls.as_ref()?.ca_file.as_deref()
     }
 
-    /// The root the per-Supervisor directories sit under (CLT-plugins-act-through-the-core) — `supervisor_dir` when the
-    /// operator set one, and `<state_dir>/supervisors` when they did not.
+    /// The root the per-Supervisor directories sit under (CLT-plugins-act-through-the-core) —
+    /// `supervisor_dir` when the operator set one, and `<state_dir>/supervisors` when they did not.
     #[must_use]
     pub fn supervisors_root(&self) -> PathBuf {
         self.supervisor_dir
@@ -1820,9 +1849,10 @@ impl ClientConfig {
     /// Where the artifact offered to an Agent is staged, by the name of the Supervisor behind it —
     /// `None` for the Client's own Agent. Inside that Supervisor's own directory, so that the
     /// install which follows is a rename within one filesystem instead of a copy across two
-    /// (CLT-plugins-act-through-the-core); the Client's own Agent stages under `state_dir`, beside the versions a
-    /// self-update writes (CLT-self-update-one-lifecycle). Keyed by name rather than by Engine index because the Agent
-    /// set can change at runtime (CLT-plugins-act-through-the-core), which is exactly when an index stops naming a block.
+    /// (CLT-plugins-act-through-the-core); the Client's own Agent stages under `state_dir`, beside
+    /// the versions a self-update writes (CLT-self-update-one-lifecycle). Keyed by name rather than
+    /// by Engine index because the Agent set can change at runtime
+    /// (CLT-plugins-act-through-the-core), which is exactly when an index stops naming a block.
     #[must_use]
     pub fn staging_dir_for(&self, supervisor: Option<&str>) -> PathBuf {
         match supervisor {
@@ -1841,7 +1871,8 @@ impl ClientConfig {
             .any(|listed| listed == name)
     }
 
-    /// Whether the Server manages this Client's Supervisor set (CLT-supervisor-set-and-log-level §21).
+    /// Whether the Server manages this Client's Supervisor set
+    /// (CLT-supervisor-set-and-log-level §21).
     #[must_use]
     pub fn server_manages_set(&self) -> bool {
         self.supervisor_defaults.server_manages_set
@@ -1859,20 +1890,21 @@ impl ClientConfig {
         Ok(())
     }
 
-    /// The operator-defined attributes one Agent reports (SRV-configurations-compose-one-map): the machine-level table,
-    /// with a Supervisor's own entries merged over it per key.
+    /// The operator-defined attributes one Agent reports (SRV-configurations-compose-one-map): the
+    /// machine-level table, with a Supervisor's own entries merged over it per key.
     pub fn agent_attributes(&self, block: Option<&SupervisorBlock>) -> BTreeMap<String, String> {
-        // The block half is gone (CLT-plugins-act-through-the-core): tagging one Agent among several is a Server label's
-        // job, which does it from the fleet and takes effect at once. The parameter stays because
-        // the two call sites still differ in nothing else, and a future per-block statement would
-        // land here.
+        // The block half is gone (CLT-plugins-act-through-the-core): tagging one Agent among
+        // several is a Server label's job, which does it from the fleet and takes effect at once.
+        // The parameter stays because the two call sites still differ in nothing else, and a future
+        // per-block statement would land here.
         let _ = block;
         self.attributes.clone()
     }
 
-    /// The one startup notice a leftover `[auth]` section earns (SEC-admission-bootstrap-ca-optional §3), or `None`
-    /// when the file has none. The section is ignored and nothing from it is sent; it is not a
-    /// reason to refuse the file, since a Client the Server updated must keep connecting.
+    /// The one startup notice a leftover `[auth]` section earns
+    /// (SEC-admission-bootstrap-ca-optional §3), or `None` when the file has none. The section is
+    /// ignored and nothing from it is sent; it is not a reason to refuse the file, since a Client
+    /// the Server updated must keep connecting.
     #[must_use]
     pub fn leftover_auth_notice(&self) -> Option<&'static str> {
         self.leftover_auth.is_some().then_some(
@@ -1915,11 +1947,11 @@ mod tests {
 
     /// Every directory this Client derives is absolute, however the operator wrote it.
     ///
-    /// A Managed Process starts in its own directory (CLT-plugins-act-through-the-core), so a relative path handed to it is
-    /// resolved against a directory the Client has left — and `state_dir` defaults to the relative
-    /// `client-state`, which would make the ordinary configuration the broken one: the program
-    /// would be looked for beneath itself, and a Collector that did start could not open the
-    /// configuration written for it.
+    /// A Managed Process starts in its own directory (CLT-plugins-act-through-the-core), so a
+    /// relative path handed to it is resolved against a directory the Client has left — and
+    /// `state_dir` defaults to the relative `client-state`, which would make the ordinary
+    /// configuration the broken one: the program would be looked for beneath itself, and a
+    /// Collector that did start could not open the configuration written for it.
     /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_relative_state_dir_yields_absolute_directories() {
@@ -2008,9 +2040,9 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-layout. The log is on by default with a bound that cannot be removed, and `[logging]` is
-    /// the machine's — so a typo in it fails startup rather than quietly disabling the one thing
-    /// that would have explained the next failure.
+    /// CLT-installed-service-and-layout. The log is on by default with a bound that cannot be
+    /// removed, and `[logging]` is the machine's — so a typo in it fails startup rather than
+    /// quietly disabling the one thing that would have explained the next failure.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn the_log_file_is_on_by_default_and_its_retention_is_not_optional() {
@@ -2312,8 +2344,8 @@ mod tests {
         }
     }
 
-    /// CLT-self-update-one-lifecycle: the consent stands unless `[packages] self_update = false` withdraws it, and it
-    /// is narrowed to the Client's own Agent type, which no key can change.
+    /// CLT-self-update-one-lifecycle: the consent stands unless `[packages] self_update = false`
+    /// withdraws it, and it is narrowed to the Client's own Agent type, which no key can change.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type() {
@@ -2371,7 +2403,8 @@ mod tests {
     }
 
     /// `[packages] allowed_sources` fails the load whatever it holds, naming the key as unknown:
-    /// ignored, it would be a list an operator believes is in force and is not (PKG-signed-packages-and-delivery §51).
+    /// ignored, it would be a list an operator believes is in force and is not
+    /// (PKG-signed-packages-and-delivery §51).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn allowed_sources_fails_the_load_naming_the_key_as_unknown() {
@@ -2425,8 +2458,8 @@ mod tests {
     }
 
     /// A single downstream connection's Agent cap bounds the routing state one peer can create; it
-    /// has a generous default, and zero is a bound that could carry nothing rather than "unlimited",
-    /// so it fails startup.
+    /// has a generous default, and zero is a bound that could carry nothing rather than
+    /// "unlimited", so it fails startup.
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_gateway_agent_cap_defaults_and_rejects_zero() {
@@ -2679,9 +2712,10 @@ mod tests {
     }
 
     /// Both keys that would configure package delivery on the host are refused rather than ignored:
-    /// `package` would name the artifact (the Server's Selector does, PKG-signed-packages-and-delivery), and
-    /// `accepts_packages` would say whether to take one (CLT-plugins-act-through-the-core derives that from the program's
-    /// path). An operator who has either in a file believes it does something.
+    /// `package` would name the artifact (the Server's Selector does,
+    /// PKG-signed-packages-and-delivery), and `accepts_packages` would say whether to take one
+    /// (CLT-plugins-act-through-the-core derives that from the program's path). An operator who has
+    /// either in a file believes it does something.
     /// Verifies: PKG-signed-packages-and-delivery, CLT-plugins-act-through-the-core
     #[test]
     fn the_retired_package_keys_are_refused() {
@@ -2717,8 +2751,9 @@ mod tests {
         );
     }
 
-    /// One shape (CLT-plugins-act-through-the-core): a bare name, which is what puts the program in a directory this
-    /// Client owns and may therefore replace. Everything else is refused rather than guessed at.
+    /// One shape (CLT-plugins-act-through-the-core): a bare name, which is what puts the program in
+    /// a directory this Client owns and may therefore replace. Everything else is refused rather
+    /// than guessed at.
     // Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_bare_name_resolves_and_everything_else_is_refused() {
@@ -2748,9 +2783,10 @@ mod tests {
         }
     }
 
-    /// With a tree (PKG-signed-packages-and-delivery) the program is one file *inside* the package, so the spawn path is
-    /// the one the configuration writes — and the bare name keeps meaning exactly what CLT-plugins-act-through-the-core
-    /// made it mean, which is consent and nothing else.
+    /// With a tree (PKG-signed-packages-and-delivery) the program is one file *inside* the package,
+    /// so the spawn path is the one the configuration writes — and the bare name keeps meaning
+    /// exactly what CLT-plugins-act-through-the-core made it mean, which is consent and nothing
+    /// else.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_tree_spawns_from_the_path_written_inside_the_package() {
@@ -2805,8 +2841,9 @@ mod tests {
             .contains("relative"));
     }
 
-    /// CLT-plugins-act-through-the-core: the machine's program is refused, and the message is the only notice an operator
-    /// carrying such a block will get — so it must name the way across, not a rule number.
+    /// CLT-plugins-act-through-the-core: the machine's program is refused, and the message is the
+    /// only notice an operator carrying such a block will get — so it must name the way across, not
+    /// a rule number.
     ///
     /// Whose *spelling* is platform-specific even though the rule is not: on Unix a leading `/`
     /// makes a path absolute, on Windows nothing does until it names a drive. Written per platform
@@ -2831,8 +2868,9 @@ mod tests {
 
     /// The case Windows adds and Unix has no equivalent of: `\Program Files\...` carries a root but
     /// no drive, so it resolves against whichever drive the process is on — it *looks* absolute and
-    /// is not. It folds into the same refusal as the absolute form (CLT-plugins-act-through-the-core), because it is a
-    /// near-miss of it and both have one answer.
+    /// is not. It folds into the same refusal as the absolute form
+    /// (CLT-plugins-act-through-the-core), because it is a near-miss of it and both have one
+    /// answer.
     #[cfg(windows)]
     #[test]
     fn a_drive_relative_windows_path_folds_into_the_same_refusal() {
@@ -2970,8 +3008,9 @@ mod tests {
         assert_eq!(collector.name, "otelcol");
         assert_eq!(collector.endpoint_port, 4321);
         // Neither is stated in this block, and unstated now stays unstated: what a Supervisor runs
-        // with is resolved against the fleet's `[supervisors]` policy and its kind (CLT-plugins-act-through-the-core),
-        // rather than being filled in with a compiled-in number here.
+        // with is resolved against the fleet's `[supervisors]` policy and its kind
+        // (CLT-plugins-act-through-the-core), rather than being filled in with a compiled-in number
+        // here.
         assert_eq!(collector.stop_timeout_secs, None);
         assert_eq!(collector.apply_grace_secs, None);
         assert_eq!(
@@ -2985,8 +3024,9 @@ mod tests {
         assert!(command.settings.contains_key("args"));
     }
 
-    /// PKG-signed-packages-and-delivery: retention defaults to a day, is set globally by `[updates]`, and a `[[supervisor]]`
-    /// block overrides it for itself — the shape `apply_grace_secs` has.
+    /// PKG-signed-packages-and-delivery: retention defaults to a day, is set globally by
+    /// `[updates]`, and a `[[supervisor]]` block overrides it for itself — the shape
+    /// `apply_grace_secs` has.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn retention_defaults_globally_and_is_overridable_per_supervisor() {
@@ -3083,7 +3123,8 @@ mod tests {
         assert!(!listed.remote_config_disabled("fluent-bit"));
     }
 
-    /// A value no block can ever carry fails startup, naming the key and the value (CLT-supervisor-set-and-log-level §4).
+    /// A value no block can ever carry fails startup, naming the key and the value
+    /// (CLT-supervisor-set-and-log-level §4).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn a_remote_config_disabled_name_outside_the_instance_name_grammar_fails_startup() {
@@ -3147,8 +3188,8 @@ mod tests {
     }
 
     /// The Agent type is a common key like `name`, and — unlike `name` — is not bound by the
-    /// CLT-installed-service-and-layout instance grammar, because the Baseline asks for a reverse FQDN and that grammar
-    /// forbids the dots (CLT-client-measures).
+    /// CLT-installed-service-and-layout instance grammar, because the Baseline asks for a reverse
+    /// FQDN and that grammar forbids the dots (CLT-client-measures).
     /// Verifies: CLT-client-measures
     #[test]
     fn a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted() {
@@ -3316,7 +3357,8 @@ mod tests {
     /// took then. It loads — a Client the Server updated must keep connecting — the notice names
     /// the section, and nothing from it reaches the connection: no `Authorization` value, and the
     /// effective configuration reported upstream carries none of its secrets.
-    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
+    /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout
+    /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_leftover_auth_section_is_ignored_with_a_notice() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3404,7 +3446,8 @@ mod tests {
     }
 
     /// A tombstone name ([`crate::reconfigure::tombstone_name`]) names the Supervisor whose
-    /// directory it holds, and is no name a Supervisor can carry (PKG-versions-high-water-mark-floor §13).
+    /// directory it holds, and is no name a Supervisor can carry
+    /// (PKG-versions-high-water-mark-floor §13).
     /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_tombstone_names_its_supervisor_and_no_supervisor_carries_one() {

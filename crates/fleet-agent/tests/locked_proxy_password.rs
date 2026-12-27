@@ -34,8 +34,8 @@ fn locked_in_kernel(address: usize) -> bool {
     panic!("no mapping holds {address:#x}");
 }
 
-/// The password `[proxy] password_file` holds is read by the running Client into a locked buffer of its own
-/// kind, and a drop of the configuration unlocks its page.
+/// The password `[proxy] password_file` holds is read by the running Client into a locked buffer of
+/// its own kind, and a drop of the configuration unlocks its page.
 /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-client-secrets-kept-close
 #[test]
 fn the_proxy_password_is_locked_while_held_and_its_page_unlocked_on_drop() {

@@ -9,9 +9,9 @@
 # of this repository's crates: without development dependencies when asked without them, where
 # fleet-server and fleet-agent do not link each other, and with them, where they test against each
 # other, when asked with them. So a skip for a change in a development dependency rests on what the
-# check asks Cargo for. A case changes paths on a branch, runs the check for one program, and asserts
-# whether the stub received the release build and the first line the check printed. Nothing is
-# built. Cases also hold that nuc.toml declares the check with --changed, that the
+# check asks Cargo for. A case changes paths on a branch, runs the check for one program, and
+# asserts whether the stub received the release build and the first line the check printed. Nothing
+# is built. Cases also hold that nuc.toml declares the check with --changed, that the
 # `ci.yml` workflow runs it without, and that it skips where the checks job sets
 # FLEET_GATE_SKIPS_PRODUCT.
 #

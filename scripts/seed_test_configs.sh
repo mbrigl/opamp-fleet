@@ -2,10 +2,12 @@
 #
 # Seeds one minimal test Configuration per example supervisor from config/supervisor.toml, each
 # stated for the Agent type that should receive it and held by a Deployment of that name whose
-# Selector aims at it (SRV-deployments-and-pinned-rollouts) — a Configuration has no Selector of its own:
+# Selector aims at it (SRV-deployments-and-pinned-rollouts) — a Configuration has no Selector of its
+# own:
 #
 #   otelcol-contrib-conf  →  type otelcol-contrib, deployment otelcol-contrib
-#                            (selector service.name = otelcol-contrib; opampextension, self-reporting)
+#                            (selector service.name = otelcol-contrib; opampextension,
+#                            self-reporting)
 #   otelcol-conf          →  type otelcol, deployment otelcol
 #                            (selector service.name = otelcol; core otelcol, observed externally)
 #
@@ -18,23 +20,24 @@
 #       PUTs each Configuration to a running Server's REST API, puts it into its Deployment and
 #       rolls the Deployment out — the act that assigns it to the Agents the Deployment claims
 #       (SRV-deployments-and-pinned-rollouts); a PUT alone reaches nobody.
-#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS (SEC-tls13-transports-bounded); the
-#       CA curl trusts is $SEED_CACERT, or .dev-pki/offline/server-ca.pem when scripts/dev-pki.sh
-#       made one.
+#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS
+#       (SEC-tls13-transports-bounded); the CA curl trusts is $SEED_CACERT, or
+#       .dev-pki/offline/server-ca.pem when scripts/dev-pki.sh made one.
 #   scripts/seed_test_configs.sh --offline [data-dir]
 #       Writes each Configuration as <data-dir>/configurations/<name>.json, owner-only — the
-#       Server's own persistence format (SRV-state-stores-contract-pair), loaded at its next start; no running Server
-#       needed. Default data-dir is fleet-data/ in the repository root (the server.toml default).
-#       This is what scripts/install_tools.sh runs after installing the processes. A staged Configuration is
-#       stored, not assigned, and held by no Deployment: once the Agents have enrolled, put each
-#       into a Deployment and roll that out
+#       Server's own persistence format (SRV-state-stores-contract-pair), loaded at its next start;
+#       no running Server needed. Default data-dir is fleet-data/ in the repository root (the
+#       server.toml default). This is what scripts/install_tools.sh runs after installing the
+#       processes. A staged Configuration is stored, not assigned, and held by no Deployment: once
+#       the Agents have enrolled, put each into a Deployment and roll that out
 #       (PUT /api/v1/deployments/<name>/configurations/<configuration>, then
 #       POST /api/v1/deployments/<name>/rollout, or the Deployments tab).
 #   scripts/seed_test_configs.sh --enrol [server-url]
 #       For the development set of scripts/dev-pki.sh, whose Client enrols like any other host
-#       (SEC-enrolment-bootstrap-or-token): asks the Server for a fresh bootstrap certificate for the customer and site
-#       "Development" under a throwaway password, downloads its bootstrap.p12 — the Server hands
-#       the key out in no other form (SEC-enrolment-bootstrap-or-token) — and extracts the pair with
+#       (SEC-enrolment-bootstrap-or-token): asks the Server for a fresh bootstrap certificate for
+#       the customer and site "Development" under a throwaway password, downloads its
+#       bootstrap.p12 — the Server hands the key out in no other form
+#       (SEC-enrolment-bootstrap-or-token) — and extracts the pair with
 #       `opamp-fleetctl pki p12-extract` where the development supervisor.toml names it
 #       ($SEED_BOOTSTRAP_DIR, default .dev-pki/offline/), replacing a pair already there,
 #       opens the enrolment window for ten minutes, waits up to two minutes for
@@ -138,8 +141,8 @@ if [ "$mode" = enrol ]; then
 fi
 
 # seed <name> <file> <service_name> <deployment> <selector-json>
-#   service_name   the Agent type this Configuration is for (SRV-deployments-and-pinned-rollouts); it fits the Configuration
-#                  to the Agents of its Deployment that report it
+#   service_name   the Agent type this Configuration is for (SRV-deployments-and-pinned-rollouts);
+#                  it fits the Configuration to the Agents of its Deployment that report it
 #   deployment     the Deployment that holds it; its Selector aims it
 #   selector-json  the Deployment's Selector, equality pairs as a JSON object, never empty
 seed() {

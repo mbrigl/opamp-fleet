@@ -13,8 +13,8 @@ use hivevm_opamp::uid::InstanceUid;
 pub struct TestServer {
     /// The Agent plane (SEC-tls13-transports-bounded): `/v1/opamp` and the package download.
     pub addr: SocketAddr,
-    /// The Operator plane (SEC-tls13-transports-bounded): the REST API, its docs, and the UI — a second listener, as
-    /// in a real deployment, so a test that calls the wrong one finds out.
+    /// The Operator plane (SEC-tls13-transports-bounded): the REST API, its docs, and the UI — a
+    /// second listener, as in a real deployment, so a test that calls the wrong one finds out.
     pub rest_addr: SocketAddr,
     pub state: Arc<AppState>,
     // Held so the store directories outlive the test. Public so a test binary that wires its own
@@ -34,8 +34,8 @@ pub async fn spawn_with_limit(limit: usize) -> TestServer {
     spawn_full(None, limit, DEFAULT_STALE_AFTER).await
 }
 
-/// The same real router with a tightened staleness budget (SRV-fleet-record-agents-hosts), for the tests that need an
-/// Agent to fall silent without waiting out the real one.
+/// The same real router with a tightened staleness budget (SRV-fleet-record-agents-hosts), for the
+/// tests that need an Agent to fall silent without waiting out the real one.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_stale_after(stale_after: std::time::Duration) -> TestServer {
     spawn_full(
@@ -102,8 +102,9 @@ async fn spawn_full(
     }
 }
 
-/// Serves the two planes on ephemeral ports, exactly as the binary serves them (SEC-tls13-transports-bounded), and
-/// answers with the address of each. The Operator plane is open, as it is without `[rest.auth]`.
+/// Serves the two planes on ephemeral ports, exactly as the binary serves them
+/// (SEC-tls13-transports-bounded), and answers with the address of each. The Operator plane is
+/// open, as it is without `[rest.auth]`.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn serve(
     state: Arc<AppState>,
@@ -112,7 +113,8 @@ pub async fn serve(
     serve_guarded(state, admission, None).await
 }
 
-/// The same two planes, with the Operator plane's credential check active (SEC-admission-bootstrap-ca-optional).
+/// The same two planes, with the Operator plane's credential check active
+/// (SEC-admission-bootstrap-ca-optional).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn serve_guarded(
     state: Arc<AppState>,
@@ -126,8 +128,8 @@ pub async fn serve_guarded(
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let addr = agent_listener.local_addr().expect("local addr");
     let rest_addr = operator_listener.local_addr().expect("local addr");
-    // Through `listen::plane`, as the binary serves them (SEC-tls13-transports-bounded), so the whole suite runs
-    // against a Server whose connection setup is bounded the way a real one's is.
+    // Through `listen::plane`, as the binary serves them (SEC-tls13-transports-bounded), so the
+    // whole suite runs against a Server whose connection setup is bounded the way a real one's is.
     let handle = hivevm_transport::server::listen::Handle::new();
     tokio::spawn(
         fleet_server::listeners::listen::plane(agent_listener, None, 1024, handle.clone())
@@ -140,9 +142,10 @@ pub async fn serve_guarded(
     (addr, rest_addr)
 }
 
-/// The Agent type every scaffolded Agent reports as `service.name` (CLT-client-measures). It is a constant
-/// because a type describes a *kind* of Agent: the test fleet is one kind of thing on many hosts,
-/// which is also what makes one package able to reach several of them (PKG-signed-packages-and-delivery).
+/// The Agent type every scaffolded Agent reports as `service.name` (CLT-client-measures). It is a
+/// constant because a type describes a *kind* of Agent: the test fleet is one kind of thing on many
+/// hosts, which is also what makes one package able to reach several of them
+/// (PKG-signed-packages-and-delivery).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub const AGENT_TYPE: &str = "io.opentelemetry.collector";
 
@@ -166,8 +169,8 @@ pub fn full_report(uid: &InstanceUid, name: &str, sequence_num: u64) -> AgentToS
                 }),
             }],
             non_identifying_attributes: vec![
-                // The operator's name for this Agent (CLT-client-measures) — what distinguishes it from its
-                // neighbours, since `service.name` says only what kind of thing it is.
+                // The operator's name for this Agent (CLT-client-measures) — what distinguishes it
+                // from its neighbours, since `service.name` says only what kind of thing it is.
                 KeyValue {
                     key: "service.instance.name".to_string(),
                     value: Some(AnyValue {
@@ -180,8 +183,9 @@ pub fn full_report(uid: &InstanceUid, name: &str, sequence_num: u64) -> AgentToS
                         value: Some(any_value::Value::StringValue("linux".to_string())),
                     }),
                 },
-                // The other half of the Platform a package is fitted against (PKG-signed-packages-and-delivery). An Agent
-                // reporting no `host.arch` fits no artifact at all, which is its own test.
+                // The other half of the Platform a package is fitted against
+                // (PKG-signed-packages-and-delivery). An Agent reporting no `host.arch` fits no
+                // artifact at all, which is its own test.
                 KeyValue {
                     key: "host.arch".to_string(),
                     value: Some(AnyValue {
@@ -218,16 +222,17 @@ pub fn compressed_report(uid: &InstanceUid, sequence_num: u64) -> AgentToServer 
 pub const FLEET_DEPLOYMENT: &str = "fleet";
 
 /// Stores **and rolls out** a Configuration through the REST API v1, the way an operator (or
-/// portal) does (SRV-deployments-and-pinned-rollouts): the Configuration is saved, held by the [`FLEET_DEPLOYMENT`] that
-/// claims the whole scaffolded fleet, and that Deployment is rolled out — saving alone distributes
-/// nothing (SRV-deployments-and-pinned-rollouts).
+/// portal) does (SRV-deployments-and-pinned-rollouts): the Configuration is saved, held by the
+/// [`FLEET_DEPLOYMENT`] that claims the whole scaffolded fleet, and that Deployment is rolled out —
+/// saving alone distributes nothing (SRV-deployments-and-pinned-rollouts).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn distribute(rest_addr: SocketAddr, name: &str, body: &str) {
     distribute_with_role(rest_addr, name, body, "").await;
 }
 
-/// [`distribute`] with the Baseline's `AgentConfigObject.role` set (SRV-configurations-compose-one-map); an empty role is the
-/// ordinary top-level configuration and stays out of the request.
+/// [`distribute`] with the Baseline's `AgentConfigObject.role` set
+/// (SRV-configurations-compose-one-map); an empty role is the ordinary top-level configuration and
+/// stays out of the request.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn distribute_with_role(rest_addr: SocketAddr, name: &str, body: &str, role: &str) {
     save_configuration(rest_addr, name, body, role).await;
@@ -299,7 +304,8 @@ pub async fn deploy(
     assert_eq!(response.status(), 200, "the deployment is rolled out");
 }
 
-/// A clock a test moves by hand, so a rate limit refills when the test says (SEC-tls13-transports-bounded).
+/// A clock a test moves by hand, so a rate limit refills when the test says
+/// (SEC-tls13-transports-bounded).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub struct ManualClock(pub std::sync::atomic::AtomicU64);
 
@@ -323,8 +329,8 @@ impl ManualClock {
     }
 }
 
-/// The same real router with the Agent plane's rate limit armed (SEC-tls13-transports-bounded), its buckets on a clock
-/// the test moves.
+/// The same real router with the Agent plane's rate limit armed (SEC-tls13-transports-bounded), its
+/// buckets on a clock the test moves.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_agent_rate(
     limits: fleet_server::trust::agent_rate::Limits,

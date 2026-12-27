@@ -4,7 +4,8 @@
 
 use super::*;
 
-/// One artifact's Ed25519 signature, as the operator supplies it (PKG-signed-packages-and-delivery).
+/// One artifact's Ed25519 signature, as the operator supplies it
+/// (PKG-signed-packages-and-delivery).
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SignatureSpec {
@@ -20,18 +21,19 @@ pub(super) struct SignatureSpec {
     signature_ml_dsa: Option<String>,
 }
 
-/// One stored **Package** as the API shows it (PKG-signed-packages-and-delivery) — never its artifact bytes.
+/// One stored **Package** as the API shows it (PKG-signed-packages-and-delivery) — never its
+/// artifact bytes.
 ///
 /// A Package is identified by *(Agent type, version)*, stated at creation and never edited: a new
 /// version is a new Package. It holds one entry per platform and aims at nobody — the Deployments
-/// that hold it do (PKG-signed-packages-and-delivery). **Saving never distributes anything** (SRV-deployments-and-pinned-rollouts): a Package reaches
-/// an Agent only through a rollout act, and which Agents run it is answered per Agent by
-/// `GET /api/v1/agents`.
+/// that hold it do (PKG-signed-packages-and-delivery). **Saving never distributes anything**
+/// (SRV-deployments-and-pinned-rollouts): a Package reaches an Agent only through a rollout act,
+/// and which Agents run it is answered per Agent by `GET /api/v1/agents`.
 #[derive(Serialize, ToSchema)]
 struct PackageSetView {
     /// The Agent type this Package is built for, matched raw against the `service.name` an Agent
-    /// reports before anything else is considered (PKG-signed-packages-and-delivery). Half its identity — and the name it
-    /// carries on the wire, which is why it never holds the version.
+    /// reports before anything else is considered (PKG-signed-packages-and-delivery). Half its
+    /// identity — and the name it carries on the wire, which is why it never holds the version.
     agent_type: String,
     /// The version every entry of this Package shares. The other half of its identity.
     version: String,
@@ -43,11 +45,13 @@ struct PackageSetView {
     /// The Deployments that hold this Package, in name order.
     ///
     /// This is where "whom does it reach" is answered: a Package aims at nobody by itself
-    /// (PKG-signed-packages-and-delivery), so an empty list means it is stored and no rollout act can release it.
+    /// (PKG-signed-packages-and-delivery), so an empty list means it is stored and no rollout act
+    /// can release it.
     deployments: Vec<String>,
 }
 
-/// One platform's entry of a Package: an uploaded artifact and its signature (PKG-signed-packages-and-delivery).
+/// One platform's entry of a Package: an uploaded artifact and its signature
+/// (PKG-signed-packages-and-delivery).
 #[derive(Serialize, ToSchema)]
 struct PackageEntryView {
     /// The operating system, as `os.type` reports it: `linux`, `darwin`, `windows`.
@@ -57,22 +61,23 @@ struct PackageEntryView {
     /// The artifact's size in bytes.
     size: u64,
     /// The artifact's SHA-256, hex — **the exact value the Agent verifies what it downloaded
-    /// against** (PKG-signed-packages-and-delivery). Reading it is how an operator answers "did this host take my bytes"
-    /// without trusting a status field: it is the same string the Agent reports back in its
-    /// `PackageStatuses`, and the same one `opamp-fleetctl package sha256` prints locally.
+    /// against** (PKG-signed-packages-and-delivery). Reading it is how an operator answers "did
+    /// this host take my bytes" without trusting a status field: it is the same string the Agent
+    /// reports back in its `PackageStatuses`, and the same one `opamp-fleetctl package sha256`
+    /// prints locally.
     content_hash: String,
     /// The per-package hash this entry is offered under, hex. An Agent echoes it once it is in
     /// sync, and the Server stops re-offering while the two agree — so a rollout that seems not to
     /// travel is answered here rather than by reading logs.
     package_hash: String,
     /// The operator's Ed25519 signature over this entry, hex, as `opamp-fleetctl package sign`
-    /// prints it (PKG-signed-packages-and-delivery); absent while the entry is unsigned. An unsigned entry is offered to
-    /// nobody.
+    /// prints it (PKG-signed-packages-and-delivery); absent while the entry is unsigned. An
+    /// unsigned entry is offered to nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
     /// What the Server found when it checked that signature against `[packages] verification_key`
-    /// (PKG-signed-packages-and-delivery). Feedback only: an `invalid` one is stored and offered, and the Agent's own check
-    /// decides.
+    /// (PKG-signed-packages-and-delivery). Feedback only: an `invalid` one is stored and offered,
+    /// and the Agent's own check decides.
     signature_state: SignatureStateView,
     /// The operator's ML-DSA-65 signature over this entry, hex, as `opamp-fleetctl package sign
     /// --ml-dsa-key` prints it (SEC-post-quantum-hybrid §25); absent while the entry carries
@@ -236,10 +241,11 @@ pub(super) async fn get_package_set(
     }
 }
 
-/// Creates a Package (PKG-signed-packages-and-delivery). **Saving never distributes** (SRV-deployments-and-pinned-rollouts): the Package reaches an
-/// Agent only through a rollout act of a Deployment that holds it. The identity in the path is the
-/// whole identity and there is nothing else to write, so creating one that exists answers it
-/// unchanged: a new version is a new Package, never a mutation of an old one.
+/// Creates a Package (PKG-signed-packages-and-delivery). **Saving never distributes**
+/// (SRV-deployments-and-pinned-rollouts): the Package reaches an Agent only through a rollout act
+/// of a Deployment that holds it. The identity in the path is the whole identity and there is
+/// nothing else to write, so creating one that exists answers it unchanged: a new version is a new
+/// Package, never a mutation of an old one.
 #[utoipa::path(
     put,
     path = "/api/v1/packages/{agent_type}/{version}",
@@ -271,8 +277,9 @@ pub(super) async fn put_package_set(
 }
 
 /// Deletes a Package — entries, artifacts and metadata — refused with `409` while an Agent's
-/// assignment pins it, saying how many (SRV-deployments-and-pinned-rollouts §12). A deleted Package leaves every
-/// Deployment that held it; nothing is ever uninstalled (PKG-signed-packages-and-delivery).
+/// assignment pins it, saying how many (SRV-deployments-and-pinned-rollouts §12). A deleted Package
+/// leaves every Deployment that held it; nothing is ever uninstalled
+/// (PKG-signed-packages-and-delivery).
 #[utoipa::path(
     delete,
     path = "/api/v1/packages/{agent_type}/{version}",
@@ -294,7 +301,8 @@ pub(super) async fn delete_package_set(
     State(state): State<Arc<OperatorCases>>,
     Path((agent_type, version)): Path<(String, String)>,
 ) -> Response {
-    // A Package stored under a non-SemVer version is deleted like any other (PKG-versions-high-water-mark-floor §3).
+    // A Package stored under a non-SemVer version is deleted like any other
+    // (PKG-versions-high-water-mark-floor §3).
     let id = match PackageId::load(&agent_type, &version) {
         Ok(id) => id,
         Err(e) => return error(StatusCode::BAD_REQUEST, e),
@@ -314,11 +322,11 @@ pub(super) async fn delete_package_set(
     }
 }
 
-/// Stores one platform's artifact as an entry of a Package (PKG-signed-packages-and-delivery). The artifact is
-/// the raw request body; the Package and the platform are the path. New bytes remove the entry's
-/// signature, which covered the old hash. Nothing is distributed: the Package reaches nobody until
-/// a rollout act releases it (SRV-deployments-and-pinned-rollouts). Refused while the Package is assigned to an Agent — an
-/// assigned Package's bytes are immutable.
+/// Stores one platform's artifact as an entry of a Package (PKG-signed-packages-and-delivery). The
+/// artifact is the raw request body; the Package and the platform are the path. New bytes remove
+/// the entry's signature, which covered the old hash. Nothing is distributed: the Package reaches
+/// nobody until a rollout act releases it (SRV-deployments-and-pinned-rollouts). Refused while the
+/// Package is assigned to an Agent — an assigned Package's bytes are immutable.
 #[utoipa::path(
     put,
     path = "/api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}",
@@ -422,8 +430,8 @@ pub(super) async fn put_package_entry(
 }
 
 /// Deletes one entry of a Package. Refused while the Package is assigned to an Agent — its bytes
-/// are immutable (SRV-deployments-and-pinned-rollouts). The last entry taken away leaves an empty Package: a Package being
-/// reassembled is a normal state, and deleting the Package is its own act.
+/// are immutable (SRV-deployments-and-pinned-rollouts). The last entry taken away leaves an empty
+/// Package: a Package being reassembled is a normal state, and deleting the Package is its own act.
 #[utoipa::path(
     delete,
     path = "/api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}",
@@ -470,9 +478,9 @@ pub(super) async fn delete_package_entry(
     }
 }
 
-/// Writes the operator's Ed25519 signature onto one entry of a Package (PKG-signed-packages-and-delivery), as
-/// `opamp-fleetctl package sign` prints it. One signature serves every Deployment that holds the
-/// Package; an entry without one is offered to nobody.
+/// Writes the operator's Ed25519 signature onto one entry of a Package
+/// (PKG-signed-packages-and-delivery), as `opamp-fleetctl package sign` prints it. One signature
+/// serves every Deployment that holds the Package; an entry without one is offered to nobody.
 ///
 /// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
 /// beside it (SEC-post-quantum-hybrid §25). The pair is written as given: a write without
@@ -550,8 +558,9 @@ pub(super) async fn put_entry_signature(
     }
 }
 
-/// Takes one entry's signature away (PKG-signed-packages-and-delivery): the entry is offered to nobody until it is signed
-/// again. Refused while the Package is assigned to an Agent (SRV-deployments-and-pinned-rollouts).
+/// Takes one entry's signature away (PKG-signed-packages-and-delivery): the entry is offered to
+/// nobody until it is signed again. Refused while the Package is assigned to an Agent
+/// (SRV-deployments-and-pinned-rollouts).
 #[utoipa::path(
     delete,
     path = "/api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature",
@@ -659,7 +668,8 @@ fn floors_off() -> Response {
     error(StatusCode::NOT_FOUND, "package floors are not configured")
 }
 
-/// Every floor the Server stores and serves to the fleet, by Agent type (PKG-versions-high-water-mark-floor).
+/// Every floor the Server stores and serves to the fleet, by Agent type
+/// (PKG-versions-high-water-mark-floor).
 #[utoipa::path(
     get,
     path = "/api/v1/package-floors",
@@ -682,9 +692,10 @@ pub(super) async fn list_package_floors(State(state): State<Arc<OperatorCases>>)
     Json(list).into_response()
 }
 
-/// Stores the operator's signed floor of one Agent type (PKG-versions-high-water-mark-floor §15): below its version no
-/// Client takes a package of the type, its own update included, once it has fetched the floor.
-/// A floor is raised, or removed and set anew; a version below the one stored is `409`.
+/// Stores the operator's signed floor of one Agent type (PKG-versions-high-water-mark-floor §15):
+/// below its version no Client takes a package of the type, its own update included, once it has
+/// fetched the floor. A floor is raised, or removed and set anew; a version below the one stored is
+/// `409`.
 ///
 /// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
 /// beside the signature (SEC-post-quantum-hybrid §27). The pair is written as given: a write
@@ -824,8 +835,9 @@ pub(super) async fn put_package_floor(
     }
 }
 
-/// Removes the floor of one Agent type: the Server stops serving it (PKG-versions-high-water-mark-floor §20). A Client
-/// that has kept it keeps it; only its host lowers what it holds.
+/// Removes the floor of one Agent type: the Server stops serving it
+/// (PKG-versions-high-water-mark-floor §20). A Client that has kept it keeps it; only its host
+/// lowers what it holds.
 #[utoipa::path(
     delete,
     path = "/api/v1/package-floors/{agent_type}",
@@ -882,9 +894,10 @@ enum Chunk {
     End,
 }
 
-/// The upload as the blob store reads it (SRV-state-stores-contract-pair §13): the request's chunks, handed over a
-/// channel to the thread the store reads on. A channel that closes before [`Chunk::End`] is a
-/// failed stream — a refused, cut-off or cancelled upload — so the store keeps nothing of it.
+/// The upload as the blob store reads it (SRV-state-stores-contract-pair §13): the request's
+/// chunks, handed over a channel to the thread the store reads on. A channel that closes before
+/// [`Chunk::End`] is a failed stream — a refused, cut-off or cancelled upload — so the store keeps
+/// nothing of it.
 struct ChunkReader {
     receiver: tokio::sync::mpsc::Receiver<Chunk>,
     current: axum::body::Bytes,
@@ -954,6 +967,6 @@ async fn stream_upload(
 }
 
 // -------------------------------------------------------------------------------------------
-// Deployments (PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts): the aim and the act — what a Package and a Configuration do
-// not have.
+// Deployments (PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts): the aim and
+// the act — what a Package and a Configuration do not have.
 // -------------------------------------------------------------------------------------------

@@ -194,8 +194,9 @@ fn read_os_info() -> OsInfo {
 }
 
 /// The processor's model designation (`host.cpu.model.name`) — read once, hardware does not
-/// change under a running process. From the same `sysinfo` the addresses come from (CLT-client-measures);
-/// one CPU answers for all of them, which is what the convention's singular key asks for.
+/// change under a running process. From the same `sysinfo` the addresses come from
+/// (CLT-client-measures); one CPU answers for all of them, which is what the convention's singular
+/// key asks for.
 fn cpu_model() -> Option<&'static str> {
     static MODEL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     MODEL
@@ -212,9 +213,9 @@ fn cpu_model() -> Option<&'static str> {
         .as_deref()
 }
 
-/// The host's name (`host.name`) — read once. PKG-signed-packages-and-delivery twice offers a Selector on this attribute
-/// as the way to pin one host to one artifact, so a fleet that does not report it cannot be aimed
-/// at a machine at all.
+/// The host's name (`host.name`) — read once. PKG-signed-packages-and-delivery twice offers a
+/// Selector on this attribute as the way to pin one host to one artifact, so a fleet that does not
+/// report it cannot be aimed at a machine at all.
 pub(crate) fn host_name() -> Option<&'static str> {
     static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     NAME.get_or_init(read_host_name).as_deref()
@@ -369,10 +370,10 @@ fn read_host_id() -> Option<String> {
 mod tests {
     use super::*;
 
-    /// `host.ip` and `host.mac` as the conventions define them (CLT-client-measures): loopback interfaces
-    /// excluded whole — the MAC of one too — an unspecified MAC not an answer, everything
-    /// deduplicated and sorted so the description is stable across enumeration order, IPv6 in
-    /// RFC 5952 form and the MAC in IEEE RA hyphenated uppercase.
+    /// `host.ip` and `host.mac` as the conventions define them (CLT-client-measures): loopback
+    /// interfaces excluded whole — the MAC of one too — an unspecified MAC not an answer,
+    /// everything deduplicated and sorted so the description is stable across enumeration order,
+    /// IPv6 in RFC 5952 form and the MAC in IEEE RA hyphenated uppercase.
     // Verifies: CLT-client-measures
     #[test]
     fn host_addresses_follow_the_conventions() {
@@ -442,8 +443,8 @@ mod tests {
         assert!(macs.is_empty(), "{macs:?}");
     }
 
-    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-client-measures): quotes
-    /// stripped, an absent or empty field absent rather than blank.
+    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-client-measures):
+    /// quotes stripped, an absent or empty field absent rather than blank.
     // Verifies: CLT-client-measures
     #[cfg(target_os = "linux")]
     #[test]

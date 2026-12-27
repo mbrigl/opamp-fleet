@@ -1,6 +1,6 @@
-//! `server pki status` as an operator runs it (OPS-operator-program-fleetctl): what it prints and how it exits, that the
-//! Server binary makes no certificate (OPS-operator-program-fleetctl), and the running Server's warning about a
-//! certificate it depends on that is ending.
+//! `server pki status` as an operator runs it (OPS-operator-program-fleetctl): what it prints and
+//! how it exits, that the Server binary makes no certificate (OPS-operator-program-fleetctl), and
+//! the running Server's warning about a certificate it depends on that is ending.
 #![cfg(unix)]
 
 mod ports;
@@ -55,9 +55,9 @@ fn ca(
 }
 
 /// The Server host's files of a fleet, made here rather than by the operator tool the Server does
-/// not depend on (OPS-operator-program-fleetctl): a server certificate for `localhost`, a client CA that ends in
-/// `client_ca_left` days, and a bootstrap CA. Answers `server.toml`'s `[tls]`, `[client_ca]` and
-/// `[enrolment]` sections naming them.
+/// not depend on (OPS-operator-program-fleetctl): a server certificate for `localhost`, a client CA
+/// that ends in `client_ca_left` days, and a bootstrap CA. Answers `server.toml`'s `[tls]`,
+/// `[client_ca]` and `[enrolment]` sections naming them.
 fn server_host_files(dir: &Path, client_ca_left: i64) -> String {
     let (_, _, server_ca) = ca("opamp-fleet server CA", 1, 3000);
     let server_key = rcgen::KeyPair::generate().expect("key");
@@ -112,7 +112,8 @@ fn status_reads_the_server_hosts_certificates_and_the_server_makes_none() {
     assert_eq!(ending.status.code(), Some(1), "{}", text(&ending.stdout));
     assert!(text(&ending.stdout).contains("ENDS SOON"));
 
-    // The commands that make certificates are the operator tool's (OPS-operator-program-fleetctl), not the Server's.
+    // The commands that make certificates are the operator tool's (OPS-operator-program-fleetctl),
+    // not the Server's.
     for made in [
         &[
             "pki",
@@ -226,10 +227,10 @@ fn the_server_warns_at_startup_about_a_ca_that_is_ending_and_serves_on() {
     }
 }
 
-/// `server pki status` reads the configuration every command reads (SRV-configuration-toml-and-environment §2): without
-/// `--config`, the file `FLEET_SERVER_CONFIG` names, or no file at all and its keys from
-/// `FLEET_SERVER__…` variables; and it logs the keys its environment set, never their values
-/// (SRV-configuration-toml-and-environment §7).
+/// `server pki status` reads the configuration every command reads
+/// (SRV-configuration-toml-and-environment §2): without `--config`, the file `FLEET_SERVER_CONFIG`
+/// names, or no file at all and its keys from `FLEET_SERVER__…` variables; and it logs the keys its
+/// environment set, never their values (SRV-configuration-toml-and-environment §7).
 // Verifies: SRV-configuration-toml-and-environment
 #[test]
 fn status_reads_its_configuration_without_config_from_the_variable_or_the_environment() {

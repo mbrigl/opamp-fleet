@@ -7,17 +7,20 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-/// The `[rest.auth]` section (SEC-admission-bootstrap-ca-optional): who may reach the Operator plane. Basic only — the
-/// audience is a browser and `curl`, and Basic is the one scheme both speak without a login page.
+/// The `[rest.auth]` section (SEC-admission-bootstrap-ca-optional): who may reach the Operator
+/// plane. Basic only — the audience is a browser and `curl`, and Basic is the one scheme both speak
+/// without a login page.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestAuthConfig {
-    /// Accepted Basic credentials, `user = "<Argon2id hash>"` (SEC-admission-bootstrap-ca-optional §21). Several allow
-    /// a rotation, or an individual operator's credential to be withdrawn on its own.
+    /// Accepted Basic credentials, `user = "<Argon2id hash>"`
+    /// (SEC-admission-bootstrap-ca-optional §21). Several allow a rotation, or an individual
+    /// operator's credential to be withdrawn on its own.
     #[serde(default)]
     pub basic_users: BTreeMap<String, String>,
     /// A TOML file holding the `basic_users` table, readable by the Server's account alone; never
-    /// beside it, and the one way the environment names credentials (SRV-configuration-toml-and-environment §5).
+    /// beside it, and the one way the environment names credentials
+    /// (SRV-configuration-toml-and-environment §5).
     pub basic_users_file: Option<PathBuf>,
 }
 

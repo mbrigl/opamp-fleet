@@ -1,11 +1,13 @@
-//! The floor of each Agent type on this Client (PKG-versions-high-water-mark-floor §17): fetched from the endpoint —
-//! the Server, or the Gateway this Client sits behind — verified against `[packages]
-//! verification_key`, and kept, the highest version per type, in `<state_dir>/package-floors.json`.
-//! Every package offer is held to it, the Client's own included (PKG-versions-high-water-mark-floor §18 and §21).
+//! The floor of each Agent type on this Client (PKG-versions-high-water-mark-floor §17): fetched
+//! from the endpoint — the Server, or the Gateway this Client sits behind — verified against
+//! `[packages] verification_key`, and kept, the highest version per type, in
+//! `<state_dir>/package-floors.json`. Every package offer is held to it, the Client's own included
+//! (PKG-versions-high-water-mark-floor §18 and §21).
 //!
 //! A floor only rises here. A floor that does not verify, or that orders below the one kept, is
 //! ignored; a failed fetch keeps what is held; and nothing the Server sends lowers a floor — only
-//! the host does, by editing or deleting the file while the Client is stopped (PKG-versions-high-water-mark-floor §20).
+//! the host does, by editing or deleting the file while the Client is stopped
+//! (PKG-versions-high-water-mark-floor §20).
 
 use std::collections::BTreeMap;
 use std::io;
@@ -18,9 +20,9 @@ use tracing::{error, info, warn};
 
 use crate::config::ClientConfig;
 
-/// The file under `state_dir` that holds the floors. Like the high-water marks (PKG-versions-high-water-mark-floor §8)
-/// it sits outside `supervisor_dir`, and its name holds a `.`, which no Supervisor name can: no
-/// purge of a Supervisor's directory deletes it.
+/// The file under `state_dir` that holds the floors. Like the high-water marks
+/// (PKG-versions-high-water-mark-floor §8) it sits outside `supervisor_dir`, and its name holds a
+/// `.`, which no Supervisor name can: no purge of a Supervisor's directory deletes it.
 pub const FILE: &str = "package-floors.json";
 
 /// Where the floors are fetched from, on the Agent plane and downstream of a Gateway alike.
@@ -121,8 +123,9 @@ pub fn parse(body: &[u8]) -> Result<Floors, String> {
     serde_json::from_slice(body).map_err(|e| e.to_string())
 }
 
-/// Whether `floor` is the operator's for `agent_type`: its version SemVer (PKG-versions-high-water-mark-floor §2) and
-/// its signature one `key` verifies over the floor statement (PKG-versions-high-water-mark-floor §14).
+/// Whether `floor` is the operator's for `agent_type`: its version SemVer
+/// (PKG-versions-high-water-mark-floor §2) and its signature one `key` verifies over the floor
+/// statement (PKG-versions-high-water-mark-floor §14).
 #[must_use]
 pub fn verifies(key: &[u8], agent_type: &str, floor: &Floor) -> bool {
     let Ok(signature) = hex::decode(&floor.signature) else {
@@ -311,11 +314,12 @@ impl FloorFile {
         crate::platform::storage::write_private(&self.path, &json)
     }
 
-    /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
-    /// failed fetch keeps the floors held, and is logged. Nothing is fetched without a key. With
-    /// the ML-DSA-65 key too, the floors with both signatures are fetched from [`PATH_ML_DSA`]
-    /// (SEC-post-quantum-hybrid §24). A build without ML-DSA-65, the `post-quantum` feature,
-    /// fetches the floors with one signature alone (SEC-post-quantum-hybrid §29).
+    /// Fetches the floors from `config`'s endpoint and keeps what verifies
+    /// (PKG-versions-high-water-mark-floor §17). A failed fetch keeps the floors held, and is
+    /// logged. Nothing is fetched without a key. With the ML-DSA-65 key too, the floors with both
+    /// signatures are fetched from [`PATH_ML_DSA`] (SEC-post-quantum-hybrid §24). A build without
+    /// ML-DSA-65, the `post-quantum` feature, fetches the floors with one signature alone
+    /// (SEC-post-quantum-hybrid §29).
     pub async fn update(&self, config: &ClientConfig) {
         if self.key.is_none() {
             return;
@@ -378,7 +382,8 @@ impl crate::supervisor::ports::PackageFloors for FloorFile {
 }
 
 /// One fetch of the floors from `config`'s endpoint, with this Client's own certificate and no
-/// `Authorization` (SEC-admission-bootstrap-ca-optional §3): the body, bounded, or why there is none.
+/// `Authorization` (SEC-admission-bootstrap-ca-optional §3): the body, bounded, or why there is
+/// none.
 ///
 /// # Errors
 /// Returns an error naming the URL when the endpoint cannot be reached, answers anything but a

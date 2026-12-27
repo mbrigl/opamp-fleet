@@ -2,14 +2,14 @@
 //!
 //! Three capabilities, one mechanism. `ReportsOwnMetrics`, `ReportsOwnTraces`, and `ReportsOwnLogs`
 //! each mean "the Agent can report own <signal> to the destination specified by the Server via
-//! `ConnectionSettingsOffers.own_*`" — so nothing here is configured in `supervisor.toml`, and with no
-//! destination offered this module builds nothing and costs nothing.
+//! `ConnectionSettingsOffers.own_*`" — so nothing here is configured in `supervisor.toml`, and with
+//! no destination offered this module builds nothing and costs nothing.
 //!
 //! What "own" means here is what this Client can honestly observe: its own process, and the
 //! Managed Processes it spawned and holds the pids of. It does **not** reach into a Collector's
-//! internal telemetry the way upstream's supervisor does — CLT-plugins-act-through-the-core forbids this Client from
-//! touching a Managed Process's configuration, and the specification's non-goal forbids inventing
-//! an abstraction over it.
+//! internal telemetry the way upstream's supervisor does — CLT-plugins-act-through-the-core forbids
+//! this Client from touching a Managed Process's configuration, and the specification's non-goal
+//! forbids inventing an abstraction over it.
 //!
 //! The wire format is the standard's own implementation rather than a copy of its schema: the
 //! exporters come from `opentelemetry-otlp` over HTTP with protobuf bodies, which is what the
@@ -79,20 +79,22 @@ const SCOPE: &str = "opamp-fleet-client";
 /// one by one rather than taken as a bag.
 ///
 /// **Why a list and not "everything non-identifying".** That bag also holds `host.ip`, `host.mac`
-/// and whatever the operator wrote under `[attributes]` in `supervisor.toml`. CLT-client-measures says out loud
-/// that the Resource is what leaves the host for a destination the *Server* named, so widening this
-/// to the whole bag is a decision about what gets sent somewhere else — naming what describes the
-/// platform is not.
+/// and whatever the operator wrote under `[attributes]` in `supervisor.toml`. CLT-client-measures
+/// says out loud that the Resource is what leaves the host for a destination the *Server* named, so
+/// widening this to the whole bag is a decision about what gets sent somewhere else — naming what
+/// describes the platform is not.
 ///
 /// - `service.instance.name` is non-identifying only because the Baseline has no key for a human
-///   instance name and identity stays `service.instance.id` (CLT-client-measures) — that is a statement about
-///   *identity*, not about what the telemetry is worth carrying. Without it every series at the
-///   receiving end is a uuid the operator cannot place against the fleet view they searched by.
-/// - `os.type` and `host.arch` are the two halves this project calls a platform (PKG-signed-packages-and-delivery), and
-///   `os.description` is the readable form of the first. They sit on the Resource rather than on
-///   each sample because they are a property of the *host*: this Client samples its own process and
-///   the Managed Processes it holds the pids of, so every Agent in one export runs on the machine
-///   this Resource describes. Per-sample they would be a constant repeated on every data point.
+///   instance name and identity stays `service.instance.id` (CLT-client-measures) — that is a
+///   statement about *identity*, not about what the telemetry is worth carrying. Without it every
+///   series at the receiving end is a uuid the operator cannot place against the fleet view they
+///   searched by.
+/// - `os.type` and `host.arch` are the two halves this project calls a platform
+///   (PKG-signed-packages-and-delivery), and `os.description` is the readable form of the first.
+///   They sit on the Resource rather than on each sample because they are a property of the *host*:
+///   this Client samples its own process and the Managed Processes it holds the pids of, so every
+///   Agent in one export runs on the machine this Resource describes. Per-sample they would be a
+///   constant repeated on every data point.
 ///
 /// Each is reported only where the description carries it — an absent attribute says "unknown",
 /// where one carrying a placeholder would say something false.
@@ -114,9 +116,9 @@ type BridgeLayer = Option<
 static BRIDGE: std::sync::OnceLock<tracing_subscriber::reload::Handle<BridgeLayer, WithSpans>> =
     std::sync::OnceLock::new();
 
-/// The second slot, for the span exporter (CLT-client-measures). The appender above converts `tracing`
-/// *events* and says so in its own documentation; this is what converts `tracing` *spans*, and
-/// without it the `own_traces` exporter has nothing to export.
+/// The second slot, for the span exporter (CLT-client-measures). The appender above converts
+/// `tracing` *events* and says so in its own documentation; this is what converts `tracing`
+/// *spans*, and without it the `own_traces` exporter has nothing to export.
 ///
 /// Two slots rather than one, because the two destinations are independent: an offer may name
 /// traces and not logs, or withdraw one and keep the other (CLT-client-measures).
@@ -173,9 +175,9 @@ pub use crate::observability::span::{failed, succeeded, STATUS_CODE, STATUS_DESC
 /// when nothing is being traced, which is every run with no destination offered.
 ///
 /// Exists so a caller can persist a trace across something a span cannot survive: the self-update's
-/// restart (CLT-client-measures §34), where the process that stages a version is not the process that
-/// commits or rolls back one. The OpenTelemetry types stay here; what leaves this module is two
-/// strings.
+/// restart (CLT-client-measures §34), where the process that stages a version is not the process
+/// that commits or rolls back one. The OpenTelemetry types stay here; what leaves this module is
+/// two strings.
 #[must_use]
 pub fn current_trace() -> Option<(String, String)> {
     use opentelemetry::trace::TraceContextExt as _;
@@ -562,7 +564,8 @@ impl CertificateEnds {
         self.slot(role).replace(validity)
     }
 
-    /// Drops what is kept for `role`: a Client that no longer runs a Gateway reports no point for it.
+    /// Drops what is kept for `role`: a Client that no longer runs a Gateway reports no point for
+    /// it.
     pub fn forget(&self, role: CertificateRole) {
         self.slot(role).take();
     }
@@ -996,13 +999,14 @@ pub fn connection_up(up: bool) {
 /// arrives from the Server and can change. Applying a new offer means building fresh providers and
 /// shutting these down, which needs a handle on exactly what is running.
 ///
-/// **Interior mutability, deliberately.** The exporters outlive a connection (CLT-client-measures), so this is
-/// owned by the runtime loop — but a destination is put in force from *inside* a transport, where
-/// the offer's acknowledgement is composed (SEC-connection-settings-never-plaintext). Both the sampler arm of the runtime's
-/// `select!` and the transport future it drives therefore hold this at once, which `&mut self`
-/// cannot express. One `Mutex` gives both a shared borrow and costs nothing else: every method
-/// under the lock is synchronous, so the guard is never held across an `.await` and no deadlock
-/// class is introduced. An `Arc` would buy a clone nobody needs.
+/// **Interior mutability, deliberately.** The exporters outlive a connection (CLT-client-measures),
+/// so this is owned by the runtime loop — but a destination is put in force from *inside* a
+/// transport, where the offer's acknowledgement is composed
+/// (SEC-connection-settings-never-plaintext). Both the sampler arm of the runtime's `select!` and
+/// the transport future it drives therefore hold this at once, which `&mut self` cannot express.
+/// One `Mutex` gives both a shared borrow and costs nothing else: every method under the lock is
+/// synchronous, so the guard is never held across an `.await` and no deadlock class is introduced.
+/// An `Arc` would buy a clone nobody needs.
 ///
 /// **Replacing a destination never waits on the old one.** Shutting a provider down flushes what it
 /// holds, and an export to a destination that has gone silent takes its full timeout. `apply` runs
@@ -1064,7 +1068,8 @@ impl Telemetry {
     /// Puts the offered destinations in force, replacing whatever was running.
     ///
     /// Returns the destinations it refused, if any, so the caller can report them rather than drop
-    /// them silently — the same honesty the OpAMP settings get (SEC-admission-bootstrap-ca-optional).
+    /// them silently — the same honesty the OpAMP settings get
+    /// (SEC-admission-bootstrap-ca-optional).
     pub fn apply(
         &self,
         settings: &ConnectionSettingsOffers,
@@ -1103,9 +1108,9 @@ impl Telemetry {
             {
                 Ok(provider) => {
                     opentelemetry::global::set_tracer_provider(provider.clone());
-                    // The spans themselves come from this Client's `tracing` spans (CLT-client-measures); the
-                    // global provider above is for anything reaching the OpenTelemetry API
-                    // directly, which nothing here does.
+                    // The spans themselves come from this Client's `tracing` spans
+                    // (CLT-client-measures); the global provider above is for anything reaching the
+                    // OpenTelemetry API directly, which nothing here does.
                     set_spans(Some(&provider));
                     this.tracers = Some(provider);
                 }
@@ -1128,9 +1133,10 @@ impl Telemetry {
         if this.any() {
             info!("reporting own telemetry to the destinations the Server offered");
         } else if refused.is_empty() {
-            // Only a withdrawal reaches here (CLT-client-measures): an offer that changes nothing returned
-            // above, and one whose destinations were refused has something in `refused` to report.
-            // An operator switching telemetry off from the fleet should see it land on the host.
+            // Only a withdrawal reaches here (CLT-client-measures): an offer that changes nothing
+            // returned above, and one whose destinations were refused has something in `refused` to
+            // report. An operator switching telemetry off from the fleet should see it land on the
+            // host.
             info!("the Server withdrew every own-telemetry destination; no longer reporting");
         }
         refused
@@ -1302,9 +1308,9 @@ impl Retired {
 
 /// The destination a field offers, if it offers one.
 ///
-/// An endpoint offered **empty** is a withdrawal (CLT-client-measures), not a malformed URL: the exporter for
-/// that signal is shut down, nothing is built in its place, and nothing is reported about it. The
-/// Server is saying stop, and stopping is not a failure to be handed back as one.
+/// An endpoint offered **empty** is a withdrawal (CLT-client-measures), not a malformed URL: the
+/// exporter for that signal is shut down, nothing is built in its place, and nothing is reported
+/// about it. The Server is saying stop, and stopping is not a failure to be handed back as one.
 fn offered(settings: Option<&TelemetryConnectionSettings>) -> Option<&TelemetryConnectionSettings> {
     settings.filter(|s| !s.destination_endpoint.is_empty())
 }
@@ -1324,8 +1330,8 @@ fn digest_of(settings: Option<&TelemetryConnectionSettings>) -> Option<[u8; 32]>
 ///
 /// The Resource carries the Agent's identifying attributes and the log records carry whatever this
 /// Client logs, so plaintext is refused anywhere but on the host itself: the loopback literals
-/// `127.0.0.1` and `::1` (CLT-client-measures). A private address is not a private network, and a name is
-/// not an address. `tls` and `proxy` are refused for the same reasons they are on the OpAMP
+/// `127.0.0.1` and `::1` (CLT-client-measures). A private address is not a private network, and a
+/// name is not an address. `tls` and `proxy` are refused for the same reasons they are on the OpAMP
 /// settings (SEC-connection-settings-never-plaintext §8).
 fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), String> {
     let endpoint = &settings.destination_endpoint;
@@ -1348,12 +1354,12 @@ fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), Stri
     if settings.proxy.is_some() {
         unhonoured.push("proxy");
     }
-    // An offered certificate *is* honoured (CLT-client-measures §46) — but only its `cert`, paired with
-    // the key this Client already holds. A `private_key` in the offer is a key the Server generated
-    // for us, and SEC-admission-bootstrap-ca-optional's rule is that this Client's private key never leaves its host and is
-    // never handed to it: that is the whole point of asking for a certificate through a CSR.
-    // Refused by name rather than quietly ignored, so a Server issuing pairs learns why nothing
-    // happened.
+    // An offered certificate *is* honoured (CLT-client-measures §46) — but only its `cert`, paired
+    // with the key this Client already holds. A `private_key` in the offer is a key the Server
+    // generated for us, and SEC-admission-bootstrap-ca-optional's rule is that this Client's
+    // private key never leaves its host and is never handed to it: that is the whole point of
+    // asking for a certificate through a CSR. Refused by name rather than quietly ignored, so a
+    // Server issuing pairs learns why nothing happened.
     if settings
         .certificate
         .as_ref()
@@ -1385,9 +1391,9 @@ fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), Stri
 ///
 /// This is not a consequence of supplying our own client: with the `reqwest-client` feature
 /// `opentelemetry-otlp` builds exactly the same asynchronous client when given none, so the fault
-/// comes with the feature CLT-client-measures chose and shows only once a destination is actually offered.
-/// CLT-client-measures's reasoning — *"this Client is a tokio process"* — is true of the process and false of
-/// the thread the export happens on.
+/// comes with the feature CLT-client-measures chose and shows only once a destination is actually
+/// offered. CLT-client-measures's reasoning — *"this Client is a tokio process"* — is true of the
+/// process and false of the thread the export happens on.
 ///
 /// The fix keeps the asynchronous client the ADR chose and puts the work where it belongs: every
 /// request is `spawn`ed onto the runtime handle captured when the exporter was built, and the
@@ -1453,14 +1459,15 @@ fn exporter_tls(
 
 /// The HTTP client the OTLP exporters send through: this Client's TLS trust, plus the client
 /// certificate the offer named, if it named one. Without an offered certificate it presents none —
-/// the fleet identity is for the Server, not for a telemetry destination (CLT-client-measures) — and it
-/// follows no redirect, so a destination cannot steer the export to another host or to plaintext.
-/// It goes through `[proxy]` where the proxy's decision carries the destination, as every
-/// connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2).
+/// the fleet identity is for the Server, not for a telemetry destination (CLT-client-measures) —
+/// and it follows no redirect, so a destination cannot steer the export to another host or to
+/// plaintext. It goes through `[proxy]` where the proxy's decision carries the destination, as
+/// every connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2).
 ///
-/// The certificate machinery is SEC-admission-bootstrap-ca-optional's, reused as-is (CLT-client-measures §46): the offered `cert`
-/// is paired with the key already on disk — the one the CSR was made for — because that key is what
-/// proves the certificate belongs to this host, and it never travels.
+/// The certificate machinery is SEC-admission-bootstrap-ca-optional's, reused as-is
+/// (CLT-client-measures §46): the offered `cert` is paired with the key already on disk — the one
+/// the CSR was made for — because that key is what proves the certificate belongs to this host, and
+/// it never travels.
 ///
 /// `ca_cert` is deliberately *not* added to the trust store. The Baseline is explicit about it:
 /// *"It is not recommended that the Agent accepts this CA as an authority for any purposes."* It
@@ -1649,9 +1656,9 @@ mod tests {
         assert!(!telemetry.reporting());
     }
 
-    /// The loopback literals are where cleartext is admitted and where it stops (CLT-client-measures). The
-    /// private ranges, the name `localhost`, and the rest of 127.0.0.0/8 are all refused, and so is
-    /// a host *name* whose first labels read like an address.
+    /// The loopback literals are where cleartext is admitted and where it stops
+    /// (CLT-client-measures). The private ranges, the name `localhost`, and the rest of 127.0.0.0/8
+    /// are all refused, and so is a host *name* whose first labels read like an address.
     /// Verifies: CLT-client-measures
     #[test]
     fn cleartext_is_admitted_by_address_and_nowhere_else() {
@@ -1749,7 +1756,8 @@ mod tests {
     }
 
     /// The same two fields refused on the OpAMP settings are refused here, and for the same
-    /// reasons — named, not dropped in silence (SEC-admission-bootstrap-ca-optional, CLT-client-measures).
+    /// reasons — named, not dropped in silence (SEC-admission-bootstrap-ca-optional,
+    /// CLT-client-measures).
     /// Verifies: CLT-client-measures
     #[test]
     fn offered_tls_settings_are_refused_by_name() {
@@ -1807,10 +1815,10 @@ mod tests {
         telemetry.shutdown();
     }
 
-    /// CLT-client-measures §46: the offered `certificate` is *honoured*, not refused — the SEC-admission-bootstrap-ca-optional
-    /// machinery is reused as-is, which means the offered `cert` is paired with the key this Client
-    /// already generated for its CSR. With that key present, an offer naming a certificate builds
-    /// an exporter that presents it.
+    /// CLT-client-measures §46: the offered `certificate` is *honoured*, not refused — the
+    /// SEC-admission-bootstrap-ca-optional machinery is reused as-is, which means the offered
+    /// `cert` is paired with the key this Client already generated for its CSR. With that key
+    /// present, an offer naming a certificate builds an exporter that presents it.
     /// Verifies: CLT-client-measures
     #[tokio::test]
     async fn an_offered_certificate_is_presented_by_the_exporter() {
@@ -1884,9 +1892,9 @@ mod tests {
         assert!(!telemetry.reporting());
     }
 
-    /// But a private key *in the offer* is refused by name. SEC-admission-bootstrap-ca-optional's rule is that this Client's
-    /// private key never leaves its host and is never handed to it — which is the whole reason the
-    /// certificate is obtained through a CSR.
+    /// But a private key *in the offer* is refused by name. SEC-admission-bootstrap-ca-optional's
+    /// rule is that this Client's private key never leaves its host and is never handed to it —
+    /// which is the whole reason the certificate is obtained through a CSR.
     /// Verifies: CLT-client-measures
     #[test]
     fn an_offered_private_key_is_refused_by_name() {
@@ -1949,9 +1957,10 @@ mod tests {
     }
 
     /// The platform travels with the telemetry, because a series that cannot be placed on an
-    /// operating system and an architecture (PKG-signed-packages-and-delivery) cannot be read against a fleet whose Agents
-    /// do not all run the same one. It sits on the Resource: every Agent in one export runs on the
-    /// host this Resource describes, so per-sample it would be a constant repeated on every point.
+    /// operating system and an architecture (PKG-signed-packages-and-delivery) cannot be read
+    /// against a fleet whose Agents do not all run the same one. It sits on the Resource: every
+    /// Agent in one export runs on the host this Resource describes, so per-sample it would be a
+    /// constant repeated on every point.
     /// Verifies: CLT-client-measures
     #[test]
     fn the_resource_carries_the_platform() {
@@ -1973,9 +1982,10 @@ mod tests {
     }
 
     /// And nothing else does. The non-identifying attributes are a bag that also holds the host's
-    /// addresses and whatever the operator tagged this Agent with (SRV-configurations-compose-one-map) — the Resource is what
-    /// leaves the host for a destination the *Server* named, so what goes in it is a named list,
-    /// not the bag. This is the test that fails if that list is ever replaced by a filter.
+    /// addresses and whatever the operator tagged this Agent with
+    /// (SRV-configurations-compose-one-map) — the Resource is what leaves the host for a
+    /// destination the *Server* named, so what goes in it is a named list, not the bag. This is the
+    /// test that fails if that list is ever replaced by a filter.
     /// Verifies: CLT-client-measures
     #[test]
     fn the_resource_carries_no_other_non_identifying_attribute() {
@@ -2275,8 +2285,9 @@ mod tests {
         );
     }
 
-    /// The whole chain the traces half rests on (CLT-client-measures): a `tracing` span this Client writes,
-    /// through the layer, the provider and the exporter, to the destination the Server offered.
+    /// The whole chain the traces half rests on (CLT-client-measures): a `tracing` span this Client
+    /// writes, through the layer, the provider and the exporter, to the destination the Server
+    /// offered.
     ///
     /// Worth an end-to-end test rather than a unit one because every link was already in place
     /// *except* the first, and the failure it guards against is silent: the exporter builds, the
@@ -2736,7 +2747,8 @@ mod tests {
         assert!(body.contains(CONNECTION_UP), "the sample records the state");
     }
 
-    /// CLT-client-measures §34: an operation that outlives the process it started in stays **one** trace.
+    /// CLT-client-measures §34: an operation that outlives the process it started in stays **one**
+    /// trace.
     ///
     /// Asserted through the two functions the self-update uses — the ids it writes into its marker,
     /// and the parent it builds from them afterwards — because what the restart breaks is exactly

@@ -1,5 +1,5 @@
-//! The enrolment window and its queue on the filesystem (SRV-state-stores-contract-pair §8): the default adapter
-//! behind [`EnrolmentStore`](crate::trust::enrolment::EnrolmentStore).
+//! The enrolment window and its queue on the filesystem (SRV-state-stores-contract-pair §8): the
+//! default adapter behind [`EnrolmentStore`](crate::trust::enrolment::EnrolmentStore).
 
 use std::path::{Path, PathBuf};
 

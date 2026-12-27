@@ -1,13 +1,14 @@
 //! The configuration file the questionnaire writes and edits — `service install --interactive`
 //! and `service config` (CLT-installed-service-and-layout).
 //!
-//! A release artifact is the bare binary (OPS-releases-glibc-floor-installers), so a fresh host has nothing to copy from, and
-//! [`ClientConfig::load`](crate::config::ClientConfig::load) answers a missing file with the
-//! development defaults — a service that installs, starts, dials `127.0.0.1`, and manages nothing.
-//! This module is the way out of that state: it asks the handful of questions a fresh host cannot
-//! answer for itself, offering what the file already holds as each default, and writes the file
-//! or edits the keys it asked about. The bootstrap identity it asks for on a host not yet enrolled —
-//! a PEM pair, or a `bootstrap.p12` and its password (SEC-enrolment-bootstrap-or-token) — is handed back, not written:
+//! A release artifact is the bare binary (OPS-releases-glibc-floor-installers), so a fresh host has
+//! nothing to copy from, and [`ClientConfig::load`](crate::config::ClientConfig::load) answers a
+//! missing file with the development defaults — a service that installs, starts, dials `127.0.0.1`,
+//! and manages nothing. This module is the way out of that state: it asks the handful of questions
+//! a fresh host cannot answer for itself, offering what the file already holds as each default, and
+//! writes the file or edits the keys it asked about. The bootstrap identity it asks for on a host
+//! not yet enrolled — a PEM pair, or a `bootstrap.p12` and its password
+//! (SEC-enrolment-bootstrap-or-token) — is handed back, not written:
 //! [`enrol`](crate::service::enrol) carries the host to its first certificate with it.
 //!
 //! The split here is deliberate. [`ask`] is the only part that touches a terminal; [`render`] and
@@ -24,21 +25,25 @@ use dialoguer::{Input, Password};
 use crate::config::{ClientConfig, ProxyConfig};
 
 /// The file name written inside the install root when the operator named no `--config` path
-/// (CLT-installed-service-and-layout): one rule for systemd, launchd, and the SCM instead of an `/etc` vs `/Library` vs
-/// `%ProgramData%` policy per platform.
+/// (CLT-installed-service-and-layout): one rule for systemd, launchd, and the SCM instead of an
+/// `/etc` vs `/Library` vs `%ProgramData%` policy per platform.
 pub const FILE_NAME: &str = "supervisor.toml";
 
-/// The name the questionnaire copies the answered Server CA to, beside [`FILE_NAME`] (SEC-enrolment-bootstrap-or-token),
-/// and the name the install looks for beside its program (CLT-installed-service-and-layout).
+/// The name the questionnaire copies the answered Server CA to, beside [`FILE_NAME`]
+/// (SEC-enrolment-bootstrap-or-token), and the name the install looks for beside its program
+/// (CLT-installed-service-and-layout).
 pub const SERVER_CA_FILE: &str = "server-ca.pem";
 
-/// The bootstrap certificate the install looks for beside its program (CLT-installed-service-and-layout).
+/// The bootstrap certificate the install looks for beside its program
+/// (CLT-installed-service-and-layout).
 pub const BOOTSTRAP_CERT_FILE: &str = "bootstrap.pem";
 
-/// The bootstrap certificate's private key the install looks for beside its program (CLT-installed-service-and-layout).
+/// The bootstrap certificate's private key the install looks for beside its program
+/// (CLT-installed-service-and-layout).
 pub const BOOTSTRAP_KEY_FILE: &str = "bootstrap-key.pem";
 
-/// The package verification key, in hex, the install looks for beside its program (CLT-installed-service-and-layout).
+/// The package verification key, in hex, the install looks for beside its program
+/// (CLT-installed-service-and-layout).
 pub const VERIFICATION_KEY_FILE: &str = "package-signing-key.pub";
 
 /// The ML-DSA-65 package verification key, in hex, the install looks for beside
@@ -54,8 +59,8 @@ pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
 pub const PROXY_PASSWORD_FILE: &str = "proxy-password";
 
 /// The fleet's files that lie beside the program the install runs from, or in the directory
-/// `--fleet-files` names (SEC-enrolment-bootstrap-or-token §25): the questionnaire's defaults, and what a
-/// non-interactive install takes without a question.
+/// `--fleet-files` names (SEC-enrolment-bootstrap-or-token §25): the questionnaire's defaults, and
+/// what a non-interactive install takes without a question.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Beside {
     /// `server-ca.pem`.
@@ -115,7 +120,8 @@ impl Beside {
             }
             (None, None) => None,
         };
-        // Two identities would leave the install to guess which one is meant (SEC-enrolment-bootstrap-or-token §25).
+        // Two identities would leave the install to guess which one is meant
+        // (SEC-enrolment-bootstrap-or-token §25).
         let bootstrap = match (file(BOOTSTRAP_P12_FILE), pair) {
             (Some(p12), None)
                 if file(BOOTSTRAP_CERT_FILE).is_none() && file(BOOTSTRAP_KEY_FILE).is_none() =>
@@ -217,11 +223,11 @@ impl Beside {
             .transpose()
     }
 
-    /// The bootstrap identity a non-interactive install enrols with (SEC-enrolment-bootstrap-or-token §29): the one
-    /// beside the program, when `config` reaches its Server over TLS and its state directory
-    /// holds no issued certificate. A `bootstrap.p12` is opened here, with `password` — what
-    /// `--bootstrap-password-file` read — so a file that does not open stops the install before
-    /// anything is written.
+    /// The bootstrap identity a non-interactive install enrols with
+    /// (SEC-enrolment-bootstrap-or-token §29): the one beside the program, when `config` reaches
+    /// its Server over TLS and its state directory holds no issued certificate. A `bootstrap.p12`
+    /// is opened here, with `password` — what `--bootstrap-password-file` read — so a file that
+    /// does not open stops the install before anything is written.
     ///
     /// # Errors
     /// Returns an error naming `--bootstrap-password-file` when a `bootstrap.p12` would be taken
@@ -286,26 +292,30 @@ impl Beside {
 }
 
 /// What the questionnaire writes into the file. Everything else in `supervisor.toml` has a default
-/// that is right on a fresh host, and is written as a comment rather than as a value (SEC-enrolment-bootstrap-or-token).
+/// that is right on a fresh host, and is written as a comment rather than as a value
+/// (SEC-enrolment-bootstrap-or-token).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answers {
-    /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-transports-bounded).
+    /// The Server's OpAMP endpoint; its scheme selects the transport
+    /// (SEC-tls13-transports-bounded).
     pub endpoint: String,
-    /// The operator's name for this Client, reported as `service.instance.name` (CLT-client-measures) — which
-    /// of the fleet's Clients this is. Not its `service.name`: that is the Agent *type*, the
-    /// constant `supervisor` (CLT-installed-service-and-layout), the same on every host and nothing to ask about.
+    /// The operator's name for this Client, reported as `service.instance.name`
+    /// (CLT-client-measures) — which of the fleet's Clients this is. Not its `service.name`: that
+    /// is the Agent *type*, the constant `supervisor` (CLT-installed-service-and-layout), the same
+    /// on every host and nothing to ask about.
     pub name: String,
-    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint (SEC-tls13-transports-bounded).
-    /// The questionnaire always asks for it there; `None` for a loopback `ws://` / `http://`
-    /// endpoint, or where no question was put — a packaged install.
+    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint
+    /// (SEC-tls13-transports-bounded). The questionnaire always asks for it there; `None` for a
+    /// loopback `ws://` / `http://` endpoint, or where no question was put — a packaged install.
     pub ca_file: Option<PathBuf>,
-    /// The hex Ed25519 key packages are verified against (PKG-signed-packages-and-delivery); `None` takes no package until
-    /// one is set.
+    /// The hex Ed25519 key packages are verified against (PKG-signed-packages-and-delivery); `None`
+    /// takes no package until one is set.
     pub verification_key: Option<String>,
-    /// `[packages] self_update` (CLT-self-update-one-lifecycle): whether the Server may replace this Client's own
-    /// binary. The questionnaire does not ask — a new file says `true`, and the verification key
-    /// decides whether that takes effect; only `--no-self-update` and the MSI's checkbox write
-    /// `false`. A new file says which of the two it is; an edited file keeps what it says.
+    /// `[packages] self_update` (CLT-self-update-one-lifecycle): whether the Server may replace
+    /// this Client's own binary. The questionnaire does not ask — a new file says `true`, and the
+    /// verification key decides whether that takes effect; only `--no-self-update` and the MSI's
+    /// checkbox write `false`. A new file says which of the two it is; an edited file keeps what it
+    /// says.
     pub self_update: bool,
     /// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §10); `None` writes none, and an edit
     /// removes the section.
@@ -413,9 +423,10 @@ pub enum BootstrapFiles {
     Pkcs12(PathBuf),
 }
 
-/// The bootstrap identity (SEC-admission-bootstrap-ca-optional) the Client enrols with. Asked for only while the Client is
-/// not enrolled, and never copied or written into the file: the questionnaire's enrolment presents
-/// it once, to obtain the certificate the Server issues (SEC-enrolment-bootstrap-or-token §27).
+/// The bootstrap identity (SEC-admission-bootstrap-ca-optional) the Client enrols with. Asked for
+/// only while the Client is not enrolled, and never copied or written into the file: the
+/// questionnaire's enrolment presents it once, to obtain the certificate the Server issues
+/// (SEC-enrolment-bootstrap-or-token §27).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Bootstrap {
     /// The bootstrap certificate and its private key, PEM, where they lie on this host.
@@ -540,12 +551,13 @@ impl Offered {
     }
 }
 
-/// Ask, write, and report — the whole of `--interactive` and `service config` (CLT-installed-service-and-layout).
+/// Ask, write, and report — the whole of `--interactive` and `service config`
+/// (CLT-installed-service-and-layout).
 ///
 /// `current` is what the file at `path` holds, or the defaults where there is none yet, and offers
 /// each question its default; where it holds nothing, what lies `beside` the program does
-/// (SEC-enrolment-bootstrap-or-token §27). A new file is rendered whole; an existing one is edited in place,
-/// the asked keys changed and everything else — comments, `[[supervisor]]` blocks, the
+/// (SEC-enrolment-bootstrap-or-token §27). A new file is rendered whole; an existing one is edited
+/// in place, the asked keys changed and everything else — comments, `[[supervisor]]` blocks, the
 /// self-update consent — kept as written. `enrolled` says whether the state directory already
 /// holds an issued certificate, in which case no bootstrap identity is asked for. `password` is
 /// what `--bootstrap-password-file` read, which opens an answered `bootstrap.p12` instead of a
@@ -743,10 +755,10 @@ fn read_certificates(
 /// Replace the configuration at `path` with `contents`, keeping who owns it.
 ///
 /// Through a temporary name and a rename, so a Client starting meanwhile reads the old file or the
-/// new one, never half of either. The new file is owner-only like the one it replaces (CLT-installed-service-and-layout §25),
-/// and on Unix it is given back to the old file's owner: the file of a service that
-/// runs as its own account belongs to that account (CLT-service-accounts-sysusers-network §1), and
-/// the administrator
+/// new one, never half of either. The new file is owner-only like the one it replaces
+/// (CLT-installed-service-and-layout §25), and on Unix it is given back to the old file's owner:
+/// the file of a service that runs as its own account belongs to that account
+/// (CLT-service-accounts-sysusers-network §1), and the administrator
 /// editing it must not take it away. The owner is set on the new file before the rename, never on
 /// the path after it, in the held directory, so a link the account put at either name is replaced
 /// and never written through (CLT-service-accounts-sysusers-network §11).
@@ -937,17 +949,17 @@ fn table<'a>(
 /// Write the first configuration from an endpoint *given* rather than asked for — the whole of
 /// `--endpoint` (SEC-enrolment-bootstrap-or-token §28).
 ///
-/// This is the half of CLT-installed-service-and-layout a packaged install can reach. An MSI dialog and a `%post` script
-/// both have an answer and no terminal, and [`run`] is deliberately an error without one; the file
-/// they need is the same file, rendered by the same [`render`] and created by the same
-/// [`write_new`], so the never-overwrite rule and the `0600` mode are not restated here.
+/// This is the half of CLT-installed-service-and-layout a packaged install can reach. An MSI dialog
+/// and a `%post` script both have an answer and no terminal, and [`run`] is deliberately an error
+/// without one; the file they need is the same file, rendered by the same [`render`] and created by
+/// the same [`write_new`], so the never-overwrite rule and the `0600` mode are not restated here.
 ///
 /// The endpoint and the self-update consent are taken, and for a `wss://` / `https://` endpoint
 /// the Server CA and the verification key that lie `beside` the program, the CA copied beside the
-/// file as the questionnaire's answer would be (SEC-enrolment-bootstrap-or-token §28). The client identity comes from
-/// an enrolment an operator approves, which the install runs with a bootstrap pair beside the
-/// program (SEC-enrolment-bootstrap-or-token §29); a file written without one fails the install's validation and
-/// stays on disk to be completed (CLT-installed-service-and-layout).
+/// file as the questionnaire's answer would be (SEC-enrolment-bootstrap-or-token §28). The client
+/// identity comes from an enrolment an operator approves, which the install runs with a bootstrap
+/// pair beside the program (SEC-enrolment-bootstrap-or-token §29); a file written without one fails
+/// the install's validation and stays on disk to be completed (CLT-installed-service-and-layout).
 ///
 /// Returns the copy it wrote and what it answered; a file it kept answers nothing, and the
 /// endpoint named over it is returned for the enrolment to hold the file to.
@@ -1233,9 +1245,9 @@ fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
 
 /// Whether a configuration is already there — in which case an installer's answer keeps it.
 ///
-/// CLT-installed-service-and-layout's rule is that a file somebody answered or edited is never overwritten by a later
-/// install, and a packaged re-install is exactly the later install it had in mind. A leftover
-/// `[auth]` in it is no reason to fail or to warn: the Client ignores the section.
+/// CLT-installed-service-and-layout's rule is that a file somebody answered or edited is never
+/// overwritten by a later install, and a packaged re-install is exactly the later install it had in
+/// mind. A leftover `[auth]` in it is no reason to fail or to warn: the Client ignores the section.
 fn keeping_existing(path: &Path) -> bool {
     if path.exists() {
         println!("keeping the configuration already at {}", path.display());
@@ -1247,8 +1259,9 @@ fn keeping_existing(path: &Path) -> bool {
 /// Put the questions to the operator, each offering what `current` holds as its default. The only
 /// function here that reads a terminal.
 ///
-/// The bootstrap identity is asked for only when `enrolled` is `false` (SEC-enrolment-bootstrap-or-token §27), and
-/// comes back beside the answers rather than in them: it is enrolled with, not written.
+/// The bootstrap identity is asked for only when `enrolled` is `false`
+/// (SEC-enrolment-bootstrap-or-token §27), and comes back beside the answers rather than in them:
+/// it is enrolled with, not written.
 ///
 /// # Errors
 /// Returns an error if a prompt cannot be read, or an answered `bootstrap.p12` does not open under
@@ -1293,10 +1306,11 @@ pub fn ask(
         None
     };
 
-    // The bootstrap identity (SEC-admission-bootstrap-ca-optional) a host not yet enrolled enrols with: a PEM certificate and
-    // its key, or a PKCS#12 file and its password (SEC-enrolment-bootstrap-or-token §27). There is no answer without
-    // one, and no question asks for a credential (SEC-enrolment-bootstrap-or-token) — the password opens a file on this
-    // host and is sent nowhere. An enrolled host renews what it was issued and is not asked.
+    // The bootstrap identity (SEC-admission-bootstrap-ca-optional) a host not yet enrolled enrols
+    // with: a PEM certificate and its key, or a PKCS#12 file and its password
+    // (SEC-enrolment-bootstrap-or-token §27). There is no answer without one, and no question asks
+    // for a credential (SEC-enrolment-bootstrap-or-token) — the password opens a file on this host
+    // and is sent nowhere. An enrolled host renews what it was issued and is not asked.
     //
     // An enrolment token is the second way in (SEC-enrolment-bootstrap-or-token §31): chosen, the
     // token file and the enrolment listener are asked, and no bootstrap identity.
@@ -1316,9 +1330,9 @@ pub fn ask(
         (Some(bootstrap), None, None)
     };
 
-    // Without it nothing is installed, the Client's own updates included (PKG-signed-packages-and-delivery); an empty
-    // answer is allowed and said so. A key the file holds is the default, so Enter keeps it and a
-    // single `-` is how it is removed.
+    // Without it nothing is installed, the Client's own updates included
+    // (PKG-signed-packages-and-delivery); an empty answer is allowed and said so. A key the file
+    // holds is the default, so Enter keeps it and a single `-` is how it is removed.
     let mut prompt = Input::<String>::new().allow_empty(true);
     prompt = match defaults.verification_key {
         Some(key) => prompt
@@ -1341,8 +1355,8 @@ pub fn ask(
             name: name.trim().to_string(),
             ca_file,
             verification_key,
-            // Not asked (CLT-self-update-one-lifecycle): the key above decides whether the consent takes effect, and an
-            // edited file keeps the consent it states.
+            // Not asked (CLT-self-update-one-lifecycle): the key above decides whether the consent
+            // takes effect, and an edited file keeps the consent it states.
             self_update: current.self_update_package().is_some(),
             proxy: ask_proxy(current)?,
             enrolment,
@@ -1657,10 +1671,10 @@ fn ask_path(prompt: &str, default: Option<String>) -> Result<PathBuf, String> {
     Ok(PathBuf::from(answer.trim()))
 }
 
-/// The default of each question: what the configuration holds (CLT-installed-service-and-layout §24), else what
-/// lies beside the program (SEC-enrolment-bootstrap-or-token §27). On a fresh host `current` is the loader's
-/// defaults, so the endpoint and name are suggested, and the files and the key are where the
-/// program found them.
+/// The default of each question: what the configuration holds
+/// (CLT-installed-service-and-layout §24), else what lies beside the program
+/// (SEC-enrolment-bootstrap-or-token §27). On a fresh host `current` is the loader's defaults, so
+/// the endpoint and name are suggested, and the files and the key are where the program found them.
 #[derive(Debug, PartialEq, Eq)]
 struct Defaults {
     endpoint: String,
@@ -1820,8 +1834,8 @@ fn commented_top_level_keys() -> &'static str {
 /// "Do not overwrite" is a property of the create itself (`O_EXCL`, `CREATE_NEW`) rather than of
 /// a check that raced, and a link at the name is something that is there: it is refused, never
 /// followed. The mode is set in the same call for the same reason: the file names where the
-/// private key lies and may hold `[packages] archive_key` (CLT-installed-service-and-layout §25), before any later
-/// mode change could narrow it. The directory is held as
+/// private key lies and may hold `[packages] archive_key` (CLT-installed-service-and-layout §25),
+/// before any later mode change could narrow it. The directory is held as
 /// [`held_dir`](crate::config::file::held_dir) holds it.
 ///
 /// # Errors
@@ -2040,8 +2054,9 @@ mod tests {
         }
     }
 
-    /// SEC-enrolment-bootstrap-or-token §28: the packaged path has to produce a file the loader accepts, carrying the
-    /// endpoint that was given — the same guarantee the questionnaire has, without a terminal.
+    /// SEC-enrolment-bootstrap-or-token §28: the packaged path has to produce a file the loader
+    /// accepts, carrying the endpoint that was given — the same guarantee the questionnaire has,
+    /// without a terminal.
     /// Verifies: CLT-installed-service-and-layout, SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_endpoint_given_is_written_and_loads() {
@@ -2058,7 +2073,8 @@ mod tests {
 
         let loaded = ClientConfig::load(&path).expect("the written file loads");
         assert_eq!(loaded.endpoint, "wss://fleet.example.com/v1/opamp");
-        // The self-update consent the installer passed is written, standing by default (CLT-self-update-one-lifecycle).
+        // The self-update consent the installer passed is written, standing by default
+        // (CLT-self-update-one-lifecycle).
         assert_eq!(loaded.self_update_package(), Some("supervisor"));
     }
 
@@ -2102,8 +2118,9 @@ mod tests {
         assert!(!path.exists(), "nothing may be left behind");
     }
 
-    /// CLT-installed-service-and-layout §24 holds on the packaged path too: a `.deb` reinstalled over a configured
-    /// host must not eat what somebody answered into the first install, or edited since.
+    /// CLT-installed-service-and-layout §24 holds on the packaged path too: a `.deb` reinstalled
+    /// over a configured host must not eat what somebody answered into the first install, or edited
+    /// since.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn an_endpoint_given_never_overwrites_an_existing_file() {
@@ -2146,9 +2163,10 @@ mod tests {
     }
 
     /// A declined section is absent rather than empty — a bare `[tls]` would say nothing.
-    /// `[packages]` is the one exception and it is the point of CLT-self-update-one-lifecycle: an absent `self_update`
-    /// *means* consent, so both answers are written out, `self_update = true` or `= false`, with the
-    /// verification key or a commented line for it. A reader of the file can tell which it is.
+    /// `[packages]` is the one exception and it is the point of CLT-self-update-one-lifecycle: an
+    /// absent `self_update` *means* consent, so both answers are written out, `self_update = true`
+    /// or `= false`, with the verification key or a commented line for it. A reader of the file can
+    /// tell which it is.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn declined_sections_are_absent_rather_than_empty_and_the_consent_is_always_written() {
@@ -2244,8 +2262,8 @@ mod tests {
     }
 
     /// Without a terminal there is nobody to answer, and blocking a provisioning run forever is
-    /// the failure mode this refuses (CLT-installed-service-and-layout). Under `cargo test` stdin is not a tty, which is
-    /// exactly the condition being asserted.
+    /// the failure mode this refuses (CLT-installed-service-and-layout). Under `cargo test` stdin
+    /// is not a tty, which is exactly the condition being asserted.
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn interactive_without_a_terminal_fails_instead_of_blocking() {
@@ -2347,7 +2365,8 @@ mod tests {
         assert_eq!(beside.warnings.len(), 2, "{:?}", beside.warnings);
     }
 
-    /// Each default is what the file holds, else what lies beside the program (SEC-enrolment-bootstrap-or-token §27).
+    /// Each default is what the file holds, else what lies beside the program
+    /// (SEC-enrolment-bootstrap-or-token §27).
     /// Verifies: CLT-installed-service-and-layout
     #[test]
     fn a_default_is_what_the_file_holds_else_what_lies_beside_the_program() {
@@ -2952,7 +2971,8 @@ mod tests {
     }
 
     /// A `bootstrap.p12` is found as a bootstrap identity; lying beside a file of the pair,
-    /// neither is taken; `--fleet-files` names a directory that must be one (SEC-enrolment-bootstrap-or-token §25).
+    /// neither is taken; `--fleet-files` names a directory that must be one
+    /// (SEC-enrolment-bootstrap-or-token §25).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_bootstrap_p12_is_found_alone_and_never_beside_the_pair() {

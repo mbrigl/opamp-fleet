@@ -42,8 +42,9 @@
     // (NUC-main-only-via-pr §2).
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Rust stable toolchain (rustup + cargo, with rustfmt & clippy) — the project's language
-    // toolchain (DEV-crates-cut-by-concern). The build chain needs no system protoc (API-protocol-held-by-two-oracles uses the
-    // pure-Rust protox), so no extra system packages are required here.
+    // toolchain (DEV-crates-cut-by-concern). The build chain needs no system protoc
+    // (API-protocol-held-by-two-oracles uses the pure-Rust protox), so no extra system packages are
+    // required here.
     "ghcr.io/devcontainers/features/rust:1": {},
     // nuc — the binary the git hooks under .githooks/ hand their work to; without it
     // they run no check and only guard main (NUC-hooks-run-nuc §4, §7). The Feature verifies the
@@ -58,8 +59,8 @@
   // SEC-admission-bootstrap-ca-optional's below, chromium DEV-tests-nextest-sensor-chromium's —
   // and each earns its place:
   //
-  //   shellcheck  the ShellCheck checks of nuc.toml, from the base image's signed Debian archive, so
-  //             the pre-push hook runs the lint CI runs; without it they fail locally.
+  //   shellcheck  the ShellCheck checks of nuc.toml, from the base image's signed Debian archive,
+  //             so the pre-push hook runs the lint CI runs; without it they fail locally.
   //   socat     forwards the host's OpenTelemetry Collector onto this container's loopback, see
   //             `postStartCommand` below.
   //   llvm      `llvm-lib`, without which `cargo xwin` cannot typecheck the Client for Windows.
@@ -83,12 +84,14 @@
   // Windows SDK, under Microsoft's licence terms, which the maintainer accepted for the project.
   //
   // `deny` installs cargo-deny at the version the workflows install, so scripts/check-deny.sh
-  // checks both lockfiles before a push instead of skipping. .github/scripts/check-build-hardening.sh
-  // fails where the versions differ. Each run fetches the advisory database.
+  // checks both lockfiles before a push instead of skipping.
+  // .github/scripts/check-build-hardening.sh fails where the versions differ. Each run fetches the
+  // advisory database.
   //
   // `nextest` installs cargo-nextest at the version the `rust` job of ci.yml installs, the
-  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-nextest-sensor-chromium);
-  // scripts/test-check-rust.sh fails where the versions differ.
+  // runner scripts/check-rust.sh runs the workspace's tests with
+  // (DEV-tests-nextest-sensor-chromium); scripts/test-check-rust.sh fails where the versions
+  // differ.
   "postCreateCommand": {
     "packages": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends shellcheck socat llvm clang lld softhsm2 chromium",
     "xwin": "cargo install --locked cargo-xwin@0.24.2 && rustup target add x86_64-pc-windows-msvc",
@@ -102,9 +105,10 @@
   // CONTRIBUTING.md → "Git hooks". The development observability stack runs on the host,
   // apart from this container (observability/compose.yaml); this puts its Collector on the
   // container's loopback, 127.0.0.1:4317 and :4318, because the Client sends own telemetry in
-  // plaintext to a loopback IP literal alone (CLT-client-measures), the stack's rustfs on :9100, the S3
-  // store a development Server may use (SRV-state-stores-contract-pair), and its PostgreSQL on :5432, the database it may
-  // keep its records in (SRV-state-stores-contract-pair). See observability/README.md.
+  // plaintext to a loopback IP literal alone (CLT-client-measures), the stack's rustfs on :9100,
+  // the S3 store a development Server may use (SRV-state-stores-contract-pair), and its PostgreSQL
+  // on :5432, the database it may keep its records in (SRV-state-stores-contract-pair). See
+  // observability/README.md.
   "postStartCommand": {
     "hooks": "git config core.hooksPath .githooks",
     "merge": "git config merge.ff false && git config pull.ff only",
@@ -126,7 +130,8 @@
     }
   },
 
-  // The Server's two planes (SEC-tls13-transports-bounded), published the way each one is meant to be reached.
+  // The Server's two planes (SEC-tls13-transports-bounded), published the way each one is meant to
+  // be reached.
   //
   // The Agent plane (4320, OpAMP + package downloads) is where the fleet connects, so `appPort`
   // publishes it through Docker itself (`-p 0.0.0.0:4320:4320`) and the Server is reachable from

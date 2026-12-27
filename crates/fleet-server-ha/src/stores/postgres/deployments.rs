@@ -816,10 +816,10 @@ mod tests {
         removal_contract(&|| Box::new(PgDeploymentBackend::new(database.clone())));
     }
 
-    /// A stored Deployment is loaded by the rules it was written by (SRV-state-stores-contract-pair §6). A
-    /// Package reference with a field no write puts there is refused. A second Package of one
-    /// Agent type is refused in the words the write refuses it with, rather than loaded with the
-    /// last one kept. Each refusal names the file.
+    /// A stored Deployment is loaded by the rules it was written by
+    /// (SRV-state-stores-contract-pair §6). A Package reference with a field no write puts there is
+    /// refused. A second Package of one Agent type is refused in the words the write refuses it
+    /// with, rather than loaded with the last one kept. Each refusal names the file.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_stored_deployment_is_held_to_the_write_rules_on_the_filesystem() {

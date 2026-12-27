@@ -186,8 +186,8 @@ pub(super) fn derive_missing(database: &Database) -> Result<(), String> {
 
 /// Every row of `agents` with what is joined at read time: whether a connection carries it, its
 /// holder under a live lease, its Host, and the Client Agent of its group with the labels it passes
-/// on (SRV-fleet-record-agents-hosts §19), none in the `fleet.` or `supervisor.` space, which nothing inherits
-/// (SRV-fleet-record-agents-hosts §20). A group is a Host the Agent arrived
+/// on (SRV-fleet-record-agents-hosts §19), none in the `fleet.` or `supervisor.` space, which
+/// nothing inherits (SRV-fleet-record-agents-hosts §20). A group is a Host the Agent arrived
 /// over directly, or a Gateway's Host and the machine the Agent reports.
 const PLACED: &str = r#"
 WITH g AS (
@@ -223,8 +223,8 @@ v AS (
 )
 "#;
 
-/// The `fleet.host.*` keys and the field of a Host's subject values each is (SRV-fleet-record-agents-hosts §18),
-/// in the order of their keys.
+/// The `fleet.host.*` keys and the field of a Host's subject values each is
+/// (SRV-fleet-record-agents-hosts §18), in the order of their keys.
 const HOST_KEYS: [(&str, &str); 6] = [
     ("fleet.host.country", "country"),
     ("fleet.host.locality", "locality"),

@@ -1,4 +1,5 @@
-//! Which host a Gateway takes to speak for an `instance_uid` (CLT-modes-and-gateway-bounds §15, after SEC-enrolment-bootstrap-or-token §17):
+//! Which host a Gateway takes to speak for an `instance_uid` (CLT-modes-and-gateway-bounds §15,
+//! after SEC-enrolment-bootstrap-or-token §17):
 //! the host of the first report for it, kept across the Gateway's restarts in its store
 //! ([`store`](crate::gateway::store)). What the Gateway forwards, relays and passes on for an Agent
 //! is decided against this binding; the state is the core's, and the package cache holds it and

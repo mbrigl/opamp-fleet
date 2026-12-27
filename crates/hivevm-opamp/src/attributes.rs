@@ -186,8 +186,8 @@ mod tests {
         assert_eq!(string_value(&attrs, SERVICE_INSTANCE_NAME), Some("edge-01"));
     }
 
-    /// The rule PKG-signed-packages-and-delivery leans on: an Agent that reports its type as an empty string reports no
-    /// type, so it matches no package rather than every untyped one.
+    /// The rule PKG-signed-packages-and-delivery leans on: an Agent that reports its type as an
+    /// empty string reports no type, so it matches no package rather than every untyped one.
     /// Verifies: DEV-crates-cut-by-concern
     #[test]
     fn an_empty_string_is_not_a_value() {

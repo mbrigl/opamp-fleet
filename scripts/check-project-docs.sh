@@ -266,8 +266,8 @@ check_clause_citations() {  # docs/clause-citations
       # The clause form: the identifier, a space, and the section sign before each number.
       sign = "\302\247"
       clause = key "[[:space:]]" sign "[0-9]+((,[[:space:]]|,[[:space:]]and[[:space:]]|[[:space:]]and[[:space:]]|\342\200\223)" sign "[0-9]+)*"
-      # The words a citation names a place by, the older word clause among them, and the section sign
-      # after a link, which leaves the link text of the identifier.
+      # The words a citation names a place by, the older word clause among them, and the section
+      # sign after a link, which leaves the link text of the identifier.
       word = "([Cc]lauses?|[Pp]oints?|[Pp]aragraphs?|[Ll]ines?|[Rr]ules?|[Ii]tems?|[Bb]ullets?"
       word = word "|[Ss]teps?|[Ss]ections?)"
       after = key "(\\]\\([^)]+\\))?,?[[:space:]]+\\(?" word "[[:space:]]?" list

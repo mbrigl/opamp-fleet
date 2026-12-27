@@ -30,9 +30,9 @@ otelcol_fetch otelcol "$OTELCOL_CORE_SHA256" "$staging"
 echo "Installing otelcol-contrib and otelcol to /usr/local/bin..."
 sudo install -m 0755 "$staging/otelcol-contrib" "$staging/otelcol" /usr/local/bin/
 
-# 3. Stage the minimal example Configurations (SRV-configurations-compose-one-map) for the two Collectors into
-# fleet-data/configurations/, so the Server offers them from its next start (see the seed script for
-# the Selector mapping and usage notes).
+# 3. Stage the minimal example Configurations (SRV-configurations-compose-one-map) for the two
+# Collectors into fleet-data/configurations/, so the Server offers them from its next start (see the
+# seed script for the Selector mapping and usage notes).
 echo "Staging example test Configurations..."
 "$(dirname "$0")/seed_test_configs.sh" --offline
 

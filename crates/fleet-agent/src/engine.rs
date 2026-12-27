@@ -24,25 +24,25 @@ use crate::supervisor::ports::{
     ProcessEvent,
 };
 
-/// The Engine index of the Client's own Agent (CLT-self-update-one-lifecycle). It is built first, so a Supervisor's
-/// index is its block's position plus this.
+/// The Engine index of the Client's own Agent (CLT-self-update-one-lifecycle). It is built first,
+/// so a Supervisor's index is its block's position plus this.
 pub const SELF_AGENT_INDEX: usize = 0;
 
 /// One Agent's own metrics: which Agent a series belongs to, and the process to read it from.
 ///
 /// All three names travel together because none answers on its own. The uid is the identity the
 /// protocol keys everything by, the instance name is the only part of it an operator recognises,
-/// and the type says what the thing *is* (CLT-client-measures) — a series labelled with one and not the others
-/// is either unreadable or ambiguous.
+/// and the type says what the thing *is* (CLT-client-measures) — a series labelled with one and not
+/// the others is either unreadable or ambiguous.
 #[derive(Clone)]
 pub struct SamplingTarget {
     /// The Agent's `service.instance.id`.
     pub uid: String,
     /// The operator's name for it.
     pub instance_name: String,
-    /// The Agent *type* it is reported under — `service.name` (CLT-client-measures). Per Agent rather than on
-    /// the Resource: one Client reports its own `supervisor` beside an `otelcol` and a `fluent-bit`,
-    /// so unlike the platform this differs *within* a single export.
+    /// The Agent *type* it is reported under — `service.name` (CLT-client-measures). Per Agent
+    /// rather than on the Resource: one Client reports its own `supervisor` beside an `otelcol` and
+    /// a `fluent-bit`, so unlike the platform this differs *within* a single export.
     pub service_name: String,
     /// The process to sample: this one for the Client's own Agent, the Managed Process for a
     /// Supervisor-backed one.
@@ -68,9 +68,9 @@ pub struct EngineAgent {
     pub state: AgentState,
     /// The command side of its Managed-Process Port.
     pub commands: Option<mpsc::Sender<ProcessCommand>>,
-    /// Fires this Supervisor's own shutdown (CLT-plugins-act-through-the-core): its adapter and its Supervisor Endpoint
-    /// listen on the receiving side, so one Supervisor can be stopped — port released, process
-    /// down — while the rest of the Client runs on.
+    /// Fires this Supervisor's own shutdown (CLT-plugins-act-through-the-core): its adapter and its
+    /// Supervisor Endpoint listen on the receiving side, so one Supervisor can be stopped — port
+    /// released, process down — while the rest of the Client runs on.
     pub stop: Option<watch::Sender<bool>>,
     /// The `[[supervisor]]` block name behind this Agent — what package staging and the
     /// Supervisor-set diff are keyed by, since an Engine index stops naming a block position the
@@ -88,9 +88,10 @@ struct SupervisedAgent {
     block_name: Option<String>,
     /// A handled reply asked for an immediate report (config outcome, demanded full state).
     owes_report: bool,
-    /// Retired by a Supervisor-set change (CLT-supervisor-set-and-log-level): its goodbye is sent, its adapter is gone,
-    /// and it is skipped everywhere. The slot stays — the event channel and package routing are
-    /// keyed by index, and a shifted index would misdeliver to a live neighbour.
+    /// Retired by a Supervisor-set change (CLT-supervisor-set-and-log-level): its goodbye is sent,
+    /// its adapter is gone, and it is skipped everywhere. The slot stays — the event channel and
+    /// package routing are keyed by index, and a shifted index would misdeliver to a live
+    /// neighbour.
     retired: bool,
     /// A verified package was handed to its adapter and the adapter has not reported its outcome
     /// yet (CLT-self-update-one-lifecycle §7). A self-update waits while any Agent is.
@@ -134,37 +135,42 @@ pub struct Engine {
     agents: Vec<SupervisedAgent>,
     /// The shared event channel every adapter reports into, tagged with the Agent's index.
     events: mpsc::Receiver<(usize, ProcessEvent)>,
-    /// The sending side of that channel, kept to start Supervisors at runtime (CLT-plugins-act-through-the-core) — a
-    /// fresh adapter needs a tagged sender into the same channel.
+    /// The sending side of that channel, kept to start Supervisors at runtime
+    /// (CLT-plugins-act-through-the-core) — a fresh adapter needs a tagged sender into the same
+    /// channel.
     event_tx: mpsc::Sender<(usize, ProcessEvent)>,
-    /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-supervisor-set-and-log-level),
-    /// taken by the transport exactly once.
+    /// The self-Agent's received configuration awaiting the Supervisor-set apply
+    /// (CLT-supervisor-set-and-log-level), taken by the transport exactly once.
     pending_self_config: Option<AgentRemoteConfig>,
-    /// A connection-settings offer awaiting the transport's verification (SEC-connection-settings-never-plaintext). The offer
-    /// arrives per Agent but the settings are connection-scoped, so the Engine keeps exactly one
-    /// pending offer — n Agents receiving the same offer verify and switch once.
+    /// A connection-settings offer awaiting the transport's verification
+    /// (SEC-connection-settings-never-plaintext). The offer arrives per Agent but the settings are
+    /// connection-scoped, so the Engine keeps exactly one pending offer — n Agents receiving the
+    /// same offer verify and switch once.
     pending_connection_offer: Option<ConnectionSettingsOffers>,
-    /// Packages awaiting the transport's download and verification (PKG-signed-packages-and-delivery), each tagged with
-    /// the owning Agent's index so the verified artifact routes back to the right Supervisor.
+    /// Packages awaiting the transport's download and verification
+    /// (PKG-signed-packages-and-delivery), each tagged with the owning Agent's index so the
+    /// verified artifact routes back to the right Supervisor.
     pending_package_downloads: Vec<(usize, PackageDownload)>,
-    /// How the Client updates *itself* (CLT-self-update-one-lifecycle). Unarmed when `[packages] self_update = false`, in
-    /// which case the self-Agent accepts no packages anyway.
+    /// How the Client updates *itself* (CLT-self-update-one-lifecycle). Unarmed when
+    /// `[packages] self_update = false`, in which case the self-Agent accepts no packages anyway.
     self_update: SelfUpdate,
-    /// The sampling targets, shared with the own-telemetry sampler (CLT-client-measures), which runs beside
-    /// a transport that holds this Engine mutably for the whole of a connection.
+    /// The sampling targets, shared with the own-telemetry sampler (CLT-client-measures), which
+    /// runs beside a transport that holds this Engine mutably for the whole of a connection.
     sampling: Arc<Mutex<Vec<SamplingTarget>>>,
     /// What the adapters measured, with the Agent's names as they stand, waiting for the sampler
     /// to record it (CLT-client-measures §15). Bounded: with no metrics destination
     /// nothing records it, and the oldest goes first.
     measured: Arc<Mutex<VecDeque<Measured>>>,
-    /// The certificate request last queued on this connection (SEC-admission-bootstrap-ca-optional): a new one goes out at
-    /// once, the same one again only with the next report.
+    /// The certificate request last queued on this connection
+    /// (SEC-admission-bootstrap-ca-optional): a new one goes out at once, the same one again only
+    /// with the next report.
     last_csr: Option<Vec<u8>>,
-    /// The high-water marks every Supervisor of this Client shares (PKG-versions-high-water-mark-floor §8), kept so a
-    /// Supervisor a set apply adds at runtime is held to the same marks.
+    /// The high-water marks every Supervisor of this Client shares
+    /// (PKG-versions-high-water-mark-floor §8), kept so a Supervisor a set apply adds at runtime is
+    /// held to the same marks.
     high_water: Option<Arc<dyn HighWaterMarks>>,
-    /// The floors every Agent of this Client is held to (PKG-versions-high-water-mark-floor §17), kept so a Supervisor
-    /// a set apply adds at runtime is held to them too.
+    /// The floors every Agent of this Client is held to (PKG-versions-high-water-mark-floor §17),
+    /// kept so a Supervisor a set apply adds at runtime is held to them too.
     floors: Option<Arc<dyn PackageFloors>>,
     /// The record every Agent of this Client writes its refusals to
     /// (SEC-audit-records-chained §18), kept so a Supervisor a set apply adds at runtime
@@ -209,8 +215,9 @@ impl Drop for Engine {
 
 impl Engine {
     /// An Engine over Agents without Managed Processes. The Client always builds its self-Agent
-    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-one-lifecycle), so this
-    /// is the tests' constructor — the shape it stands for does not occur in production.
+    /// *and* its Supervisors through [`with_processes`](Self::with_processes)
+    /// (CLT-self-update-one-lifecycle), so this is the tests' constructor — the shape it stands for
+    /// does not occur in production.
     #[cfg(test)]
     #[must_use]
     pub fn new(agents: Vec<AgentState>) -> Self {
@@ -232,7 +239,8 @@ impl Engine {
 
     /// An Engine over Supervisor-backed Agents: each with the handles of its Port, all sharing
     /// one event channel (senders tagged by the Agent's index here). `event_tx` is the sending
-    /// side of `events`, kept for Supervisors started at runtime (CLT-plugins-act-through-the-core).
+    /// side of `events`, kept for Supervisors started at runtime
+    /// (CLT-plugins-act-through-the-core).
     #[must_use]
     pub fn with_processes(
         agents: Vec<EngineAgent>,
@@ -263,9 +271,10 @@ impl Engine {
         engine
     }
 
-    /// Arms self-update (CLT-self-update-one-lifecycle) with what installs a new version and commits this one if it is
-    /// itself freshly installed.
-    /// Gives the Engine the high-water marks its Supervisors share (PKG-versions-high-water-mark-floor §8).
+    /// Arms self-update (CLT-self-update-one-lifecycle) with what installs a new version and
+    /// commits this one if it is itself freshly installed.
+    /// Gives the Engine the high-water marks its Supervisors share
+    /// (PKG-versions-high-water-mark-floor §8).
     pub fn set_high_water(&mut self, marks: Arc<dyn HighWaterMarks>) {
         self.high_water = Some(marks);
     }
@@ -276,7 +285,8 @@ impl Engine {
         self.high_water.clone()
     }
 
-    /// Holds every Agent of this Engine, and every one added later, to `floors` (PKG-versions-high-water-mark-floor).
+    /// Holds every Agent of this Engine, and every one added later, to `floors`
+    /// (PKG-versions-high-water-mark-floor).
     pub fn set_floors(&mut self, floors: Arc<dyn PackageFloors>) {
         for agent in &mut self.agents {
             agent.state.set_floors(floors.clone());
@@ -294,9 +304,10 @@ impl Engine {
     }
 
     /// Refuses each queued download whose version now lies below its Supervisor's floor — what a
-    /// fetch made right before the downloads may have raised (PKG-versions-high-water-mark-floor §17 and §18). Each is
-    /// reported `InstallFailed` with the reason, and nothing of it is downloaded. Returns the
-    /// refusals, for the audit record (SEC-audit-records-chained §18).
+    /// fetch made right before the downloads may have raised
+    /// (PKG-versions-high-water-mark-floor §17 and §18). Each is reported `InstallFailed` with the
+    /// reason, and nothing of it is downloaded. Returns the refusals, for the audit record
+    /// (SEC-audit-records-chained §18).
     pub fn hold_downloads_to_floors(&mut self) -> Vec<RefusedDownload> {
         let mut refused = Vec::new();
         for (index, download) in std::mem::take(&mut self.pending_package_downloads) {
@@ -340,10 +351,10 @@ impl Engine {
         self.self_update.arm(updater);
     }
 
-    /// Reports a self-update that finished in a previous process (CLT-self-update-one-lifecycle): the install
-    /// necessarily completes across a restart, so the terminal status is owed by whichever
-    /// version came up — the new one saying `Installed`, or the old one saying why it is back.
-    /// `result` is the version now running, or why the install failed.
+    /// Reports a self-update that finished in a previous process (CLT-self-update-one-lifecycle):
+    /// the install necessarily completes across a restart, so the terminal status is owed by
+    /// whichever version came up — the new one saying `Installed`, or the old one saying why it is
+    /// back. `result` is the version now running, or why the install failed.
     pub fn report_self_update_outcome(
         &mut self,
         hash: Vec<u8>,
@@ -424,8 +435,9 @@ impl Engine {
         }
     }
 
-    /// Restores previously applied connection settings on every Agent (SEC-connection-settings-never-plaintext), so a restarted
-    /// Client reports `APPLIED` and is not re-offered what it already runs.
+    /// Restores previously applied connection settings on every Agent
+    /// (SEC-connection-settings-never-plaintext), so a restarted Client reports `APPLIED` and is
+    /// not re-offered what it already runs.
     pub fn adopt_connection_settings(&mut self, hash: &[u8]) {
         for agent in &mut self.agents {
             agent.state.adopt_connection_settings(hash);
@@ -440,10 +452,10 @@ impl Engine {
         }
     }
 
-    /// What own metrics are sampled from (CLT-client-measures): every Agent, named as the protocol keys it, as
-    /// the operator calls it and as its type is reported, paired with the pid to sample for it — this process for the
-    /// Client's own Agent, the Managed Process for a Supervisor-backed one, and nothing while that
-    /// process is not running.
+    /// What own metrics are sampled from (CLT-client-measures): every Agent, named as the protocol
+    /// keys it, as the operator calls it and as its type is reported, paired with the pid to sample
+    /// for it — this process for the Client's own Agent, the Managed Process for a
+    /// Supervisor-backed one, and nothing while that process is not running.
     pub fn sampling_targets(&self) -> Vec<SamplingTarget> {
         self.agents
             .iter()
@@ -478,7 +490,8 @@ impl Engine {
         }
     }
 
-    /// The Client's own Agent's description, for the Resource its telemetry carries (CLT-client-measures).
+    /// The Client's own Agent's description, for the Resource its telemetry carries
+    /// (CLT-client-measures).
     pub fn self_description(&self) -> hivevm_opamp::proto::AgentDescription {
         self.agents
             .iter()
@@ -488,9 +501,9 @@ impl Engine {
     }
 
     /// Asks the Server for a client certificate when it signs them and this Client needs one
-    /// (SEC-admission-bootstrap-ca-optional). Driven by capability rather than configuration: a Server that declares nothing
-    /// is never asked, and one that does hands this host an identity before mutual TLS is switched
-    /// on, which is what makes switching it on uneventful.
+    /// (SEC-admission-bootstrap-ca-optional). Driven by capability rather than configuration: a
+    /// Server that declares nothing is never asked, and one that does hands this host an identity
+    /// before mutual TLS is switched on, which is what makes switching it on uneventful.
     ///
     /// The request rides the Client's **own** Agent. The identity belongs to the connection, not to
     /// any one Agent (n Agents share it, CLT-modes-and-gateway-bounds), and the self-Agent is the
@@ -545,14 +558,15 @@ impl Engine {
         !self.pending_package_downloads.is_empty()
     }
 
-    /// The packages the transport must download and verify (PKG-signed-packages-and-delivery), each with its Agent's
-    /// index — drained so each is dispatched once.
+    /// The packages the transport must download and verify (PKG-signed-packages-and-delivery), each
+    /// with its Agent's index — drained so each is dispatched once.
     pub fn take_package_downloads(&mut self) -> Vec<(usize, PackageDownload)> {
         std::mem::take(&mut self.pending_package_downloads)
     }
 
-    /// Records download progress for the Agent whose package is being fetched (PKG-signed-packages-and-delivery), so the
-    /// next report carries `Downloading` with its details instead of a silent `Installing`.
+    /// Records download progress for the Agent whose package is being fetched
+    /// (PKG-signed-packages-and-delivery), so the next report carries `Downloading` with its
+    /// details instead of a silent `Installing`.
     pub fn package_downloading(
         &mut self,
         index: usize,
@@ -564,10 +578,11 @@ impl Engine {
         }
     }
 
-    /// Hands a downloaded, verified artifact to the owning Agent's Supervisor to apply (PKG-signed-packages-and-delivery),
-    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-one-lifecycle).
-    /// The Supervisor's `PackageApplied` event closes the lifecycle. A missing adapter, or one not
-    /// accepting commands, fails the install (reported, not silent).
+    /// Hands a downloaded, verified artifact to the owning Agent's Supervisor to apply
+    /// (PKG-signed-packages-and-delivery), or — for the Client's own Agent — installs it as a new
+    /// version of the Client (CLT-self-update-one-lifecycle). The Supervisor's `PackageApplied`
+    /// event closes the lifecycle. A missing adapter, or one not accepting commands, fails the
+    /// install (reported, not silent).
     ///
     pub fn apply_package(
         &mut self,
@@ -781,7 +796,8 @@ impl Engine {
         waiting_for.is_some()
     }
 
-    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-one-lifecycle).
+    /// Installs a verified artifact as a new version of *this Client*
+    /// (CLT-self-update-one-lifecycle).
     ///
     /// Unlike a Supervisor's install, the outcome cannot be reported from here on success: this
     /// process is about to stop being the one that runs. Only the failure is terminal now — and it
@@ -855,8 +871,8 @@ impl Engine {
         self.name_held_wait();
     }
 
-    /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning Agent reports
-    /// `InstallFailed` — a rejected package is a report, not a silence.
+    /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning
+    /// Agent reports `InstallFailed` — a rejected package is a report, not a silence.
     pub fn package_download_failed(&mut self, index: usize, hash: Vec<u8>, error: String) {
         if index == SELF_AGENT_INDEX {
             // A self-update its offer no longer asks for fails unreported
@@ -880,9 +896,10 @@ impl Engine {
         }
     }
 
-    /// One Agent's next report, for the plain-HTTP verification probe (SEC-connection-settings-never-plaintext): a real
-    /// exchange needs a real report. Delivered on success; a failed probe leaves a sequence gap
-    /// the Baseline's `ReportFullState` recovery heals on the next exchange.
+    /// One Agent's next report, for the plain-HTTP verification probe
+    /// (SEC-connection-settings-never-plaintext): a real exchange needs a real report. Delivered on
+    /// success; a failed probe leaves a sequence gap the Baseline's `ReportFullState` recovery
+    /// heals on the next exchange.
     pub fn probe_report(&mut self) -> Option<AgentToServer> {
         self.agents
             .first_mut()
@@ -894,9 +911,9 @@ impl Engine {
         self.agents.iter().map(|a| a.state.uid())
     }
 
-    /// Whether any Agent this Engine runs takes Server-offered packages — a self-update or a managed
-    /// process's package. What the startup check uses to decide whether an unconfigured verification
-    /// key is worth warning about (PKG-signed-packages-and-delivery).
+    /// Whether any Agent this Engine runs takes Server-offered packages — a self-update or a
+    /// managed process's package. What the startup check uses to decide whether an unconfigured
+    /// verification key is worth warning about (PKG-signed-packages-and-delivery).
     pub fn installs_packages(&self) -> bool {
         self.agents.iter().any(|a| a.state.accepts_packages())
     }
@@ -946,8 +963,8 @@ impl Engine {
             return Handled::default();
         };
         // n is the number of local Supervisors — small; a linear scan beats a map to maintain.
-        // A retired Agent (CLT-plugins-act-through-the-core) said goodbye; a straggling reply for it is dropped like one
-        // for an Agent that never existed.
+        // A retired Agent (CLT-plugins-act-through-the-core) said goodbye; a straggling reply for
+        // it is dropped like one for an Agent that never existed.
         let Some(index) = self
             .agents
             .iter()
@@ -1024,11 +1041,11 @@ impl Engine {
             } else {
                 match &agent.commands {
                     Some(commands) => {
-                        // The apply's trace (CLT-client-measures). It opens where the configuration is handed
-                        // over and closes in the adapter, once the Managed Process is back up: the
-                        // hand-over is the start of the operation, not the whole of it, and the
-                        // phases worth timing — the stop, the restart, the health gate — all happen
-                        // on the other side of this channel.
+                        // The apply's trace (CLT-client-measures). It opens where the configuration
+                        // is handed over and closes in the adapter, once the Managed Process is
+                        // back up: the hand-over is the start of the operation, not the whole of
+                        // it, and the phases worth timing — the stop, the restart, the health gate
+                        // — all happen on the other side of this channel.
                         let span = tracing::info_span!(
                             "config.apply",
                             agent = %uid,
@@ -1097,8 +1114,9 @@ impl Engine {
         self.pending_self_config.take()
     }
 
-    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle (CLT-supervisor-set-and-log-level): the verdict
-    /// of the Supervisor-set apply, where a Managed Process's `ConfigApplied` event would stand.
+    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle
+    /// (CLT-supervisor-set-and-log-level): the verdict of the Supervisor-set apply, where a Managed
+    /// Process's `ConfigApplied` event would stand.
     pub fn self_config_applied(&mut self, hash: Vec<u8>, result: Result<(), String>) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
@@ -1108,7 +1126,8 @@ impl Engine {
     }
 
     /// Refreshes what the self-Agent reports as its effective configuration — the (redacted)
-    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote (CLT-supervisor-set-and-log-level).
+    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote
+    /// (CLT-supervisor-set-and-log-level).
     pub fn set_self_effective_config(&mut self, source: String) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
@@ -1131,8 +1150,8 @@ impl Engine {
     }
 
     /// The `[[supervisor]]` block name behind the Agent at `index` — `None` for the self-Agent.
-    /// What package staging is keyed by (CLT-plugins-act-through-the-core): an Engine index stops naming a block
-    /// position once the Agent set has changed at runtime.
+    /// What package staging is keyed by (CLT-plugins-act-through-the-core): an Engine index stops
+    /// naming a block position once the Agent set has changed at runtime.
     pub fn block_name(&self, index: usize) -> Option<&str> {
         self.agents.get(index)?.block_name.as_deref()
     }
@@ -1145,14 +1164,15 @@ impl Engine {
     }
 
     /// The sending side of the shared event channel, for starting a Supervisor at runtime
-    /// (CLT-plugins-act-through-the-core) — its Endpoint and adapter each get a tagged sender into it.
+    /// (CLT-plugins-act-through-the-core) — its Endpoint and adapter each get a tagged sender into
+    /// it.
     #[must_use]
     pub fn events_handle(&self) -> mpsc::Sender<(usize, ProcessEvent)> {
         self.event_tx.clone()
     }
 
-    /// Adds a freshly started Supervisor's Agent (CLT-plugins-act-through-the-core). It introduces itself with a full
-    /// snapshot on the next flush — a fresh state's first report is a full one.
+    /// Adds a freshly started Supervisor's Agent (CLT-plugins-act-through-the-core). It introduces
+    /// itself with a full snapshot on the next flush — a fresh state's first report is a full one.
     pub fn add_supervisor(&mut self, agent: EngineAgent) {
         let mut agent = SupervisedAgent::live(agent);
         if let Some(floors) = &self.floors {
@@ -1166,16 +1186,18 @@ impl Engine {
         self.refresh_sampling();
     }
 
-    /// Retires the Agents whose `[[supervisor]]` blocks left the set (CLT-supervisor-set-and-log-level): each one's
-    /// adapter stops the Managed Process within the stop budget, its Endpoint releases the port,
-    /// the adapter's exit is awaited, and the goodbyes to send are returned. The slots stay (see
-    /// [`SupervisedAgent::retired`]); unnamed Agents run on untouched.
+    /// Retires the Agents whose `[[supervisor]]` blocks left the set
+    /// (CLT-supervisor-set-and-log-level): each one's adapter stops the Managed Process within the
+    /// stop budget, its Endpoint releases the port, the adapter's exit is awaited, and the goodbyes
+    /// to send are returned. The slots stay (see [`SupervisedAgent::retired`]); unnamed Agents run
+    /// on untouched.
     ///
-    /// A name in `uninstalling` is leaving the set *for good* (CLT-supervisor-set-and-log-level): its adapter is told to
-    /// uninstall — stop, undo what installing it did, answer — before the caller purges its
-    /// directory (CLT-supervisor-set-and-log-level). A name only in `names` merely changed: it is stopped, restarts
-    /// under its name, and keeps what it installed. The adapter's own stop budget bounds either
-    /// path; an uninstall that cannot be delivered falls back to the plain stop.
+    /// A name in `uninstalling` is leaving the set *for good* (CLT-supervisor-set-and-log-level):
+    /// its adapter is told to uninstall — stop, undo what installing it did, answer — before the
+    /// caller purges its directory (CLT-supervisor-set-and-log-level). A name only in `names`
+    /// merely changed: it is stopped, restarts under its name, and keeps what it installed. The
+    /// adapter's own stop budget bounds either path; an uninstall that cannot be delivered falls
+    /// back to the plain stop.
     pub async fn retire_supervisors(
         &mut self,
         names: &[String],
@@ -1259,8 +1281,8 @@ impl Engine {
         }
     }
 
-    /// Hands on what was measured of the Agent at `index` with the names it has now, for the sampler
-    /// to record (CLT-client-measures §15). It owes the Server nothing. The adapters
+    /// Hands on what was measured of the Agent at `index` with the names it has now, for the
+    /// sampler to record (CLT-client-measures §15). It owes the Server nothing. The adapters
     /// measure restarts and applies; the transport measures a package download
     /// (CLT-client-measures §20).
     pub fn measure(&mut self, index: usize, measure: Measure) {
@@ -1339,9 +1361,9 @@ impl Engine {
                     return;
                 }
             }
-            // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The goodbye carries no
-            // status, so the outcome is the operator's to read here — an `Err` names what the
-            // kind could not undo, which nothing else will ever mention again.
+            // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The
+            // goodbye carries no status, so the outcome is the operator's to read here — an `Err`
+            // names what the kind could not undo, which nothing else will ever mention again.
             ProcessEvent::Uninstalled { result } => {
                 let name = agent.block_name.as_deref().unwrap_or("?");
                 match result {
@@ -1377,7 +1399,8 @@ impl Engine {
         let mut stopping = Vec::new();
         for agent in &mut self.agents {
             // The Supervisor's own shutdown fires alongside the command, so its Endpoint task
-            // winds down with its adapter rather than with this process (CLT-plugins-act-through-the-core).
+            // winds down with its adapter rather than with this process
+            // (CLT-plugins-act-through-the-core).
             if let Some(stop) = agent.stop.take() {
                 let _ = stop.send(true);
             }
@@ -3014,9 +3037,10 @@ mod tests {
         assert!(goodbyes.iter().all(|g| g.agent_disconnect.is_some()));
     }
 
-    /// CLT-plugins-act-through-the-core at the Engine seam: a name in `uninstalling` is told to uninstall — its adapter
-    /// answers and exits on the command itself — while a name that merely changed is only
-    /// stopped, so it keeps what it installed for its restart. Both end retired with a goodbye.
+    /// CLT-plugins-act-through-the-core at the Engine seam: a name in `uninstalling` is told to
+    /// uninstall — its adapter answers and exits on the command itself — while a name that merely
+    /// changed is only stopped, so it keeps what it installed for its restart. Both end retired
+    /// with a goodbye.
     /// Verifies: CLT-supervisor-set-and-log-level, CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn retiring_uninstalls_the_removed_and_only_stops_the_changed() {

@@ -1,8 +1,9 @@
-//! Package delivery end to end (PKG-signed-packages-and-delivery): the real Server armed with a package store,
-//! the real Client binary running a `command` Supervisor that consents to package updates — which
-//! artifact it gets is the Server's choice, not this configuration's. The Client downloads the
-//! offered artifact, verifies its content hash and Ed25519 signature, swaps it over the managed
-//! binary, health-gates the restart, and reports `Installed` — visible in the fleet view.
+//! Package delivery end to end (PKG-signed-packages-and-delivery): the real Server armed with a
+//! package store, the real Client binary running a `command` Supervisor that consents to package
+//! updates — which artifact it gets is the Server's choice, not this configuration's. The Client
+//! downloads the offered artifact, verifies its content hash and Ed25519 signature, swaps it over
+//! the managed binary, health-gates the restart, and reports `Installed` — visible in the fleet
+//! view.
 
 mod common;
 
@@ -15,10 +16,11 @@ use fleet_server::domain::packages::{PackageStore, Platform};
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
-/// Puts a Package into a ring aimed at the Agent type it is built for, with the artifact's signature
-/// on the ring — where a signature lives (PKG-signed-packages-and-delivery) — and hands back the ring's name. A Package
-/// reaches nobody by itself, so a test that wants one delivered has to say which ring the host is
-/// in, and a Client installs nothing unsigned (PKG-signed-packages-and-delivery).
+/// Puts a Package into a ring aimed at the Agent type it is built for, with the artifact's
+/// signature on the ring — where a signature lives (PKG-signed-packages-and-delivery) — and hands
+/// back the ring's name. A Package reaches nobody by itself, so a test that wants one delivered has
+/// to say which ring the host is in, and a Client installs nothing unsigned
+/// (PKG-signed-packages-and-delivery).
 fn ring_holding_signed(
     state: &fleet_server::fleet::AppState,
     id: &fleet_server::domain::packages::PackageId,
@@ -44,9 +46,10 @@ fn ring_holding_signed(
     "stable".to_string()
 }
 
-/// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) — an artifact stored for
-/// any other one would not fit it, and would rightly never be offered. `std::env::consts` is the
-/// same source the Client reports from, and the store canonicalises both the same way.
+/// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) — an
+/// artifact stored for any other one would not fit it, and would rightly never be offered.
+/// `std::env::consts` is the same source the Client reports from, and the store canonicalises both
+/// the same way.
 fn this_host() -> Platform {
     Platform::new(std::env::consts::OS, std::env::consts::ARCH).expect("this host has a platform")
 }
@@ -94,10 +97,10 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
     )
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures), which is the
-/// `[[supervisor]]` block's `name`. The block below is deliberately named something other than its
-/// program, so looking up by `service.name` would find nothing: that attribute is the Agent type,
-/// and with no `service_name` set it falls back to the program's file name.
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures),
+/// which is the `[[supervisor]]` block's `name`. The block below is deliberately named something
+/// other than its program, so looking up by `service.name` would find nothing: that attribute is
+/// the Agent type, and with no `service_name` set it falls back to the program's file name.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
@@ -122,9 +125,9 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    // The Set's identity states the Agent type it is built for (PKG-signed-packages-and-delivery): the
-    // Supervisor below names its program `managed-agent` and sets no `service_name`, so that file
-    // name is the type it reports.
+    // The Set's identity states the Agent type it is built for (PKG-signed-packages-and-delivery):
+    // the Supervisor below names its program `managed-agent` and sets no `service_name`, so that
+    // file name is the type it reports.
     let set = fleet_server::domain::packages::PackageId::new("managed-agent", "2.0.0")
         .expect("package id");
     store.create(&set).expect("create package");
@@ -173,9 +176,9 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     let _client = spawn_client(&config_path);
 
-    // A saved Set reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act releases it, retried until the
-    // Agent has reported and can be assigned — which is the decision, not an accident of the
-    // test.
+    // A saved Set reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act releases
+    // it, retried until the Agent has reported and can be assigned — which is the decision, not an
+    // accident of the test.
     common::wait_until("the rollout act to reach the agent", || {
         state
             .rollout_deployment(&ring_holding_signed(
@@ -194,8 +197,9 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
     common::wait_until("the package to be reported Installed", || {
         let snapshot = state.snapshot();
         let agent = view(&snapshot, "myagent")?;
-        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9) — the program's file name here, since
-        // the block states no `service_name`, not the Supervisor's own name `myagent`.
+        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9) — the program's
+        // file name here, since the block states no `service_name`, not the Supervisor's own name
+        // `myagent`.
         let package = agent.packages.iter().find(|p| p.name == "managed-agent")?;
         (package.status == "Installed" && package.version == "2.0.0").then_some(())
     })
@@ -203,7 +207,8 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     // Name and type are the two things this block states separately, and they differ here: the
     // operator called the Supervisor `myagent`, its program is `managed-agent`, and with no
-    // `service_name` set the program's file name is what the Agent reports as its type (CLT-client-measures).
+    // `service_name` set the program's file name is what the Agent reports as its type
+    // (CLT-client-measures).
     let agent = view(&state.snapshot(), "myagent")
         .expect("the agent is found by the operator's name for it")
         .service_name
@@ -327,9 +332,10 @@ async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both()
     assert!(marker.exists(), "the swapped binary ran");
 }
 
-/// CLT-plugins-act-through-the-core §33's preflight, reached through the `command` kind's own configuration: `version_args`
-/// is the arguments an operator has declared safe to invoke the program with, so they are also
-/// what proves a *staged* program runs before the running one is stopped.
+/// CLT-plugins-act-through-the-core §33's preflight, reached through the `command` kind's own
+/// configuration: `version_args` is the arguments an operator has declared safe to invoke the
+/// program with, so they are also what proves a *staged* program runs before the running one is
+/// stopped.
 ///
 /// The stub is asked to exit non-zero on them — what a binary this host's libc cannot satisfy
 /// does, with the dynamic linker's message in place of the stub's silence. The package must be
@@ -339,8 +345,8 @@ async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both()
 #[tokio::test]
 async fn a_package_that_fails_the_configured_version_check_is_refused() {
     let artifact = std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("read stub");
-    // Signed, as everything a Client installs is (PKG-signed-packages-and-delivery): the refusal under test is the version
-    // check's, not the signature policy's.
+    // Signed, as everything a Client installs is (PKG-signed-packages-and-delivery): the refusal
+    // under test is the version check's, not the signature policy's.
     let rng = ring::rand::SystemRandom::new();
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("keygen");
     let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
@@ -421,8 +427,9 @@ async fn a_package_that_fails_the_configured_version_check_is_refused() {
     let error = common::wait_until("the package to be reported InstallFailed", || {
         let snapshot = state.snapshot();
         let agent = view(&snapshot, "myagent")?;
-        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9) — the program's file name here, since
-        // the block states no `service_name`, not the Supervisor's own name `myagent`.
+        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9) — the program's
+        // file name here, since the block states no `service_name`, not the Supervisor's own name
+        // `myagent`.
         let package = agent.packages.iter().find(|p| p.name == "managed-agent")?;
         (package.status == "InstallFailed").then(|| package.error.clone())
     })

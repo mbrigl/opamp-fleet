@@ -1,5 +1,5 @@
-//! Server-offered connection settings (SEC-connection-settings-never-plaintext): persistence, their precedence over
-//! `supervisor.toml`, and the verify-by-actually-connecting the Baseline requires.
+//! Server-offered connection settings (SEC-connection-settings-never-plaintext): persistence, their
+//! precedence over `supervisor.toml`, and the verify-by-actually-connecting the Baseline requires.
 //!
 //! The persisted file is the Baseline's own `ConnectionSettingsOffers` protobuf — the merged
 //! settings currently in force plus the hash that reports them `APPLIED`. It lives at the
@@ -23,9 +23,10 @@ pub const SETTINGS_FILE: &str = "connection-settings.pb";
 /// dropped with a warning — `supervisor.toml` then applies, never a half-read override).
 ///
 /// The settings carry no `headers`: a file may hold an `Authorization` header from a credential
-/// rotation, and it is dropped here, so it is never sent (SEC-connection-settings-never-plaintext §9). The file is then
-/// rewritten without it, best-effort, so the credential leaves the disk and the warning appears
-/// once; a failed rewrite is warned about and never fails the load.
+/// rotation, and it is dropped here, so it is never sent
+/// (SEC-connection-settings-never-plaintext §9). The file is then rewritten without it,
+/// best-effort, so the credential leaves the disk and the warning appears once; a failed rewrite is
+/// warned about and never fails the load.
 pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
     let path = state_dir.join(SETTINGS_FILE);
     let bytes = hivevm_nofollow::read(&path, hivevm_nofollow::MAX_READ_BYTES).ok()?;
@@ -60,10 +61,10 @@ pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
 
 /// Persists the settings now in force as the Baseline's own protobuf.
 ///
-/// The file outranks `supervisor.toml` (SEC-connection-settings-never-plaintext §9) — it decides where this Client connects
-/// and which certificate it presents — so it is written no wider than its owner, and the state
-/// directory holding it no wider than `0700`. On Windows the directory ACL under `%ProgramData%`
-/// protects it (CLT-installed-service-and-layout); there is no mode to set.
+/// The file outranks `supervisor.toml` (SEC-connection-settings-never-plaintext §9) — it decides
+/// where this Client connects and which certificate it presents — so it is written no wider than
+/// its owner, and the state directory holding it no wider than `0700`. On Windows the directory ACL
+/// under `%ProgramData%` protects it (CLT-installed-service-and-layout); there is no mode to set.
 ///
 /// `group` is the process account's group where a process account is registered: the state
 /// directory stays passed through by it (CLT-service-accounts-sysusers-network §21).
@@ -89,9 +90,10 @@ pub fn store(
 ///
 /// The **OpAMP** settings carry only what changes — a heartbeat-only offer must not erase a
 /// previously offered endpoint, and vice versa. Offered `headers` are never folded in: this Client
-/// applies none (SEC-connection-settings-never-plaintext §8). The **own-telemetry** destinations do not: an offer
-/// that names any of them states all three (CLT-client-measures). The two rules live in one function because
-/// one message carries both, and the difference between them is the whole of what this fold does.
+/// applies none (SEC-connection-settings-never-plaintext §8). The **own-telemetry** destinations do
+/// not: an offer that names any of them states all three (CLT-client-measures). The two rules live
+/// in one function because one message carries both, and the difference between them is the whole
+/// of what this fold does.
 pub fn merge(
     stored: Option<&ConnectionSettingsOffers>,
     offer: &ConnectionSettingsOffers,
@@ -101,10 +103,11 @@ pub fn merge(
     let pick = |field: fn(&OpAmpConnectionSettings) -> bool| -> Option<OpAmpConnectionSettings> {
         offered.filter(|s| field(s)).or(previous).cloned()
     };
-    // The own-telemetry destinations do not fold per signal (CLT-client-measures). An offer that names any of
-    // the three states all three: a signal it leaves out is *stopped*, and a signal whose endpoint
-    // it offers empty is withdrawn. An offer that names none of them says nothing about telemetry
-    // — an OpAMP endpoint move, a heartbeat, a certificate — and leaves all three alone.
+    // The own-telemetry destinations do not fold per signal (CLT-client-measures). An offer that
+    // names any of the three states all three: a signal it leaves out is *stopped*, and a signal
+    // whose endpoint it offers empty is withdrawn. An offer that names none of them says nothing
+    // about telemetry — an OpAMP endpoint move, a heartbeat, a certificate — and leaves all three
+    // alone.
     //
     // The line is between messages, not between fields, and that is what keeps it compatible with
     // the schema's per-field "if this field is not set … the settings are unchanged": unchanged
@@ -137,17 +140,19 @@ pub fn merge(
             offer.own_logs.as_ref(),
             stored.and_then(|s| s.own_logs.as_ref()),
         ),
-        // Built only when one of the two sides actually has OpAMP settings (SEC-connection-settings-never-plaintext §9).
-        // Emitting a block unconditionally would have a telemetry-only offer persist the claim that
-        // the Server offered OpAMP settings it never offered — a lie in the one file an operator is
-        // told to inspect and delete, and one that makes the honest assertion untestable.
+        // Built only when one of the two sides actually has OpAMP settings
+        // (SEC-connection-settings-never-plaintext §9). Emitting a block unconditionally would have
+        // a telemetry-only offer persist the claim that the Server offered OpAMP settings it never
+        // offered — a lie in the one file an operator is told to inspect and delete, and one that
+        // makes the honest assertion untestable.
         opamp: (offered.is_some() || previous.is_some()).then(|| OpAmpConnectionSettings {
             destination_endpoint: pick(|s| !s.destination_endpoint.is_empty())
                 .map(|s| s.destination_endpoint)
                 .unwrap_or_default(),
-            // The issued client identity (SEC-admission-bootstrap-ca-optional). Folded like every other field: a later offer
-            // that says nothing about the certificate leaves the one in force alone, which is what
-            // makes an endpoint move safe for a fleet already on mutual TLS.
+            // The issued client identity (SEC-admission-bootstrap-ca-optional). Folded like every
+            // other field: a later offer that says nothing about the certificate leaves the one in
+            // force alone, which is what makes an endpoint move safe for a fleet already on mutual
+            // TLS.
             certificate: pick(|s| s.certificate.is_some()).and_then(|s| s.certificate),
             heartbeat_interval_seconds: pick(|s| s.heartbeat_interval_seconds != 0)
                 .map(|s| s.heartbeat_interval_seconds)
@@ -171,10 +176,10 @@ pub fn merge(
 /// the Server — and trust here is an operator's file (SEC-tls13-transports-bounded).
 /// `ProxyConnectionSettings` is the operator's local decision, `[proxy]` in `supervisor.toml`: a
 /// Server that set it would route the fleet's connections through a host of its choosing
-/// (CLT-proxy-tunnel-in-fleet-transport §8). Offered `headers` have no reader on the Agent plane, which
-/// admits by client certificate alone (SEC-admission-bootstrap-ca-optional): an applied one would be a value the Server plants
-/// on every connection of the fleet. They are named by their keys, never their values — the
-/// message travels to the Server and into the log file.
+/// (CLT-proxy-tunnel-in-fleet-transport §8). Offered `headers` have no reader on the Agent plane,
+/// which admits by client certificate alone (SEC-admission-bootstrap-ca-optional): an applied one
+/// would be a value the Server plants on every connection of the fleet. They are named by their
+/// keys, never their values — the message travels to the Server and into the log file.
 pub fn unhonoured(settings: &OpAmpConnectionSettings) -> Result<(), String> {
     let mut dropped = Vec::new();
     if settings.tls.is_some() {
@@ -197,10 +202,11 @@ pub fn unhonoured(settings: &OpAmpConnectionSettings) -> Result<(), String> {
     ))
 }
 
-/// Applies persisted settings over the loaded `supervisor.toml` (SEC-connection-settings-never-plaintext): the Server's word wins
-/// where it spoke — endpoint and heartbeat (on plain HTTP the same value is the polling interval,
-/// the Baseline's MUST) — and the file's word stays everywhere else, except for a plaintext
-/// endpoint the file does not name (SEC-connection-settings-never-plaintext §9).
+/// Applies persisted settings over the loaded `supervisor.toml`
+/// (SEC-connection-settings-never-plaintext): the Server's word wins where it spoke — endpoint and
+/// heartbeat (on plain HTTP the same value is the polling interval, the Baseline's MUST) — and the
+/// file's word stays everywhere else, except for a plaintext endpoint the file does not name
+/// (SEC-connection-settings-never-plaintext §9).
 pub fn apply(config: &mut ClientConfig, stored: &ConnectionSettingsOffers) {
     let Some(settings) = &stored.opamp else {
         return;
@@ -208,7 +214,8 @@ pub fn apply(config: &mut ClientConfig, stored: &ConnectionSettingsOffers) {
     let endpoint = &settings.destination_endpoint;
     if hivevm_transport::loopback::is_plaintext(endpoint) && *endpoint != config.endpoint {
         // A move to plaintext persisted before it was refused: `supervisor.toml` decides where this
-        // Client connects, so a host moved there returns at its next start (SEC-connection-settings-never-plaintext §9).
+        // Client connects, so a host moved there returns at its next start
+        // (SEC-connection-settings-never-plaintext §9).
         warn!(
             persisted = %endpoint,
             configured = %config.endpoint,
@@ -243,7 +250,8 @@ pub async fn verify(
     // ever certified, and keep it there (SEC-connection-settings-never-plaintext §5).
     let moves = endpoint != config.endpoint;
     // Nor is a move to plaintext taken, on the loopback neither: no certificate would prove the
-    // Server, and whoever listens on that port would be it (SEC-connection-settings-never-plaintext §5).
+    // Server, and whoever listens on that port would be it
+    // (SEC-connection-settings-never-plaintext §5).
     if moves && hivevm_transport::loopback::is_plaintext(&endpoint) {
         return Err(format!(
             "refusing the offered endpoint {endpoint}: an offer never moves this Client to \
@@ -258,8 +266,8 @@ pub async fn verify(
         ));
     }
     // An offered client certificate is proved the same way the endpoint is: by connecting with it
-    // (SEC-connection-settings-never-plaintext §5). Until that succeeds the one in force stays in force, so a
-    // certificate that cannot authenticate costs nothing.
+    // (SEC-connection-settings-never-plaintext §5). Until that succeeds the one in force stays in
+    // force, so a certificate that cannot authenticate costs nothing.
     let candidate_cert = settings
         .certificate
         .as_ref()
@@ -375,8 +383,8 @@ mod tests {
 
     /// Rule 2: an offer that names none of the three says nothing about telemetry. An issued
     /// certificate must not take the exporters down with it — that is what keeps the classes of
-    /// SEC-connection-settings-never-plaintext independent, and it is the schema's own "not set means unchanged", held at the
-    /// level it still holds at.
+    /// SEC-connection-settings-never-plaintext independent, and it is the schema's own "not set
+    /// means unchanged", held at the level it still holds at.
     /// Verifies: CLT-client-measures
     #[test]
     fn an_offer_silent_about_telemetry_leaves_all_three_alone() {
@@ -415,7 +423,8 @@ mod tests {
     }
 
     /// And the fold still works the other way: a telemetry-only offer arriving over settings
-    /// already in force leaves the OpAMP endpoint, heartbeat and certificate exactly where they were.
+    /// already in force leaves the OpAMP endpoint, heartbeat and certificate exactly where they
+    /// were.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn merge_of_a_telemetry_only_offer_carries_the_opamp_settings_in_force_forward() {

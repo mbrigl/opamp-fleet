@@ -23,7 +23,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # with its scripts/ at template release v0.15.0.
 SELF_TESTS=(
   test-report-changelog.sh test-report-implements-adrs.sh test-report-cited-commits.sh
-  test-report-timed-waits.sh test-check-moved-paths.sh test-check-comment-width.sh
+  test-report-timed-waits.sh test-check-moved-paths.sh
   test-check-named-tests.sh
 )
 

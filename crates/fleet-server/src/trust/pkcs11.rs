@@ -491,8 +491,8 @@ fn writable_by_others(module: &std::path::Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
-/// The Server runs on Linux alone; elsewhere, as when the workspace is linted for Windows, there are
-/// no mode bits to read and nothing is named.
+/// The Server runs on Linux alone; elsewhere, as when the workspace is linted for Windows, there
+/// are no mode bits to read and nothing is named.
 #[cfg(not(unix))]
 fn writable_by_others(_module: &std::path::Path) -> Vec<std::path::PathBuf> {
     Vec::new()

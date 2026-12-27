@@ -37,14 +37,14 @@ struct PendingEnrolment {
     /// so an operator can match a request to a host.
     key_fingerprint: String,
     /// The six subject values of the bootstrap certificate the request proves: what an
-    /// approval carries into the host certificate (SEC-enrolment-bootstrap-or-token §16). The request's own subject
-    /// is not listed, because it is neither trusted nor carried. Absent when that certificate's
-    /// subject cannot be carried — `subject_refusal` then says why.
+    /// approval carries into the host certificate (SEC-enrolment-bootstrap-or-token §16). The
+    /// request's own subject is not listed, because it is neither trusted nor carried. Absent when
+    /// that certificate's subject cannot be carried — `subject_refusal` then says why.
     #[serde(skip_serializing_if = "Option::is_none")]
     bootstrap_subject: Option<HostSubject>,
-    /// Why the bootstrap certificate's subject breaks the rules of SEC-enrolment-bootstrap-or-token §1, naming the
-    /// attribute: an approval is refused `409` with this reason, and nothing is signed. Absent
-    /// when the values can be carried.
+    /// Why the bootstrap certificate's subject breaks the rules of
+    /// SEC-enrolment-bootstrap-or-token §1, naming the attribute: an approval is refused `409` with
+    /// this reason, and nothing is signed. Absent when the values can be carried.
     #[serde(skip_serializing_if = "Option::is_none")]
     subject_refusal: Option<String>,
     /// The SHA-256 fingerprint of that bootstrap certificate, hex. Absent on a request by token.
@@ -65,8 +65,8 @@ struct PendingEnrolment {
     token_subject: Option<HostSubject>,
 }
 
-/// What an operator asks a bootstrap certificate for (SEC-enrolment-bootstrap-or-token §1 and §3 and
-/// OPS-operator-program-fleetctl §14).
+/// What an operator asks a bootstrap certificate for (SEC-enrolment-bootstrap-or-token §1 and §3
+/// and OPS-operator-program-fleetctl §14).
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct IssueBootstrapRequest {
@@ -77,10 +77,11 @@ struct IssueBootstrapRequest {
     /// 1 to 90; 10 when absent. Cut to the bootstrap CA's end.
     #[serde(default)]
     validity_days: Option<u32>,
-    /// 8 to 128 characters without a control character (SEC-enrolment-bootstrap-or-token). Required: the Server keeps a PKCS#12
-    /// file of the certificate and its key under this password, to be downloaded until the
-    /// certificate ends or is revoked; the key is never answered in PEM. The password is kept
-    /// nowhere. Read as absent when it is missing, so the refusal names it.
+    /// 8 to 128 characters without a control character (SEC-enrolment-bootstrap-or-token).
+    /// Required: the Server keeps a PKCS#12 file of the certificate and its key under this
+    /// password, to be downloaded until the certificate ends or is revoked; the key is never
+    /// answered in PEM. The password is kept nowhere. Read as absent when it is missing, so the
+    /// refusal names it.
     // Wiped when it is dropped, from the moment it is read
     // (SEC-client-secrets-kept-close).
     #[serde(default)]
@@ -172,8 +173,8 @@ pub(super) async fn list_bootstrap_certificates(
 /// Issues a bootstrap certificate with the subject an operator names, which holds at least an
 /// organization and an organizational unit, under the password the request names. The key is in no
 /// answer: the Server keeps it, encrypted under that password in a PKCS#12 file, for download
-/// (SEC-enrolment-bootstrap-or-token §3). A host with it may only ask to enrol, inside an open window, and
-/// an operator approves (SEC-enrolment-bootstrap-or-token §14 and §16).
+/// (SEC-enrolment-bootstrap-or-token §3). A host with it may only ask to enrol, inside an open
+/// window, and an operator approves (SEC-enrolment-bootstrap-or-token §14 and §16).
 #[utoipa::path(
     post,
     path = "/api/v1/bootstrap-certificates",
@@ -225,8 +226,8 @@ pub(super) async fn issue_bootstrap_certificate(
     };
     match issued {
         Ok(pair) => {
-            // The key leaves only once the issuance is on the record (SEC-audit-records-chained): a refused record
-            // leaves a listed, revocable entry and no key in anyone's hands.
+            // The key leaves only once the issuance is on the record (SEC-audit-records-chained): a
+            // refused record leaves a listed, revocable entry and no key in anyone's hands.
             let recorded = state.record(
                 crate::domain::audit::Entry::new("enrolment.bootstrap_issued", "issued")
                     .with("serial", pair.serial.clone())
@@ -513,7 +514,8 @@ fn tokens_off() -> Response {
 }
 
 /// The PKCS#12 file of a bootstrap certificate, as often as it is asked,
-/// until the certificate ends or is revoked (SRV-state-stores-contract-pair §11). Each download is on the record.
+/// until the certificate ends or is revoked (SRV-state-stores-contract-pair §11). Each download is
+/// on the record.
 #[utoipa::path(
     get,
     path = "/api/v1/bootstrap-certificates/{serial}/p12",
@@ -574,7 +576,8 @@ pub(super) async fn download_bootstrap_p12(
 }
 
 /// Deletes a revoked bootstrap certificate's entry, and any PKCS#12 file of it, from the record.
-/// Its revocation stays on the list, so it stays refused for as long as it is valid (SEC-enrolment-bootstrap-or-token §7).
+/// Its revocation stays on the list, so it stays refused for as long as it is valid
+/// (SEC-enrolment-bootstrap-or-token §7).
 #[utoipa::path(
     delete,
     path = "/api/v1/bootstrap-certificates/{serial}",
@@ -661,7 +664,8 @@ pub(super) async fn get_enrolment_window(State(state): State<Arc<OperatorCases>>
 }
 
 /// Opens the enrolment window for a bounded time, or moves its end. It is closed by default, and
-/// persisted before this answers, so a Server restart keeps it open until its end (SRV-state-stores-contract-pair).
+/// persisted before this answers, so a Server restart keeps it open until its end
+/// (SRV-state-stores-contract-pair).
 #[utoipa::path(
     post,
     path = "/api/v1/enrolment/window",

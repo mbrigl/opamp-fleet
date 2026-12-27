@@ -49,7 +49,8 @@ impl Ca {
             .expect("issuer")
     }
 
-    /// A leaf for `name`, written as `<file>.pem` and `<file>-key.pem`; returns certificate and key.
+    /// A leaf for `name`, written as `<file>.pem` and `<file>-key.pem`; returns certificate and
+    /// key.
     fn issue(&self, dir: &Path, file: &str, name: &str) -> (String, String) {
         let key = KeyPair::generate().expect("key");
         let cert = CertificateParams::new(vec![name.to_string()])

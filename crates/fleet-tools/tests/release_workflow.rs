@@ -1,9 +1,10 @@
 //! Structural: reads the release workflow and the operator tool's manifest.
 //!
-//! The release workflow, read as data (OPS-operator-program-fleetctl §2–§4): which rows build and publish the
-//! operator tool, how its archives are named, packed and checked, and that what selects the
-//! Client's archives never picks up one of the operator tool's. Read as text, step by step — the
-//! workflow is the contract, and parsing its YAML would add a dependency to state what a line says.
+//! The release workflow, read as data (OPS-operator-program-fleetctl §2–§4): which rows build and
+//! publish the operator tool, how its archives are named, packed and checked, and that what selects
+//! the Client's archives never picks up one of the operator tool's. Read as text, step by step —
+//! the workflow is the contract, and parsing its YAML would add a dependency to state what a line
+//! says.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -337,7 +338,8 @@ fn words_after<'w>(text: &'w str, prefix: &str) -> Vec<&'w str> {
         .collect()
 }
 
-/// What every release publishes, as the `publish` job's globs name it (OPS-releases-glibc-floor-installers §5).
+/// What every release publishes, as the `publish` job's globs name it
+/// (OPS-releases-glibc-floor-installers §5).
 const PUBLISHED: [&str; 9] = [
     "*.tar.gz",
     "*.deb",
@@ -363,7 +365,8 @@ fn only_the_publish_job_may_attest() {
 
     let publish = job(&workflow, "publish");
     let permissions = permissions(publish);
-    // `packages: write` pushes the image's attestation and tags the image (OPS-releases-glibc-floor-installers §10).
+    // `packages: write` pushes the image's attestation and tags the image
+    // (OPS-releases-glibc-floor-installers §10).
     for grant in [
         "id-token: write",
         "attestations: write",
@@ -1003,8 +1006,8 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
         "{image}"
     );
 
-    // Clause 9: built for both platforms by the Containerfile, from a shell step, on a builder whose
-    // BuildKit image is named by an exact version and its digest.
+    // Clause 9: built for both platforms by the Containerfile, from a shell step, on a builder
+    // whose BuildKit image is named by an exact version and its digest.
     let build = step(image, "Build the image");
     let create = build
         .split("docker buildx create ")

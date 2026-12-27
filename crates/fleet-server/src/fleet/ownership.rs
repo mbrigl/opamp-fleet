@@ -187,9 +187,9 @@ impl PresenceWritten {
     }
 
     /// Keeps `take` as the count of takes of `uid` a take answered, whatever was kept: the take
-    /// holds the Agent's own lock, which every take of this instance holds too, so its answer is the
-    /// latest, also where the record was forgotten and created again with a count that starts over;
-    /// and the generation moves, so a batch in flight drops its answer.
+    /// holds the Agent's own lock, which every take of this instance holds too, so its answer is
+    /// the latest, also where the record was forgotten and created again with a count that starts
+    /// over; and the generation moves, so a batch in flight drops its answer.
     pub(super) fn taken(&mut self, uid: InstanceUid, presence: Presence, take: u64) {
         self.agents.insert(uid, presence);
         self.takes.insert(uid, take);
@@ -862,9 +862,9 @@ impl AppState {
     }
 
     /// Moves what this instance holds of `old` to `new`, as a re-key moves the stored row: the
-    /// labels go with it (SRV-fleet-record-agents-hosts §21), the old identity leaves its group, and what was
-    /// written of its presence moves with the row. A put-back of its restart kept for retry moves
-    /// too, so the retry queues the restart on the row's new identity
+    /// labels go with it (SRV-fleet-record-agents-hosts §21), the old identity leaves its group,
+    /// and what was written of its presence moves with the row. A put-back of its restart kept for
+    /// retry moves too, so the retry queues the restart on the row's new identity
     /// (SRV-instances-share-one-database §8).
     pub(super) fn rekey_held(
         &self,
@@ -902,9 +902,9 @@ impl AppState {
     /// One that fails again waits twice as many calls, up to [`Backoff::MAX_WAIT`]; one that holds
     /// is dropped, and so is one whose Agent's row is gone, forgotten or re-keyed through another
     /// instance, with a warning naming the Agent. One whose row moved through a re-key of this
-    /// instance's own not read back yet waits for the read back. The composition root calls this every second, so
-    /// the intervals grow to a minute; a process that ends first loses the restarts still kept
-    /// (SRV-instances-share-one-database §8).
+    /// instance's own not read back yet waits for the read back. The composition root calls this
+    /// every second, so the intervals grow to a minute; a process that ends first loses the
+    /// restarts still kept (SRV-instances-share-one-database §8).
     pub fn retry_restarts(&self) -> usize {
         for uid in self.due_restarts() {
             self.put_back(&uid, true);
@@ -926,9 +926,9 @@ impl AppState {
 
     /// Sets the restart of `uid` queued again in the store and in the record this instance holds,
     /// and tells the sessions, under the Agent's own lock, which requests, deliveries and forgets
-    /// take too. A `retry` is made only while its put-back is still kept, so one a request, a delivery
-    /// or a forget dropped since it was found due is not tried; any put-back drops what is kept
-    /// once the store answers.
+    /// take too. A `retry` is made only while its put-back is still kept, so one a request, a
+    /// delivery or a forget dropped since it was found due is not tried; any put-back drops what is
+    /// kept once the store answers.
     /// One the store does not take is kept, or waits longer, for
     /// [`retry_restarts`](Self::retry_restarts). An Agent forgotten meanwhile has nothing to
     /// restart; one whose record the store does not hold, forgotten or re-keyed through another
@@ -1163,12 +1163,12 @@ impl AppState {
     }
 
     /// Persists one record when — and only when — its durable content changed since it was last
-    /// written (SRV-fleet-record-agents-hosts). `last_seen_ms` and `sequence_num` are outside the comparison and ride
-    /// along on whatever write happens, so the common heartbeat reaches no storage backend at
-    /// all; [`flush_agents`](Self::flush_agents) is what makes them current on a graceful stop.
-    /// A write that fails is logged, never fatal: a fleet that keeps running on a full disk beats
-    /// one that refuses reports. Answers whether the record is still stored: on a shared store
-    /// one forgotten through another instance is not, and is not written again.
+    /// written (SRV-fleet-record-agents-hosts). `last_seen_ms` and `sequence_num` are outside the
+    /// comparison and ride along on whatever write happens, so the common heartbeat reaches no
+    /// storage backend at all; [`flush_agents`](Self::flush_agents) is what makes them current on a
+    /// graceful stop. A write that fails is logged, never fatal: a fleet that keeps running on a
+    /// full disk beats one that refuses reports. Answers whether the record is still stored: on a
+    /// shared store one forgotten through another instance is not, and is not written again.
     ///
     /// Here, not in `session`, whose round it ends, because `approval` persists a report whose
     /// certificate it refused and ranks below `session`, and `ownership` ranks below both
@@ -1186,8 +1186,8 @@ impl AppState {
     /// Writes one record when its durable content changed since it was last written, and says
     /// whether the write failed — for an operator's act that must not be answered unwritten — or
     /// found no record to write, as of an Agent forgotten through another instance. The record was
-    /// created or read before (SRV-fleet-record-agents-hosts §14), so only what a report decides is written of
-    /// it, and nothing creates it again.
+    /// created or read before (SRV-fleet-record-agents-hosts §14), so only what a report decides is
+    /// written of it, and nothing creates it again.
     ///
     /// `persisted` is what the record held when the report let the fleet lock go, and it is written
     /// after: no other report waits for the write. Two writes of one record do not race, so an
@@ -1199,9 +1199,9 @@ impl AppState {
     ///
     /// On a shared store, an Agent this instance was answered no count of takes for, its take not
     /// written or its answer lost, has its record written at every report and no digest kept: a
-    /// shutdown flush of another instance with a higher sequence number, as of an Agent that started
-    /// again, may have written over it, and the next report writes it again. Once a count is
-    /// answered, a report that changes nothing durable writes nothing again
+    /// shutdown flush of another instance with a higher sequence number, as of an Agent that
+    /// started again, may have written over it, and the next report writes it again. Once a count
+    /// is answered, a report that changes nothing durable writes nothing again
     /// (SRV-instances-share-one-database §8).
     fn persist(&self, uid: &InstanceUid, persisted: &PersistedAgent) -> Result<bool, String> {
         let digest = persisted.durable_digest();

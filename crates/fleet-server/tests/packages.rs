@@ -46,8 +46,8 @@ async fn spawn_with_packages() -> (TestServer, tempfile::TempDir) {
 }
 
 /// A host of the fleet on an Agent plane that requires a client certificate, as the binary serves
-/// it: its client presents a certificate naming the host (SEC-enrolment-bootstrap-or-token §17), so a download is
-/// tested for an offer (PKG-signed-packages-and-delivery).
+/// it: its client presents a certificate naming the host (SEC-enrolment-bootstrap-or-token §17), so
+/// a download is tested for an offer (PKG-signed-packages-and-delivery).
 struct Member {
     client: reqwest::Client,
     /// `https://localhost:<port>` — the Agent plane.
@@ -203,11 +203,13 @@ async fn exchange(server: &TestServer, msg: &hivevm_opamp::proto::AgentToServer)
 }
 
 /// The platform the test fleet reports (see `support::full_report`), and therefore the only one
-/// an entry may be stored under for these Agents to be offered it (PKG-signed-packages-and-delivery).
+/// an entry may be stored under for these Agents to be offered it
+/// (PKG-signed-packages-and-delivery).
 const HOST: &str = "linux/amd64";
 
-/// The base of one Package's routes: `/api/v1/packages/<agent type>/<version>` (PKG-signed-packages-and-delivery) — the
-/// identity **is** the path, stated at creation and never edited. There is no name beside the two.
+/// The base of one Package's routes: `/api/v1/packages/<agent type>/<version>`
+/// (PKG-signed-packages-and-delivery) — the identity **is** the path, stated at creation and never
+/// edited. There is no name beside the two.
 fn set_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     format!(
         "http://{}/api/v1/packages/{agent_type}/{version}",
@@ -215,8 +217,9 @@ fn set_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     )
 }
 
-/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-transports-bounded), which is where the
-/// `download_url` in an offer points and the one `/api/v1` route the Operator plane does not serve.
+/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-transports-bounded), which
+/// is where the `download_url` in an offer points and the one `/api/v1` route the Operator plane
+/// does not serve.
 fn download_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     format!(
         "http://{}/api/v1/packages/{agent_type}/{version}/file",
@@ -224,7 +227,8 @@ fn download_url(server: &TestServer, agent_type: &str, version: &str) -> String 
     )
 }
 
-/// `PUT /api/v1/packages/{agent type}/{version}` — creates the Package; saved, distributed to nobody.
+/// `PUT /api/v1/packages/{agent type}/{version}` — creates the Package; saved, distributed to
+/// nobody.
 async fn create_set(server: &TestServer, agent_type: &str, version: &str) {
     let response = reqwest::Client::new()
         .put(set_url(server, agent_type, version))
@@ -254,9 +258,10 @@ async fn upload_entry(
         .expect("put entry")
 }
 
-/// `POST /api/v1/deployments/<channel>/rollout` — the one act that distributes (SRV-deployments-and-pinned-rollouts): the channel's
-/// Package is assigned to every Agent it claims. Returns the outcome body.
-/// One channel as the API answers with it — where the reach counts live (PKG-signed-packages-and-delivery).
+/// `POST /api/v1/deployments/<channel>/rollout` — the one act that distributes
+/// (SRV-deployments-and-pinned-rollouts): the channel's Package is assigned to every Agent it
+/// claims. Returns the outcome body. One channel as the API answers with it — where the reach
+/// counts live (PKG-signed-packages-and-delivery).
 async fn ring_view(server: &TestServer, channel: &str) -> serde_json::Value {
     reqwest::Client::new()
         .get(deployment_url(server, channel))
@@ -278,9 +283,10 @@ async fn rollout_ring(server: &TestServer, channel: &str) -> serde_json::Value {
     response.json().await.expect("json")
 }
 
-/// A channel aiming at `pairs`, holding this Package. Aim lives on the Deployment (PKG-signed-packages-and-delivery), so a
-/// test that wants something delivered says which hosts are in the channel — and `replace` because a
-/// channel holds one Package per Agent type, so pointing it at another version is a swap.
+/// A channel aiming at `pairs`, holding this Package. Aim lives on the Deployment
+/// (PKG-signed-packages-and-delivery), so a test that wants something delivered says which hosts
+/// are in the channel — and `replace` because a channel holds one Package per Agent type, so
+/// pointing it at another version is a swap.
 async fn ring_holding(
     server: &TestServer,
     channel: &str,
@@ -303,9 +309,9 @@ async fn ring_holding(
 }
 
 /// Signs every entry of the Package that carries no signature yet, as an operator does before a
-/// rollout: the Server offers nothing unsigned (PKG-signed-packages-and-delivery). Without `[packages] verification_key`
-/// the Server checks nothing — the Agent does — so a placeholder serves every test here that is
-/// not about it.
+/// rollout: the Server offers nothing unsigned (PKG-signed-packages-and-delivery). Without
+/// `[packages] verification_key` the Server checks nothing — the Agent does — so a placeholder
+/// serves every test here that is not about it.
 async fn sign_every_entry(server: &TestServer, agent_type: &str, version: &str) {
     let set: serde_json::Value = reqwest::Client::new()
         .get(set_url(server, agent_type, version))
@@ -376,10 +382,11 @@ fn sha256(bytes: &[u8]) -> Vec<u8> {
     Sha256::digest(bytes).to_vec()
 }
 
-/// PKG-signed-packages-and-delivery's versions under SRV-deployments-and-pinned-rollouts: versions are first-class Sets, and the act names the one
-/// the operator releases — no one produces an old artifact again, and no publication state is
-/// juggled. An Agent that has reported nothing installed takes either of them; what happens once
-/// it *has* reported is SRV-deployments-and-pinned-rollouts's, tested below.
+/// PKG-signed-packages-and-delivery's versions under SRV-deployments-and-pinned-rollouts: versions
+/// are first-class Sets, and the act names the one the operator releases — no one produces an old
+/// artifact again, and no publication state is juggled. An Agent that has reported nothing
+/// installed takes either of them; what happens once it *has* reported is
+/// SRV-deployments-and-pinned-rollouts's, tested below.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_act_names_the_version_it_releases() {
@@ -408,8 +415,8 @@ async fn the_act_names_the_version_it_releases() {
     );
 
     // The same act, pointed at the older version. This Agent reports no package statuses, so it
-    // has nothing installed to be held against (SRV-deployments-and-pinned-rollouts) and the older Set still reaches it —
-    // and its artifact is still here.
+    // has nothing installed to be held against (SRV-deployments-and-pinned-rollouts) and the older
+    // Set still reaches it — and its artifact is still here.
     assert_eq!(
         rollout_ring(&server, &everyone(&server, "0.156.0").await).await["assigned_agents"],
         1
@@ -430,9 +437,10 @@ async fn the_act_names_the_version_it_releases() {
     assert_eq!(served.as_ref(), b"old-binary");
 }
 
-/// SEC-tls13-transports-bounded: the offered `download_url` is a path the Client resolves against **its own OpAMP
-/// endpoint**, so the artifact has to be served by the listener the Agents already talk to — not by
-/// the Operator plane, which is where authentication is going and where no Agent will ever look.
+/// SEC-tls13-transports-bounded: the offered `download_url` is a path the Client resolves against
+/// **its own OpAMP endpoint**, so the artifact has to be served by the listener the Agents already
+/// talk to — not by the Operator plane, which is where authentication is going and where no Agent
+/// will ever look.
 /// Verifies: PKG-signed-packages-and-delivery, SEC-tls13-transports-bounded
 #[tokio::test]
 async fn the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane() {
@@ -500,8 +508,9 @@ async fn an_uploaded_set_is_offered_downloaded_and_gated() {
     let available = &offer.packages[support::AGENT_TYPE];
     assert_eq!(available.version, "1.2.3");
     let file = available.file.as_ref().expect("a downloadable file");
-    // The URL is a path the Client resolves against its own endpoint (PKG-signed-packages-and-delivery) —
-    // and it names the whole identity, so two versions never serve each other's bytes.
+    // The URL is a path the Client resolves against its own endpoint
+    // (PKG-signed-packages-and-delivery) — and it names the whole identity, so two versions never
+    // serve each other's bytes.
     assert_eq!(
         file.download_url,
         format!(
@@ -745,8 +754,9 @@ async fn an_artifact_past_the_configured_limit_is_refused() {
     assert_eq!(response.status(), 413);
 }
 
-/// The point of PKG-signed-packages-and-delivery: the channel decides whom the rollout act assigns, so a binary rollout can
-/// be tried on part of the fleet first — and nobody outside it is touched by the act.
+/// The point of PKG-signed-packages-and-delivery: the channel decides whom the rollout act assigns,
+/// so a binary rollout can be tried on part of the fleet first — and nobody outside it is touched
+/// by the act.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_selector_aims_a_rollout_at_part_of_the_fleet() {
@@ -804,7 +814,8 @@ async fn a_selector_aims_a_rollout_at_part_of_the_fleet() {
 }
 
 /// The aggregate hash gates re-offering, and it is per Agent: computed over the whole store it
-/// would never match what a targeted Agent was actually sent, and the Server would re-offer for ever.
+/// would never match what a targeted Agent was actually sent, and the Server would re-offer for
+/// ever.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
@@ -815,9 +826,9 @@ async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
         | AgentCapabilities::ReportsPackageStatuses as u64;
     exchange(&server, &report).await;
 
-    // Two Packages of one Agent type differ by version (PKG-signed-packages-and-delivery) — there is no name to tell them
-    // apart, which is the point: what distinguishes two artifacts is what they are and which
-    // release they belong to.
+    // Two Packages of one Agent type differ by version (PKG-signed-packages-and-delivery) — there
+    // is no name to tell them apart, which is the point: what distinguishes two artifacts is what
+    // they are and which release they belong to.
     upload(&server, support::AGENT_TYPE, "2.0.0", b"for-linux").await;
     upload(&server, support::AGENT_TYPE, "2.1.0", b"for-windows").await;
     // Two channels, disjoint by platform — which is what a partition looks like when the attribute
@@ -1000,11 +1011,11 @@ async fn a_withdrawn_echo_is_offered_the_set_again() {
     assert_eq!(again.all_packages_hash, offer.all_packages_hash);
 }
 
-/// The canary shape an operator actually wants, under PKG-signed-packages-and-delivery: **two channels, disjoint by a label**
-/// — because a Selector is equality and cannot say "not", so the fleet-wide-plus-narrower-override
-/// shape is a conflict (PKG-signed-packages-and-delivery §28). Each channel holds its own version; the rollout
-/// finishes by moving the canary host's label back and rolling the stable channel out again. Nobody
-/// moves without an act.
+/// The canary shape an operator actually wants, under PKG-signed-packages-and-delivery: **two
+/// channels, disjoint by a label** — because a Selector is equality and cannot say "not", so the
+/// fleet-wide-plus-narrower-override shape is a conflict (PKG-signed-packages-and-delivery §28).
+/// Each channel holds its own version; the rollout finishes by moving the canary host's label back
+/// and rolling the stable channel out again. Nobody moves without an act.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_canary_ring_is_a_selector_aim_and_two_acts() {
@@ -1069,8 +1080,8 @@ async fn a_canary_ring_is_a_selector_aim_and_two_acts() {
     );
 
     // The rollout finishes by giving the stable channel the canary's version — which distributes
-    // nothing by itself — and pressing once more. Widening the canary channel instead would make both
-    // claim the same host, which is a conflict, not a rollout.
+    // nothing by itself — and pressing once more. Widening the canary channel instead would make
+    // both claim the same host, which is a conflict, not a rollout.
     ring_holding(
         &server,
         "stable",
@@ -1085,9 +1096,9 @@ async fn a_canary_ring_is_a_selector_aim_and_two_acts() {
     );
 }
 
-/// The one case with no defensible answer (PKG-signed-packages-and-delivery §28). It is not about versions or
-/// specificity — **any** two channels claiming one Agent is a conflict, however narrow or wide
-/// either is. The Server offers nothing and the fleet view names both.
+/// The one case with no defensible answer (PKG-signed-packages-and-delivery §28). It is not about
+/// versions or specificity — **any** two channels claiming one Agent is a conflict, however narrow
+/// or wide either is. The Server offers nothing and the fleet view names both.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn an_agent_two_rings_claim_is_offered_nothing_and_the_view_says_why() {
@@ -1095,7 +1106,8 @@ async fn an_agent_two_rings_claim_is_offered_nothing_and_the_view_says_why() {
     upload(&server, support::AGENT_TYPE, "2.0.0", b"one").await;
     upload(&server, support::AGENT_TYPE, "3.0.0", b"two").await;
     // Two channels that overlap on the Agent below. With a specificity ranking the second would
-    // have won by being no less specific, or lost by being no more; PKG-signed-packages-and-delivery §28 ranks neither.
+    // have won by being no less specific, or lost by being no more;
+    // PKG-signed-packages-and-delivery §28 ranks neither.
     ring_holding(&server, "by-platform", &[("os.type", "linux")], "2.0.0").await;
     ring_holding(
         &server,
@@ -1125,9 +1137,9 @@ async fn an_agent_two_rings_claim_is_offered_nothing_and_the_view_says_why() {
     );
 }
 
-/// PKG-signed-packages-and-delivery, with no late typing: the Agent type is identity, stated at creation —
-/// there is no untyped state — and a Set built for another type fits nobody here: its rollout
-/// act assigns no one, whatever its Selector says.
+/// PKG-signed-packages-and-delivery, with no late typing: the Agent type is identity, stated at
+/// creation — there is no untyped state — and a Set built for another type fits nobody here: its
+/// rollout act assigns no one, whatever its Selector says.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_set_reaches_only_agents_of_its_type() {
@@ -1158,8 +1170,8 @@ async fn a_set_reaches_only_agents_of_its_type() {
         .await
         .expect("put entry");
     assert_eq!(response.status(), 200);
-    // A channel that claims this Agent, holding only a Package built for another type. The channel is
-    // right, the Agent is in it, and it still gets nothing — because fit is by type, before any
+    // A channel that claims this Agent, holding only a Package built for another type. The channel
+    // is right, the Agent is in it, and it still gets nothing — because fit is by type, before any
     // channel is consulted (PKG-signed-packages-and-delivery).
     assert_eq!(
         put_deployment(&server, "stable", &[("service.name", support::AGENT_TYPE)])
@@ -1208,11 +1220,11 @@ async fn a_set_reaches_only_agents_of_its_type() {
     assert!(offer.packages.contains_key(support::AGENT_TYPE));
 }
 
-/// SRV-deployments-and-pinned-rollouts end to end: a Set reaches an Agent only as an **upgrade**. What the Agent reports
-/// installed is the fourth matching test, so the count, the per-Agent act and the bulk act all
-/// refuse to move a host backwards — or to move it nowhere at all. The assignment path is
-/// deliberately exempt: an installed package stays in the Agent's offer, or the Agent would be
-/// told the package is no longer wanted.
+/// SRV-deployments-and-pinned-rollouts end to end: a Set reaches an Agent only as an **upgrade**.
+/// What the Agent reports installed is the fourth matching test, so the count, the per-Agent act
+/// and the bulk act all refuse to move a host backwards — or to move it nowhere at all. The
+/// assignment path is deliberately exempt: an installed package stays in the Agent's offer, or the
+/// Agent would be told the package is no longer wanted.
 // Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_set_reaches_an_agent_only_as_an_upgrade() {
@@ -1243,8 +1255,8 @@ async fn a_set_reaches_an_agent_only_as_an_upgrade() {
         report
     }
 
-    /// The two counts the Set view carries (SRV-deployments-and-pinned-rollouts §22): whom it aims at, and whom it
-    /// would actually reach.
+    /// The two counts the Set view carries (SRV-deployments-and-pinned-rollouts §22): whom it aims
+    /// at, and whom it would actually reach.
     async fn counts(server: &TestServer, version: &str) -> (i64, i64) {
         let list: serde_json::Value = reqwest::Client::new()
             .get(format!("http://{}/api/v1/deployments", server.rest_addr))
@@ -1299,8 +1311,9 @@ async fn a_set_reaches_an_agent_only_as_an_upgrade() {
         "{body}"
     );
 
-    // A greater version in the same channel reaches it. The channel is the constant; what it holds is
-    // what an operator changes (PKG-signed-packages-and-delivery) — two channels claiming this Agent would be a conflict.
+    // A greater version in the same channel reaches it. The channel is the constant; what it holds
+    // is what an operator changes (PKG-signed-packages-and-delivery) — two channels claiming this
+    // Agent would be a conflict.
     upload(&server, support::AGENT_TYPE, "2.0.0", b"the-next-one").await;
     let channel = everyone(&server, "2.0.0").await;
     assert_eq!(counts(&server, "2.0.0").await, (1, 1));
@@ -1312,7 +1325,8 @@ async fn a_set_reaches_an_agent_only_as_an_upgrade() {
     assert_eq!(offer.packages[support::AGENT_TYPE].version, "2.0.0");
 
     // And once the Agent reports it installed, the assignment keeps composing the offer — the
-    // Set the Agent runs must not vanish from its desired state (SRV-deployments-and-pinned-rollouts §20).
+    // Set the Agent runs must not vanish from its desired state
+    // (SRV-deployments-and-pinned-rollouts §20).
     let offer = exchange(&server, &running(&uid, 3, "2.0.0"))
         .await
         .packages_available
@@ -1322,14 +1336,15 @@ async fn a_set_reaches_an_agent_only_as_an_upgrade() {
     // But it is no longer waiting for anything: the channel still claims it and proposes nothing.
     assert_eq!(counts(&server, "2.0.0").await, (1, 0));
     // And pointing the channel back at the older version proposes nothing either — a Package that
-    // would move this Agent backwards is no candidate, whichever channel holds it (SRV-deployments-and-pinned-rollouts).
+    // would move this Agent backwards is no candidate, whichever channel holds it
+    // (SRV-deployments-and-pinned-rollouts).
     everyone(&server, "1.0.0").await;
     assert_eq!(counts(&server, "1.0.0").await, (1, 0));
 }
 
-/// The silent no-op PKG-signed-packages-and-delivery named: a Set can target nobody through a mistyped Agent type, a
-/// platform the fleet does not run, or a Selector that matches no one — and none of the three is
-/// a rejected upload, so without a count nothing says it.
+/// The silent no-op PKG-signed-packages-and-delivery named: a Set can target nobody through a
+/// mistyped Agent type, a platform the fleet does not run, or a Selector that matches no one — and
+/// none of the three is a rejected upload, so without a count nothing says it.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_set_says_how_many_agents_it_reaches() {
@@ -1401,9 +1416,9 @@ async fn a_set_says_how_many_agents_it_reaches() {
     assert_eq!(reach(&server, "2.0.0").await, 0);
 }
 
-/// SRV-fleet-record-agents-hosts reaches packages, not just Configurations — which is the case it exists for. A binary
-/// rollout starts on the hosts an operator moved into the canary channel, and moving one in needs no
-/// access to that host.
+/// SRV-fleet-record-agents-hosts reaches packages, not just Configurations — which is the case it
+/// exists for. A binary rollout starts on the hosts an operator moved into the canary channel, and
+/// moving one in needs no access to that host.
 /// Verifies: PKG-signed-packages-and-delivery, SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn a_label_aims_a_set_at_part_of_the_fleet() {
@@ -1447,7 +1462,8 @@ async fn a_label_aims_a_set_at_part_of_the_fleet() {
         "exactly the channel, and nothing else"
     );
 
-    // The label only aims (SRV-deployments-and-pinned-rollouts); the act distributes — to the channel, and nobody else.
+    // The label only aims (SRV-deployments-and-pinned-rollouts); the act distributes — to the
+    // channel, and nobody else.
     assert_eq!(rollout_ring(&server, "stable").await["assigned_agents"], 1);
     let mut report = full_report(&canary, "canary-host", 2);
     report.capabilities |= AgentCapabilities::AcceptsPackages as u64;
@@ -1468,9 +1484,9 @@ async fn a_label_aims_a_set_at_part_of_the_fleet() {
     );
 }
 
-/// SRV-deployments-and-pinned-rollouts through the API, from the operator's side: a saved Set waits, rolling out an empty
-/// one is refused, the act is its own request — and an assigned Set's entries are immutable
-/// while its Selector stays editable.
+/// SRV-deployments-and-pinned-rollouts through the API, from the operator's side: a saved Set
+/// waits, rolling out an empty one is refused, the act is its own request — and an assigned Set's
+/// entries are immutable while its Selector stays editable.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
@@ -1535,7 +1551,8 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
 
     let response = upload_entry(&server, support::AGENT_TYPE, "2.0.0", HOST, b"the-binary").await;
     assert_eq!(response.status(), 200);
-    // An entry uploaded after the rollout reaches nobody until it is signed (PKG-signed-packages-and-delivery).
+    // An entry uploaded after the rollout reaches nobody until it is signed
+    // (PKG-signed-packages-and-delivery).
     sign_every_entry(&server, support::AGENT_TYPE, "2.0.0").await;
 
     let staged = view(&server, "2.0.0").await;
@@ -1568,7 +1585,8 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
     )
     .await;
     assert_eq!(editable.status(), 200, "an unassigned set is editable");
-    // New bytes took the old signature with them (PKG-signed-packages-and-delivery), so the entry is signed again.
+    // New bytes took the old signature with them (PKG-signed-packages-and-delivery), so the entry
+    // is signed again.
     sign_every_entry(&server, support::AGENT_TYPE, "2.0.0").await;
 
     // The act is its own request, and the fleet has the package on the next exchange.
@@ -1594,8 +1612,8 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
     // The Selector is not bytes, and stays editable.
     ring_holding(&server, "stable", &[("os.type", "linux")], "2.0.0").await;
 
-    // Deleting the assigned Set is refused (SRV-deployments-and-pinned-rollouts §12): a deletion must not change what
-    // a running Agent receives, so the offer stands.
+    // Deleting the assigned Set is refused (SRV-deployments-and-pinned-rollouts §12): a deletion
+    // must not change what a running Agent receives, so the offer stands.
     let deleted = reqwest::Client::new()
         .delete(set_url(&server, support::AGENT_TYPE, "2.0.0"))
         .send()
@@ -1619,8 +1637,8 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
     assert_eq!(missing.status(), 404);
 }
 
-/// The store has a whole-store ceiling, so a caller cannot fill the disk by uploading artifact after
-/// artifact under distinct names: once the store is at its limit, the next upload is refused.
+/// The store has a whole-store ceiling, so a caller cannot fill the disk by uploading artifact
+/// after artifact under distinct names: once the store is at its limit, the next upload is refused.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_package_store_has_a_total_size_ceiling() {
@@ -1666,8 +1684,9 @@ async fn the_package_store_has_a_total_size_ceiling() {
 
     // A second Package would take the store past the ceiling — refused, and nothing is left staged
     // for it. It has to be a second *version*: two artifacts of one Agent type are told apart by
-    // version now (PKG-signed-packages-and-delivery), and writing 1.0.0 again would replace the entry above rather than
-    // add to it — which would have this test pass without the store ever growing.
+    // version now (PKG-signed-packages-and-delivery), and writing 1.0.0 again would replace the
+    // entry above rather than add to it — which would have this test pass without the store ever
+    // growing.
     create_set(&server, support::AGENT_TYPE, "2.0.0").await;
     let second = upload_entry(
         &server,
@@ -1874,9 +1893,10 @@ async fn a_deployment_holds_one_uploaded_package_per_agent_type() {
     );
 }
 
-/// The signature belongs to the entry (PKG-signed-packages-and-delivery §18): written and removed through the entry's
-/// own route, shown on the entry with its `signature_state`, and absent from the Deployment's view.
-/// A signature for an entry that does not exist is `404`, an empty or malformed one `400`.
+/// The signature belongs to the entry (PKG-signed-packages-and-delivery §18): written and removed
+/// through the entry's own route, shown on the entry with its `signature_state`, and absent from
+/// the Deployment's view. A signature for an entry that does not exist is `404`, an empty or
+/// malformed one `400`.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn an_entry_carries_its_signature_and_says_its_state() {
@@ -1970,7 +1990,8 @@ async fn an_entry_carries_its_signature_and_says_its_state() {
     assert_eq!(again.status(), 404, "there is no signature left to remove");
 }
 
-/// New bytes on an entry remove its signature, because a signature covers the hash (PKG-signed-packages-and-delivery §18):
+/// New bytes on an entry remove its signature, because a signature covers the hash
+/// (PKG-signed-packages-and-delivery §18):
 /// the entry is offered to nobody until it is signed again.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
@@ -1985,8 +2006,9 @@ async fn new_bytes_on_an_entry_remove_its_signature() {
     assert!(set["entries"][0].get("signature").is_none());
 }
 
-/// The routes PKG-signed-packages-and-delivery removed answer `404`, as for anything that does not exist: the entry's
-/// `…/source`, and the Deployment's `…/signatures/…` (PKG-signed-packages-and-delivery §12).
+/// The routes PKG-signed-packages-and-delivery removed answer `404`, as for anything that does not
+/// exist: the entry's `…/source`, and the Deployment's `…/signatures/…`
+/// (PKG-signed-packages-and-delivery §12).
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_source_route_and_the_deployment_signature_routes_are_gone() {
@@ -2030,7 +2052,8 @@ async fn the_source_route_and_the_deployment_signature_routes_are_gone() {
 
 /// With `[packages] verification_key` armed, the Server reports a signature over the entry's
 /// statement `valid` and a wrong one `invalid` — and stores both, because it only reports
-/// (PKG-signed-packages-and-delivery §19). The wrong one is offered all the same: the Agent's check decides.
+/// (PKG-signed-packages-and-delivery §19). The wrong one is offered all the same: the Agent's check
+/// decides.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores_both() {
@@ -2302,8 +2325,8 @@ async fn a_deleted_package_leaves_every_deployment_with_its_signatures() {
     assert_eq!(package["entries"][0]["signature_state"], "missing");
 }
 
-/// The aim stays editable and the channel keeps what it holds — moving a Deployment between channels is
-/// how a rollout proceeds, and it is not a change of bytes.
+/// The aim stays editable and the channel keeps what it holds — moving a Deployment between
+/// channels is how a rollout proceeds, and it is not a change of bytes.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_deployments_aim_is_editable_and_deleting_it_is_its_own_act() {
@@ -2356,9 +2379,10 @@ async fn a_deployments_aim_is_editable_and_deleting_it_is_its_own_act() {
 }
 
 /// A Deployment that has released something cannot be deleted while the assignment names it, nor
-/// can the Package it pinned (SRV-deployments-and-pinned-rollouts §12). The refusal says how many Agents pin it, and the
-/// offer stands with the entry's own signature (PKG-signed-packages-and-delivery). Once the Agent is released through
-/// another Deployment, both go, and the deleted Package leaves the channel that held it.
+/// can the Package it pinned (SRV-deployments-and-pinned-rollouts §12). The refusal says how many
+/// Agents pin it, and the offer stands with the entry's own signature
+/// (PKG-signed-packages-and-delivery). Once the Agent is released through another Deployment, both
+/// go, and the deleted Package leaves the channel that held it.
 /// Verifies: PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_deployment_that_released_a_package_refuses_to_be_deleted() {
@@ -2454,7 +2478,8 @@ async fn a_deployment_that_released_a_package_refuses_to_be_deleted() {
 }
 
 /// One Package held by two Deployments is offered with the same signature through both: the
-/// signature is the entry's, and one serves every Deployment that holds it (PKG-signed-packages-and-delivery §18).
+/// signature is the entry's, and one serves every Deployment that holds it
+/// (PKG-signed-packages-and-delivery §18).
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn one_package_in_two_deployments_is_offered_with_the_same_signature() {
@@ -2511,8 +2536,9 @@ async fn one_package_in_two_deployments_is_offered_with_the_same_signature() {
 
 /// **The rule the whole conflict model turns on.** A conflict takes the *candidate* away and never
 /// a standing assignment: an Agent already rolled out to keeps its offer, because nothing
-/// distributes — or un-distributes — by itself (SRV-deployments-and-pinned-rollouts). Creating an overlapping channel must not
-/// withdraw software from a running host, and that is one `if` away from being wrong.
+/// distributes — or un-distributes — by itself (SRV-deployments-and-pinned-rollouts). Creating an
+/// overlapping channel must not withdraw software from a running host, and that is one `if` away
+/// from being wrong.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_conflict_takes_the_candidate_away_and_leaves_the_assignment_standing() {
@@ -2566,10 +2592,10 @@ async fn a_conflict_takes_the_candidate_away_and_leaves_the_assignment_standing(
     assert_eq!(after.all_packages_hash, before.all_packages_hash);
 }
 
-/// The per-Agent act refuses to pick a side (PKG-signed-packages-and-delivery §30): naming a channel while a second
-/// one also claims the Agent is `409`, even though the operator has said which they mean. Honouring
-/// it would sidestep the conflict for good and make this path the way into a state the channel-wide
-/// act forbids.
+/// The per-Agent act refuses to pick a side (PKG-signed-packages-and-delivery §30): naming a
+/// channel while a second one also claims the Agent is `409`, even though the operator has said
+/// which they mean. Honouring it would sidestep the conflict for good and make this path the way
+/// into a state the channel-wide act forbids.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_per_agent_act_refuses_to_pick_a_side() {
@@ -2621,11 +2647,12 @@ async fn the_per_agent_act_refuses_to_pick_a_side() {
 }
 
 /// What a standing offer travels with is frozen. The entry's signature is a write to an assigned
-/// Package's entries and refused `409` like any other (PKG-signed-packages-and-delivery §18, SRV-deployments-and-pinned-rollouts): the re-offer
-/// gate does not cover the signature, so one changed under a standing offer would never reach the
-/// Agent. **The channel freezes nothing** (SRV-deployments-and-pinned-rollouts §11): the assignment pins the Package
-/// itself, so taking it out of the channel or swapping the version it holds leaves every standing
-/// offer exactly as it was, and is how a rollout proceeds.
+/// Package's entries and refused `409` like any other (PKG-signed-packages-and-delivery §18,
+/// SRV-deployments-and-pinned-rollouts): the re-offer gate does not cover the signature, so one
+/// changed under a standing offer would never reach the Agent. **The channel freezes nothing**
+/// (SRV-deployments-and-pinned-rollouts §11): the assignment pins the Package itself, so taking it
+/// out of the channel or swapping the version it holds leaves every standing offer exactly as it
+/// was, and is how a rollout proceeds.
 /// Verifies: PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_released_package_freezes_its_entries_and_not_the_ring() {
@@ -2734,8 +2761,8 @@ async fn a_released_package_freezes_its_entries_and_not_the_ring() {
     );
 }
 
-/// PKG-signed-packages-and-delivery §10: the hash an Agent verifies against is readable off the package, so "did this
-/// host take my bytes" is answerable without trusting a status field.
+/// PKG-signed-packages-and-delivery §10: the hash an Agent verifies against is readable off the
+/// package, so "did this host take my bytes" is answerable without trusting a status field.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_packages_entry_shows_the_hash_an_agent_verifies_against() {
@@ -2778,10 +2805,10 @@ async fn a_packages_entry_shows_the_hash_an_agent_verifies_against() {
     );
 }
 
-/// PKG-signed-packages-and-delivery §27: the fleet view tells apart the states that would otherwise be one empty row,
-/// because the operator's next move differs in each. An Agent in **no channel** has to be labelled;
-/// one in a channel that holds nothing for it needs a package uploaded; one with something waiting
-/// needs a press.
+/// PKG-signed-packages-and-delivery §27: the fleet view tells apart the states that would otherwise
+/// be one empty row, because the operator's next move differs in each. An Agent in **no channel**
+/// has to be labelled; one in a channel that holds nothing for it needs a package uploaded; one
+/// with something waiting needs a press.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_fleet_view_tells_no_ring_apart_from_a_ring_with_nothing_for_this_agent() {
@@ -2847,7 +2874,8 @@ async fn the_fleet_view_tells_no_ring_apart_from_a_ring_with_nothing_for_this_ag
 }
 
 /// A Deployment holding a Package with an unsigned entry is not rolled out: `409`, naming the
-/// Package and the platform, and nothing is released (SRV-deployments-and-pinned-rollouts §9, PKG-signed-packages-and-delivery).
+/// Package and the platform, and nothing is released (SRV-deployments-and-pinned-rollouts §9,
+/// PKG-signed-packages-and-delivery).
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_rollout_of_a_deployment_with_an_unsigned_package_is_refused_naming_it() {
@@ -2973,7 +3001,8 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 /// An upload that stops arriving is answered `408` and leaves nothing staged behind: the floor
-/// on every body holds on the Operator plane's longest route too (SEC-tls13-transports-bounded §24).
+/// on every body holds on the Operator plane's longest route too
+/// (SEC-tls13-transports-bounded §24).
 /// Verifies: SEC-tls13-transports-bounded, Q-2
 #[tokio::test]
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
@@ -3117,7 +3146,8 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
     let answer = String::from_utf8_lossy(&answer);
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 
-    // The blobs: the second upload's went with the entry the first one replaced (SRV-state-stores-contract-pair).
+    // The blobs: the second upload's went with the entry the first one replaced
+    // (SRV-state-stores-contract-pair).
     let stored: Vec<_> = std::fs::read_dir(dir.path().join("packages/blobs"))
         .expect("blobs")
         .map(|entry| entry.expect("entry").path())
@@ -3305,7 +3335,8 @@ async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
     );
 }
 
-/// A new Package takes only a SemVer version, and the refusal says so (PKG-versions-high-water-mark-floor §1).
+/// A new Package takes only a SemVer version, and the refusal says so
+/// (PKG-versions-high-water-mark-floor §1).
 /// Verifies: PKG-versions-high-water-mark-floor
 #[tokio::test]
 async fn a_package_is_created_only_under_a_semver_version() {

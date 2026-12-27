@@ -255,7 +255,8 @@ pub struct DisplayValues {
     pub version: String,
     /// `os.description`, or `os.type` where no description is reported.
     pub os: String,
-    /// The Platform the offer reads (PKG-signed-packages-and-delivery §14), empty where none is reported.
+    /// The Platform the offer reads (PKG-signed-packages-and-delivery §14), empty where none is
+    /// reported.
     pub platform: String,
     /// The name of the remote configuration status, `UNSET` where none is reported.
     pub config: &'static str,
@@ -386,8 +387,8 @@ pub(crate) fn capability_names(mask: u64) -> Vec<String> {
 }
 
 /// Reported attributes as the API shows them: string values as-is, string arrays (the shape the
-/// conventions give `host.ip` and `host.mac`, CLT-client-measures) joined with a comma, other value kinds in
-/// their debug form — the view is for reading, the wire keeps the typed original.
+/// conventions give `host.ip` and `host.mac`, CLT-client-measures) joined with a comma, other value
+/// kinds in their debug form — the view is for reading, the wire keeps the typed original.
 fn attr_map(attributes: &[KeyValue]) -> BTreeMap<String, String> {
     fn text(value: &any_value::Value) -> String {
         match value {
@@ -675,8 +676,9 @@ mod tests {
         assert_eq!(map["host.ip"], "10.0.0.7, 192.168.1.140");
     }
 
-    /// OPS-cargo-decides-product-version: the fleet table shows the release, and the build stays reachable beside it. A
-    /// Foreign Agent that numbers itself in its own way is shown as it reported.
+    /// OPS-cargo-decides-product-version: the fleet table shows the release, and the build stays
+    /// reachable beside it. A Foreign Agent that numbers itself in its own way is shown as it
+    /// reported.
     /// Verifies: OPS-cargo-decides-product-version
     #[test]
     fn the_displayed_version_drops_the_commit_and_keeps_the_pre_release() {

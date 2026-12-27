@@ -20,7 +20,8 @@ impl Drop for ServerUnderTest {
     }
 }
 
-// Verifies: SEC-tls13-transports-bounded, SRV-fleet-record-agents-hosts, SRV-state-stores-contract-pair
+// Verifies: SEC-tls13-transports-bounded, SRV-fleet-record-agents-hosts
+// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn sigterm_shuts_the_server_down_gracefully() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -110,8 +111,9 @@ fn sigterm_shuts_the_server_down_gracefully() {
         "the server ended with {status:?} instead of shutting down"
     );
 
-    // Started on an empty data_dir, the Server laid out every directory of PKG-versions-high-water-mark-floor §23,
-    // each owner-only, with the file of its lock (SRV-one-server-per-data-dir), and nothing else.
+    // Started on an empty data_dir, the Server laid out every directory of
+    // PKG-versions-high-water-mark-floor §23, each owner-only, with the file of its lock
+    // (SRV-one-server-per-data-dir), and nothing else.
     let data = dir.path().join("data");
     let mut found: Vec<String> = std::fs::read_dir(&data)
         .expect("the data directory")

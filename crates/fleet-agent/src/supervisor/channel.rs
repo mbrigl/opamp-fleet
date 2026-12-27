@@ -189,8 +189,9 @@ impl Captured {
 /// directories of the Supervisors one apply purges, all of them together and reaching the service
 /// included: as long as a program has to end when the Client's connection closes. However many
 /// Supervisors are purged and however much the process account wrote, a purge that
-/// outlasts it leaves an orphan, as one the Client cannot delete does (CLT-supervisor-set-and-log-level §14), and
-/// the Client's management goes on (CLT-service-accounts-sysusers-network §17).
+/// outlasts it leaves an orphan, as one the Client cannot delete does
+/// (CLT-supervisor-set-and-log-level §14), and the Client's management goes on
+/// (CLT-service-accounts-sysusers-network §17).
 pub(crate) const PURGE_ANSWER: Duration = CLOSE_GRACE;
 
 /// What the Client asks of the second service.
@@ -469,8 +470,8 @@ pub enum Served {
 /// `supervisor run --agents <socket> --client-uid <uid>`: the second service
 /// (CLT-service-accounts-sysusers-network), until
 /// `SIGTERM` or `SIGINT`, or until a self-update leaves it behind. `SIGHUP` is ignored, as the
-/// Client ignores it (CLT-installed-service-and-layout §18): its default disposition would end the service and leave
-/// its programs running.
+/// Client ignores it (CLT-installed-service-and-layout §18): its default disposition would end the
+/// service and leave its programs running.
 ///
 /// # Errors
 /// Returns an error when the service is dumpable or traced (on Linux), runs as root, `client_uid`
@@ -4555,8 +4556,8 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 
-    /// A start too large for one message fails alone, with `InvalidInput`: the connection, and every
-    /// program it runs, carries on.
+    /// A start too large for one message fails alone, with `InvalidInput`: the connection, and
+    /// every program it runs, carries on.
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_start_too_large_for_a_message_fails_alone() {

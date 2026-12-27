@@ -1,4 +1,5 @@
-//! Cross-platform service lifecycle over the `service-manager` crate (CLT-installed-service-and-layout).
+//! Cross-platform service lifecycle over the `service-manager` crate
+//! (CLT-installed-service-and-layout).
 //!
 //! `service-manager` targets the platform's native manager (systemd, launchd, Windows SCM) behind
 //! one API. This module wraps it in the project's vocabulary. There is **one service per build**
@@ -59,8 +60,9 @@ use self::systemd::{
 };
 pub use self::systemd::{agents_unit, systemd_unit, AGENTS_STOP_TIMEOUT_SECS};
 
-/// Restart after a failure, never after a clean stop (CLT-installed-service-and-layout) — with a delay so a Client that
-/// fails at startup does not spin, and no retry limit so a host recovers however long it takes.
+/// Restart after a failure, never after a clean stop (CLT-installed-service-and-layout) — with a
+/// delay so a Client that fails at startup does not spin, and no retry limit so a host recovers
+/// however long it takes.
 const RESTART_POLICY: RestartPolicy = RestartPolicy::OnFailure {
     delay_secs: Some(RESTART_DELAY_SECS),
     max_retries: None,
@@ -159,9 +161,9 @@ pub fn check_roots_apart(roots: &[&Path], socket: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The name a human reads where the platform has somewhere to put one (CLT-installed-service-and-layout): the Windows
-/// services list. systemd shows the unit name as its `Description`, and a launchd job *is* its
-/// label — neither has a second name to give.
+/// The name a human reads where the platform has somewhere to put one
+/// (CLT-installed-service-and-layout): the Windows services list. systemd shows the unit name as
+/// its `Description`, and a launchd job *is* its label — neither has a second name to give.
 #[must_use]
 pub fn display_name() -> &'static str {
     PRODUCT_TITLE
@@ -173,7 +175,8 @@ pub fn display_name() -> &'static str {
 ///
 /// This column answers "what is this?", so it says what the program does rather than repeating the
 /// display name beside it. Windows is the only platform with somewhere to put it — systemd shows
-/// the unit name as its `Description` and a launchd job has no such field at all (CLT-installed-service-and-layout).
+/// the unit name as its `Description` and a launchd job has no such field at all
+/// (CLT-installed-service-and-layout).
 pub const WINDOWS_DESCRIPTION: &str =
     "Places this machine under OpAMP management: connects to a Server, supervises the Agents \
      configured for this host, and updates them and itself from packages the Server offers.";
@@ -235,8 +238,9 @@ pub struct InstallSpec {
     pub level: ServiceLevel,
     /// The program to run: the layout's `current` pointer, never a version directory directly.
     pub program: PathBuf,
-    /// Absolute path of the TOML configuration file (SRV-configuration-toml-and-environment) the unit carries. The unit holds
-    /// the *path*, never the configuration itself — one source of truth.
+    /// Absolute path of the TOML configuration file (SRV-configuration-toml-and-environment) the
+    /// unit carries. The unit holds the *path*, never the configuration itself — one source of
+    /// truth.
     pub config_path: PathBuf,
     /// Absolute state directory baked into the unit (a service's working directory is `/` or
     /// `System32`; relative paths would be meaningless).
@@ -282,9 +286,9 @@ pub struct Agents {
 /// marker is what routes into the Windows SCM dispatcher; it is ignored on Unix.
 ///
 /// Both paths are absolute and both are baked in, which is what makes an upgrade a re-registration
-/// rather than a migration (CLT-installed-service-and-layout §13): the program path and the rest of the unit are
-/// rewritten from the version that registers, and the configuration, identity and state stay
-/// where they are.
+/// rather than a migration (CLT-installed-service-and-layout §13): the program path and the rest of
+/// the unit are rewritten from the version that registers, and the configuration, identity and
+/// state stay where they are.
 ///
 /// Where a process account is registered, the line also names the second service's socket and the
 /// process account's uid: that is how the running Client learns that it starts every Managed
@@ -333,9 +337,9 @@ fn agents_args(agents: &Agents) -> Vec<OsString> {
 }
 
 /// Register the service running `spec.program`, **including** the failure recovery
-/// that makes CLT-installed-service-and-layout's restart-on-failure real on every platform. On Windows that is a second
-/// step against the SCM, because `service-manager` silently drops the policy there; on systemd and
-/// launchd the manager has already written it.
+/// that makes CLT-installed-service-and-layout's restart-on-failure real on every platform. On
+/// Windows that is a second step against the SCM, because `service-manager` silently drops the
+/// policy there; on systemd and launchd the manager has already written it.
 ///
 /// # Errors
 /// Returns an error if the manager rejects the install (commonly: not running as
@@ -407,8 +411,9 @@ fn install_service(spec: &InstallSpec) -> Result<(), String> {
             // logon account through `windows_config`.
             username: spec.run_as.clone(),
             working_directory: None,
-            // The Client is file-configured (SRV-configuration-toml-and-environment): the unit carries the config path in the
-            // arguments above, never settings as environment variables.
+            // The Client is file-configured (SRV-configuration-toml-and-environment): the unit
+            // carries the config path in the arguments above, never settings as environment
+            // variables.
             environment: None,
             autostart: true,
             // Restart only on a crash, never after an explicit stop — what lets a future updater
@@ -493,9 +498,10 @@ fn install_agents(spec: &InstallSpec, agents: &Agents) -> Result<(), String> {
 /// (`own_unit`) a system unit of the Client's own text (CLT-service-accounts-sysusers-network §7);
 /// under launchd the plist
 /// the crate renders, as it renders the Client's: `UserName` naming the process account,
-/// `KeepAlive` with `SuccessfulExit` false for the restart policy of CLT-installed-service-and-layout §17,
-/// `RunAtLoad`, and `Disabled`, which keeps the install from starting it until `service start`.
-/// It names no `ExitTimeOut`: launchd's default outlasts the service's own stop of its programs.
+/// `KeepAlive` with `SuccessfulExit` false for the restart policy of
+/// CLT-installed-service-and-layout §17, `RunAtLoad`, and `Disabled`, which keeps the install from
+/// starting it until `service start`. It names no `ExitTimeOut`: launchd's default outlasts the
+/// service's own stop of its programs.
 fn agents_install_ctx(
     spec: &InstallSpec,
     agents: &Agents,
@@ -642,12 +648,12 @@ fn agents_registered(level: ServiceLevel) -> bool {
             .is_ok_and(|status| status != ServiceStatus::NotInstalled);
 }
 
-/// The state directory the system registration of this service carries (CLT-installed-service-and-layout §14): the
-/// value after `--state-dir` in the command line the Client wrote — `ExecStart=` of the systemd
-/// unit, `ProgramArguments` of the launchd plist, the binary path name the SCM holds. Read from
-/// what the Client wrote, never a drop-in and never the manager's loaded state, and only an
-/// administrator can change any of them. `None` at user scope, where no registration exists, and
-/// where it names no absolute `--state-dir`.
+/// The state directory the system registration of this service carries
+/// (CLT-installed-service-and-layout §14): the value after `--state-dir` in the command line the
+/// Client wrote — `ExecStart=` of the systemd unit, `ProgramArguments` of the launchd plist, the
+/// binary path name the SCM holds. Read from what the Client wrote, never a drop-in and never the
+/// manager's loaded state, and only an administrator can change any of them. `None` at user scope,
+/// where no registration exists, and where it names no absolute `--state-dir`.
 ///
 /// # Errors
 /// Returns an error if the registration exists and cannot be read.
@@ -1768,8 +1774,9 @@ impl NativeService {
 /// state directory live (CLT-installed-service-and-layout §11).
 ///
 /// One level named after the product, and no level below it: a second installation is a second
-/// build (CLT-installed-service-and-layout §9), so there is nothing for a deeper level to distinguish. `--data-root`
-/// overrides it, `--root` collapses both halves into one directory, and no path is ever fixed.
+/// build (CLT-installed-service-and-layout §9), so there is nothing for a deeper level to
+/// distinguish. `--data-root` overrides it, `--root` collapses both halves into one directory, and
+/// no path is ever fixed.
 ///
 /// # Errors
 /// Returns an error if the platform's base directory cannot be determined from the environment.
@@ -1780,12 +1787,12 @@ pub fn default_root(level: ServiceLevel) -> Result<PathBuf, String> {
 /// The default root of the executable layout — `versions/` and the `current` pointer — for a
 /// scope.
 ///
-/// **Linux at system scope is the only place this differs from the data root** (CLT-installed-service-and-layout §12).
-/// A binary staged under `/var/lib` carries the SELinux type `var_lib_t`, which systemd may
-/// never execute: the service would register cleanly and then die at its first start with
-/// `status=203/EXEC` on every enforcing host (Fedora, RHEL, SUSE 16). The layout therefore lives
-/// under `/opt`, whose `usr_t` label is an entrypoint type systemd runs third-party services from,
-/// and which every version the self-update stages later inherits.
+/// **Linux at system scope is the only place this differs from the data root**
+/// (CLT-installed-service-and-layout §12). A binary staged under `/var/lib` carries the SELinux
+/// type `var_lib_t`, which systemd may never execute: the service would register cleanly and then
+/// die at its first start with `status=203/EXEC` on every enforcing host (Fedora, RHEL, SUSE 16).
+/// The layout therefore lives under `/opt`, whose `usr_t` label is an entrypoint type systemd runs
+/// third-party services from, and which every version the self-update stages later inherits.
 ///
 /// Everywhere else — macOS, Windows, and every user scope — layout and data share
 /// [`default_root`]. Windows does not split even under the MSI: `Program Files` holds the
@@ -1803,7 +1810,8 @@ pub fn default_layout_root(level: ServiceLevel) -> Result<PathBuf, String> {
     default_root(level)
 }
 
-/// `<base>/<PRODUCT_NAME>` — one level, named after the product (CLT-installed-service-and-layout §11).
+/// `<base>/<PRODUCT_NAME>` — one level, named after the product
+/// (CLT-installed-service-and-layout §11).
 fn per_product(base: PathBuf) -> PathBuf {
     base.join(PRODUCT_NAME)
 }
@@ -2627,9 +2635,10 @@ mod tests {
         assert_eq!(state_dir_of(words(&["--state-dir", "state"])), None);
     }
 
-    /// Linux at system scope is the *only* split (CLT-installed-service-and-layout §12). Windows keeps one root
-    /// however it was installed, because a layout the daemon rewrites cannot live in the tree the
-    /// installer owns — see CLT-installed-service-and-layout §12 and the `--run-as` hand-over.
+    /// Linux at system scope is the *only* split (CLT-installed-service-and-layout §12). Windows
+    /// keeps one root however it was installed, because a layout the daemon rewrites cannot live in
+    /// the tree the installer owns — see CLT-installed-service-and-layout §12 and the `--run-as`
+    /// hand-over.
     /// Verifies: CLT-installed-service-and-layout
     #[cfg(any(target_os = "macos", windows))]
     #[test]
@@ -2980,7 +2989,8 @@ mod tests {
     /// A path the purge cannot remove is named, everything else is removed all the same, and the
     /// command fails (CLT-install-uninstall-scripts §26).
     /// On Unix a directory without write permission keeps its entry; on Windows a file held open
-    /// without delete sharing stays. Root may delete regardless, so the check needs another account.
+    /// without delete sharing stays. Root may delete regardless, so the check needs another
+    /// account.
     /// Verifies: CLT-install-uninstall-scripts
     #[test]
     fn a_path_the_purge_cannot_remove_is_named_and_fails_the_command() {

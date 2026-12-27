@@ -1,4 +1,5 @@
-//! An answer of GitHub's API that `opamp-fleetctl package fetch` reads (OPS-operator-program-fleetctl):
+//! An answer of GitHub's API that `opamp-fleetctl package fetch` reads
+//! (OPS-operator-program-fleetctl):
 //! a tag listing, whose tags name the versions offered, or a release object, whose asset names name
 //! the platforms fetched. Every platform read out of an asset name is canonical. Verifies: Q-2
 #![no_main]

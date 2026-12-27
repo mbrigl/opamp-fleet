@@ -1,5 +1,5 @@
-//! The plain-HTTP transport end to end (SEC-tls13-transports-bounded): protobuf in, protobuf out, gzip accepted, the
-//! config offer gated by the hash comparison.
+//! The plain-HTTP transport end to end (SEC-tls13-transports-bounded): protobuf in, protobuf out,
+//! gzip accepted, the config offer gated by the hash comparison.
 
 mod support;
 
@@ -62,8 +62,8 @@ async fn a_report_is_answered_and_the_agent_appears_in_the_fleet() {
     )
     .expect("json");
     assert_eq!(agents.as_array().expect("array").len(), 1);
-    // Type and name are two columns now (CLT-client-measures): `service_name` is what kind of Agent this is,
-    // `service_instance_name` is which one.
+    // Type and name are two columns now (CLT-client-measures): `service_name` is what kind of Agent
+    // this is, `service_instance_name` is which one.
     assert_eq!(agents[0]["service_name"], support::AGENT_TYPE);
     assert_eq!(agents[0]["service_instance_name"], "itest");
     assert_eq!(agents[0]["transport"], "http");

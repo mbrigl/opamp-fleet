@@ -22,12 +22,14 @@ struct CertificateView {
     /// On a renewal, the certificate it renewed.
     #[serde(skip_serializing_if = "Option::is_none")]
     predecessor: Option<CertificateRef>,
-    /// The host it was issued to (SEC-enrolment-bootstrap-or-token §17); absent on one an operator provisioned.
+    /// The host it was issued to (SEC-enrolment-bootstrap-or-token §17); absent on one an operator
+    /// provisioned.
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<String>,
 }
 
-/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17, SRV-fleet-record-agents-hosts).
+/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17,
+/// SRV-fleet-record-agents-hosts).
 #[derive(Serialize, ToSchema)]
 struct HostView {
     host: String,
@@ -40,21 +42,22 @@ struct HostView {
     instance_uids: Vec<String>,
     /// How many valid certificates it holds — at most three.
     certificates: usize,
-    /// The subject values of the client certificate it was issued (SRV-fleet-record-agents-hosts §15), which the
-    /// Agents arriving over it directly carry as `fleet.host.*`.
+    /// The subject values of the client certificate it was issued
+    /// (SRV-fleet-record-agents-hosts §15), which the Agents arriving over it directly carry as
+    /// `fleet.host.*`.
     subject: HostSubject,
     /// When its enrolment was approved, in milliseconds since the Unix epoch; absent for a Host a
     /// provisioned certificate made at its first report.
     #[serde(skip_serializing_if = "Option::is_none")]
     approved_ms: Option<u64>,
-    /// The Agents whose record names it as the Host they last arrived over (SRV-fleet-record-agents-hosts §16) —
-    /// for a Gateway, the Agents behind it.
+    /// The Agents whose record names it as the Host they last arrived over
+    /// (SRV-fleet-record-agents-hosts §16) — for a Gateway, the Agents behind it.
     agents: Vec<HostAgent>,
 }
 
-/// The subject values a Host carries (SRV-fleet-record-agents-hosts §15), or a bootstrap certificate carries into
-/// the host certificate an approval issues (CLT-modes-and-gateway-bounds §23); an empty one is
-/// absent from the certificate.
+/// The subject values a Host carries (SRV-fleet-record-agents-hosts §15), or a bootstrap
+/// certificate carries into the host certificate an approval issues
+/// (CLT-modes-and-gateway-bounds §23); an empty one is absent from the certificate.
 #[derive(Serialize, ToSchema)]
 pub(super) struct HostSubject {
     /// `C`, as `fleet.host.country`.
@@ -547,8 +550,8 @@ pub(super) async fn revoke(
     match outcome {
         Ok(entry) => {
             info!(revocation = %entry.id, "revoked");
-            // A revoked bootstrap certificate's PKCS#12 file goes before the answer (SRV-state-stores-contract-pair §11);
-            // the download refuses it either way.
+            // A revoked bootstrap certificate's PKCS#12 file goes before the answer
+            // (SRV-state-stores-contract-pair §11); the download refuses it either way.
             let crate::trust::revocation::Revoked::Certificate {
                 authority,
                 issuers,
@@ -556,8 +559,8 @@ pub(super) async fn revoke(
             } = &entry.revoked;
             let mut withdrawn = 0;
             if authority == "bootstrap" {
-                // The requests it carried wait no longer, on every instance (SEC-admission-bootstrap-ca-optional §28);
-                // approving one is refused either way.
+                // The requests it carried wait no longer, on every instance
+                // (SEC-admission-bootstrap-ca-optional §28); approving one is refused either way.
                 withdrawn = state.withdraw_revoked(issuers, serial);
             }
             // Written before anything after the revocation can fail: the revocation is made.

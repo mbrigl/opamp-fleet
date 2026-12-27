@@ -1,7 +1,7 @@
-//! How one `[[supervisor]]` block is read (CLT-plugins-act-through-the-core): the plugin its `type` selects, the
-//! program it runs, the Agent type it presents and the timings it keeps — the rules the supervision
-//! core applies to every kind alike, apart from the registry that knows the kinds and from
-//! anything that touches the disk.
+//! How one `[[supervisor]]` block is read (CLT-plugins-act-through-the-core): the plugin its `type`
+//! selects, the program it runs, the Agent type it presents and the timings it keeps — the rules
+//! the supervision core applies to every kind alike, apart from the registry that knows the kinds
+//! and from anything that touches the disk.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -16,19 +16,21 @@ pub struct Resolved<'a> {
     pub plugin: &'a dyn Plugin,
     pub settings: toml::Table,
     pub program: Program,
-    /// Where the program sits inside a package tree (PKG-signed-packages-and-delivery); `None` for a single file.
+    /// Where the program sits inside a package tree (PKG-signed-packages-and-delivery); `None` for
+    /// a single file.
     pub program_path: Option<PathBuf>,
     pub service_name: String,
     pub timing: Timing,
 }
 
-/// Reads a block the one way both [`validate_block`](super::validate_block) and [`start_supervisor`](super::start_supervisor) read it, touching
-/// nothing on disk.
+/// Reads a block the one way both [`validate_block`](super::validate_block) and
+/// [`start_supervisor`](super::start_supervisor) read it, touching nothing on disk.
 ///
 /// What the core resolves — the program, the Agent type, the Endpoint port and the timings — is
 /// checked here, so a Server-delivered set carrying a value its kind supplies is refused before a
-/// running process is touched (CLT-supervisor-set-and-log-level), exactly as a bad plugin setting is. So is a name whose
-/// directory would be one of the Client's own ([`ClientConfig::check_supervisor_dir`]).
+/// running process is touched (CLT-supervisor-set-and-log-level), exactly as a bad plugin setting
+/// is. So is a name whose directory would be one of the Client's own
+/// ([`ClientConfig::check_supervisor_dir`]).
 pub fn resolve<'a>(
     config: &ClientConfig,
     block: &SupervisorBlock,
@@ -89,10 +91,10 @@ pub fn find_plugin<'a>(
         })
 }
 
-/// Takes the program key out of the block's settings and resolves it (CLT-plugins-act-through-the-core) — the
-/// path rule belongs to the core, so no plugin can resolve its program differently. Returns the
-/// remaining plugin settings, the resolved program, and where the program sits inside a package
-/// tree, if it does.
+/// Takes the program key out of the block's settings and resolves it
+/// (CLT-plugins-act-through-the-core) — the path rule belongs to the core, so no plugin can resolve
+/// its program differently. Returns the remaining plugin settings, the resolved program, and where
+/// the program sits inside a package tree, if it does.
 pub fn take_program(
     config: &ClientConfig,
     block: &SupervisorBlock,
@@ -103,7 +105,8 @@ pub fn take_program(
     let named = settings.remove(key);
     let program_name = match (named, plugin.defaults().program) {
         // A wrapped kind knows its program, so writing it is naming a value this Client computes
-        // (CLT-plugins-act-through-the-core §20) — refused with what supplies it now, never quietly overridden.
+        // (CLT-plugins-act-through-the-core §20) — refused with what supplies it now, never quietly
+        // overridden.
         (Some(_), Some(derived)) => {
             return Err(format!(
                 "supervisor {:?}: `{key}` is no longer a supervisor key for type {:?} — the kind \
@@ -136,9 +139,9 @@ pub fn take_program(
     Ok((settings, program, program_path))
 }
 
-/// Where the program sits inside a package tree (PKG-signed-packages-and-delivery): the block's answer, or the one the kind
-/// knows (CLT-plugins-act-through-the-core). A kind that knows it refuses a block that states it, for the reason
-/// [`take_program`] refuses a program name.
+/// Where the program sits inside a package tree (PKG-signed-packages-and-delivery): the block's
+/// answer, or the one the kind knows (CLT-plugins-act-through-the-core). A kind that knows it
+/// refuses a block that states it, for the reason [`take_program`] refuses a program name.
 ///
 /// # Errors
 /// Returns an error when a block states a `program_path` its kind already supplies.
@@ -219,12 +222,13 @@ pub struct Timing {
     pub retain_previous: Duration,
 }
 
-/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-client-measures): the
-/// kind's, the block's, else the program's file name.
+/// The Agent type this Supervisor presents, whatever its Managed Process reports
+/// (CLT-client-measures): the kind's, the block's, else the program's file name.
 ///
 /// The file-name fallback is what the operator already wrote in this very block; it is read from
 /// configuration and never parsed out of a program's output, where a name has no grammar to
-/// recognise it by. A kind that states its type refuses a block that restates it (CLT-plugins-act-through-the-core).
+/// recognise it by. A kind that states its type refuses a block that restates it
+/// (CLT-plugins-act-through-the-core).
 pub fn effective_service_name(
     block: &SupervisorBlock,
     plugin: &dyn Plugin,

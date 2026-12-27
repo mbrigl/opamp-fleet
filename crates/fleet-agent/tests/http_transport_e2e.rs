@@ -1,6 +1,6 @@
-//! End to end over **plain HTTP polling** (SEC-tls13-transports-bounded) — the same two things `e2e.rs` and
-//! `packages_e2e.rs` prove over a WebSocket: a Configuration rollout is applied, and a signed
-//! package is downloaded, verified, swapped and reported `Installed`.
+//! End to end over **plain HTTP polling** (SEC-tls13-transports-bounded) — the same two things
+//! `e2e.rs` and `packages_e2e.rs` prove over a WebSocket: a Configuration rollout is applied, and a
+//! signed package is downloaded, verified, swapped and reported `Installed`.
 //!
 //! Both transports feed the same Agent state machine and differ only in how bytes travel, which is
 //! exactly why this file has to exist: every other end-to-end test in this crate dials `ws://`, so
@@ -26,11 +26,11 @@ use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 /// Puts a Package into a ring aimed at the Agent type it is built for, and hands back the ring's
-/// name. Aim belongs to the Deployment now (PKG-signed-packages-and-delivery): a Package reaches nobody by itself, so a
-/// test that wants one delivered has to say which ring the host is in — which is the model.
-/// The same, recording the artifact's signature on the ring — where a signature lives since
-/// PKG-signed-packages-and-delivery. A Client with `[packages] verification_key` set refuses an unsigned artifact, so the
-/// ring is what has to carry it.
+/// name. Aim belongs to the Deployment now (PKG-signed-packages-and-delivery): a Package reaches
+/// nobody by itself, so a test that wants one delivered has to say which ring the host is in —
+/// which is the model. The same, recording the artifact's signature on the ring — where a signature
+/// lives since PKG-signed-packages-and-delivery. A Client with `[packages] verification_key` set
+/// refuses an unsigned artifact, so the ring is what has to carry it.
 fn ring_holding_signed(
     state: &fleet_server::fleet::AppState,
     id: &fleet_server::domain::packages::PackageId,
@@ -263,8 +263,9 @@ async fn a_package_rollout_reaches_a_polling_client() {
     common::wait_until("the package to be reported Installed", || {
         let snapshot = state.snapshot();
         let agent = view(&snapshot, "myagent")?;
-        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9), and this block states none — so it
-        // is the program's file name, `managed-agent`, not the Supervisor's own name `myagent`.
+        // The wire name is the Agent type (PKG-signed-packages-and-delivery §9), and this block
+        // states none — so it is the program's file name, `managed-agent`, not the Supervisor's own
+        // name `myagent`.
         let package = agent.packages.iter().find(|p| p.name == "managed-agent")?;
         (package.status == "Installed" && package.version == "2.0.0").then_some(())
     })

@@ -1,8 +1,9 @@
-//! Packages in the fleet (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor): the Package Sets, their entries and signatures the
-//! Operator plane writes, the upload limit of the store, the offer of a Package to an Agent and of
-//! an artifact to a Host, and the Packages a Deployment holds. Its entry points are methods of
-//! `AppState`. `PackageOffering`, a part of the state, stands in the module root, which names no
-//! context (SRV-groups-ranked-stores-behind-ports).
+//! Packages in the fleet (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor):
+//! the Package Sets, their entries and signatures the Operator plane writes, the upload limit of
+//! the store, the offer of a Package to an Agent and of an artifact to a Host, and the Packages a
+//! Deployment holds. Its entry points are methods of `AppState`. `PackageOffering`, a part of the
+//! state, stands in the module root, which names no context
+//! (SRV-groups-ranked-stores-behind-ports).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -29,20 +30,23 @@ fn pins_removal(record: &AgentRecord, name: &str, agent_type: &str) -> bool {
 
 impl AppState {
     /// The total bytes of stored package artifacts right now, or `0` when package delivery is not
-    /// configured. What the upload route checks against [`max_total_package_bytes`](Self::max_total_package_bytes).
+    /// configured. What the upload route checks against
+    /// [`max_total_package_bytes`](Self::max_total_package_bytes).
     pub fn stored_package_bytes(&self) -> u64 {
         self.packages
             .as_ref()
             .map_or(0, |p| p.store().total_bytes())
     }
 
-    /// Whether the package store takes another upload at all (PKG-signed-packages-and-delivery): one already at its
-    /// ceiling, counting the uploads still arriving, takes nothing more. Asked before an upload is
-    /// streamed, so a gibibyte that would only be rejected is never read. The upload's bytes are
-    /// counted through the answer as they arrive, and no longer once it is dropped.
+    /// Whether the package store takes another upload at all (PKG-signed-packages-and-delivery):
+    /// one already at its ceiling, counting the uploads still arriving, takes nothing more. Asked
+    /// before an upload is streamed, so a gibibyte that would only be rejected is never read. The
+    /// upload's bytes are counted through the answer as they arrive, and no longer once it is
+    /// dropped.
     ///
     /// # Errors
-    /// [`StoreFull::AtLimit`] when the store is at or past [`max_total_package_bytes`](Self::max_total_package_bytes).
+    /// [`StoreFull::AtLimit`] when the store is at or past
+    /// [`max_total_package_bytes`](Self::max_total_package_bytes).
     pub fn admit_upload(&self) -> Result<UploadReservation<'_>, StoreFull> {
         let limit = self.max_total_package_bytes;
         let stored = self.stored_package_bytes();
@@ -56,9 +60,9 @@ impl AppState {
         })
     }
 
-    /// The package offer for one Agent, composed from its **assignments** (SRV-deployments-and-pinned-rollouts), or `None`
-    /// when it cannot accept packages, is assigned nothing it fits, or the aggregate hash it last
-    /// reported already matches what it is assigned.
+    /// The package offer for one Agent, composed from its **assignments**
+    /// (SRV-deployments-and-pinned-rollouts), or `None` when it cannot accept packages, is assigned
+    /// nothing it fits, or the aggregate hash it last reported already matches what it is assigned.
     ///
     /// Both the offer and the aggregate are computed over *this Agent's* assignments: comparing
     /// against a fleet-wide aggregate would re-offer, on every exchange, packages this Agent is
@@ -93,11 +97,11 @@ impl AppState {
         offering.store.offer_for_assigned(assigned, description)
     }
 
-    /// Whether a certificate naming `host` may fetch the artifact `(id, platform)` from the download
-    /// route (PKG-signed-packages-and-delivery): it is offered to an Agent the host speaks for. The offer's own test
-    /// decides (PKG-signed-packages-and-delivery §35), for each such Agent — the `instance_uid`s bound to the host, or
-    /// every Agent for a host marked as a Gateway. Nothing is offered without package delivery or a
-    /// host register.
+    /// Whether a certificate naming `host` may fetch the artifact `(id, platform)` from the
+    /// download route (PKG-signed-packages-and-delivery): it is offered to an Agent the host speaks
+    /// for. The offer's own test decides (PKG-signed-packages-and-delivery §35), for each such
+    /// Agent — the `instance_uid`s bound to the host, or every Agent for a host marked as a
+    /// Gateway. Nothing is offered without package delivery or a host register.
     ///
     /// The package store and the host register are read first and released before the fleet is
     /// locked: no two of those locks are held together here.
@@ -166,12 +170,14 @@ impl AppState {
     }
 
     /// Why this Agent is **proposed** nothing: more than one Deployment claims it, and an Agent
-    /// belongs to at most one (PKG-signed-packages-and-delivery §28). `None` when nothing is wrong. Every Agent can
-    /// be in conflict, since a Deployment carries Configurations as well as Packages (SRV-deployments-and-pinned-rollouts).
+    /// belongs to at most one (PKG-signed-packages-and-delivery §28). `None` when nothing is wrong.
+    /// Every Agent can be in conflict, since a Deployment carries Configurations as well as
+    /// Packages (SRV-deployments-and-pinned-rollouts).
     ///
     /// A conflict takes the *candidate* away and never a standing assignment: an Agent already
     /// rolled out to keeps its offer, because nothing distributes or un-distributes by itself
-    /// (SRV-deployments-and-pinned-rollouts). Creating an overlapping channel must not withdraw anything from a running host.
+    /// (SRV-deployments-and-pinned-rollouts). Creating an overlapping channel must not withdraw
+    /// anything from a running host.
     ///
     /// `claim` is what [`deployment_for`](crate::domain::deployments::deployment_for) answered for
     /// this Agent — `Ok(None)` when package delivery, which arms the Deployments, is not
@@ -194,10 +200,10 @@ impl AppState {
     }
 
     /// Whether any Agent's assignment references this Package — the gate that makes an assigned
-    /// Package's bytes immutable (SRV-deployments-and-pinned-rollouts §13). The Agent store answers it (SRV-state-stores-contract-pair §2);
-    /// the fleet lock keeps a rollout of this Server from pinning it meanwhile. A
-    /// store that other Servers write too refuses the write again from the stored assignments, in
-    /// the act that writes.
+    /// Package's bytes immutable (SRV-deployments-and-pinned-rollouts §13). The Agent store answers
+    /// it (SRV-state-stores-contract-pair §2); the fleet lock keeps a rollout of this Server from
+    /// pinning it meanwhile. A store that other Servers write too refuses the write again from the
+    /// stored assignments, in the act that writes.
     fn package_set_assigned(&self, id: &PackageId) -> bool {
         let _fleet = self.fleet.lock().expect("fleet lock");
         self.agent_store.pinning(Pin::Package(id)) > 0
@@ -206,8 +212,8 @@ impl AppState {
     /// How many stored assignments pin `pin`, as the refusal before a deletion counts them: this
     /// Server's count where it is the store's one writer. On a store other Servers write too, its
     /// count of an Agent it does not hold may be stale after another instance re-released or
-    /// forgot it, so it refuses nothing from it, and leaves the refusal to the act, which counts the
-    /// stored assignments again in its own transaction.
+    /// forgot it, so it refuses nothing from it, and leaves the refusal to the act, which counts
+    /// the stored assignments again in its own transaction.
     pub(super) fn pinning(&self, pin: Pin<'_>) -> usize {
         if self.agent_store.is_shared() {
             return 0;
@@ -215,11 +221,12 @@ impl AppState {
         self.agent_store.pinning(pin)
     }
 
-    /// Puts a Package into a channel (PKG-signed-packages-and-delivery §25). Not gated: adding one for an Agent type
-    /// the channel does not hold surfaces as waiting on the Agents of that type, and replacing the
-    /// one it holds is how a rollout proceeds — an Agent already rolled out to keeps the Package
-    /// its assignment pins until the next act. A store that other Servers write too reads the
-    /// Package in the act that adds it, so one deleted through another instance is `Missing`.
+    /// Puts a Package into a channel (PKG-signed-packages-and-delivery §25). Not gated: adding one
+    /// for an Agent type the channel does not hold surfaces as waiting on the Agents of that type,
+    /// and replacing the one it holds is how a rollout proceeds — an Agent already rolled out to
+    /// keeps the Package its assignment pins until the next act. A store that other Servers write
+    /// too reads the Package in the act that adds it, so one deleted through another instance is
+    /// `Missing`.
     ///
     /// A Package for an Agent type the channel marked for removal ends the mark, and the removals
     /// pinned through the channel for that type with it (PKG-uninstall-explicit-until-put-back §7):
@@ -333,8 +340,8 @@ impl AppState {
     }
 
     /// Takes a Package out of a channel. Not gated: nothing a Deployment holds is frozen
-    /// (SRV-deployments-and-pinned-rollouts §11) — an assignment pins the Package itself, so an Agent already released
-    /// keeps its offer until the next press.
+    /// (SRV-deployments-and-pinned-rollouts §11) — an assignment pins the Package itself, so an
+    /// Agent already released keeps its offer until the next press.
     pub fn remove_deployment_package(
         &self,
         name: &str,
@@ -365,7 +372,8 @@ impl AppState {
             .map_err(|e| PackageError::refused(Refusal::NotFound, e))
     }
 
-    /// The refusal every write to an assigned Package answers with (SRV-deployments-and-pinned-rollouts §13).
+    /// The refusal every write to an assigned Package answers with
+    /// (SRV-deployments-and-pinned-rollouts §13).
     fn refuse_if_assigned(&self, id: &PackageId) -> Result<(), PackageError> {
         if self.package_set_assigned(id) {
             return Err(crate::domain::packages::assigned(id));
@@ -373,18 +381,18 @@ impl AppState {
         Ok(())
     }
 
-    /// Creates a Package (PKG-signed-packages-and-delivery). **Nothing is distributed** (SRV-deployments-and-pinned-rollouts), and there is nothing
-    /// to update: a Package is its identity and its entries, so creating one that exists is the
-    /// same request arriving twice.
+    /// Creates a Package (PKG-signed-packages-and-delivery). **Nothing is distributed**
+    /// (SRV-deployments-and-pinned-rollouts), and there is nothing to update: a Package is its
+    /// identity and its entries, so creating one that exists is the same request arriving twice.
     pub fn create_package_set(&self, id: &PackageId) -> Result<(), PackageError> {
         self.packages_for_a_route()?.create(id)?;
         info!(package = %id, "package stored — nothing distributed");
         Ok(())
     }
 
-    /// Stores one streamed upload as an entry of a Package (PKG-signed-packages-and-delivery, SRV-state-stores-contract-pair). Refused while the
-    /// Package is assigned to an Agent (SRV-deployments-and-pinned-rollouts §13); no push, because saving never
-    /// distributes.
+    /// Stores one streamed upload as an entry of a Package (PKG-signed-packages-and-delivery,
+    /// SRV-state-stores-contract-pair). Refused while the Package is assigned to an Agent
+    /// (SRV-deployments-and-pinned-rollouts §13); no push, because saving never distributes.
     pub fn put_package_entry(
         &self,
         id: &PackageId,
@@ -399,17 +407,18 @@ impl AppState {
     }
 
     /// Whether an upload for one entry of `id` may begin: the Package exists and is not assigned
-    /// to an Agent (SRV-deployments-and-pinned-rollouts §13), so a refused upload is refused before its bytes are
-    /// streamed.
+    /// to an Agent (SRV-deployments-and-pinned-rollouts §13), so a refused upload is refused before
+    /// its bytes are streamed.
     pub fn check_package_upload(&self, id: &PackageId) -> Result<(), PackageError> {
         self.refuse_if_assigned(id)?;
         self.packages_for_a_route()?.writable(id)
     }
 
-    /// Writes the operator's signature onto one entry of a Package (PKG-signed-packages-and-delivery), and answers what the
-    /// Server found when it checked it. Refused while the Package is assigned to an Agent, like
-    /// any other write to its entries (SRV-deployments-and-pinned-rollouts §13): the re-offer gate does not cover the
-    /// signature, so one changed under a standing offer would never reach the Agent.
+    /// Writes the operator's signature onto one entry of a Package
+    /// (PKG-signed-packages-and-delivery), and answers what the Server found when it checked it.
+    /// Refused while the Package is assigned to an Agent, like any other write to its entries
+    /// (SRV-deployments-and-pinned-rollouts §13): the re-offer gate does not cover the signature,
+    /// so one changed under a standing offer would never reach the Agent.
     pub fn put_package_entry_signature(
         &self,
         id: &PackageId,
@@ -454,8 +463,9 @@ impl AppState {
         Ok(state)
     }
 
-    /// Takes one entry's signature away (PKG-signed-packages-and-delivery); `Ok(false)` when it carries none. Refused
-    /// while the Package is assigned to an Agent (SRV-deployments-and-pinned-rollouts §13).
+    /// Takes one entry's signature away (PKG-signed-packages-and-delivery); `Ok(false)` when it
+    /// carries none. Refused while the Package is assigned to an Agent
+    /// (SRV-deployments-and-pinned-rollouts §13).
     pub fn remove_package_entry_signature(
         &self,
         id: &PackageId,
@@ -486,10 +496,11 @@ impl AppState {
         Ok(deleted)
     }
 
-    /// Deletes a Package (SRV-deployments-and-pinned-rollouts §12); `Ok(false)` when none of that identity exists.
-    /// **Refused while any Agent's assignment pins it** — the message says how many — because a
-    /// deletion must not change what a running Agent receives. A deleted Package leaves every
-    /// Deployment that held it. Nothing is uninstalled either way (PKG-signed-packages-and-delivery).
+    /// Deletes a Package (SRV-deployments-and-pinned-rollouts §12); `Ok(false)` when none of that
+    /// identity exists. **Refused while any Agent's assignment pins it** — the message says how
+    /// many — because a deletion must not change what a running Agent receives. A deleted Package
+    /// leaves every Deployment that held it. Nothing is uninstalled either way
+    /// (PKG-signed-packages-and-delivery).
     ///
     /// The fleet lock is held across the check and the delete, so a rollout of this Server cannot
     /// pin it in between; a store that other Servers write too counts the stored assignments again
@@ -532,7 +543,8 @@ impl AppState {
     }
 }
 
-/// Why the package store refuses an upload: its whole-store ceiling (PKG-signed-packages-and-delivery).
+/// Why the package store refuses an upload: its whole-store ceiling
+/// (PKG-signed-packages-and-delivery).
 #[derive(Debug, PartialEq, Eq)]
 pub enum StoreFull {
     /// The store is already at its ceiling.
@@ -654,9 +666,9 @@ mod tests {
         assert_eq!(kinds, [Some(Refusal::NotFound); 7]);
     }
 
-    /// The whole-store ceiling (PKG-signed-packages-and-delivery), decided without a request: a store at its limit takes
-    /// no upload, an artifact is refused when it would take the store past it, and an upload still
-    /// arriving counts until it is dropped.
+    /// The whole-store ceiling (PKG-signed-packages-and-delivery), decided without a request: a
+    /// store at its limit takes no upload, an artifact is refused when it would take the store past
+    /// it, and an upload still arriving counts until it is dropped.
     #[test]
     fn the_package_store_ceiling_admits_up_to_its_limit() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -779,9 +791,10 @@ mod tests {
         );
     }
 
-    /// The offer and the download agree on the capability half of the test (PKG-signed-packages-and-delivery §35): an
-    /// Agent that does not declare `AcceptsPackages` is offered nothing, and its host may fetch
-    /// nothing through it, although its assignment names a signed Package that fits it.
+    /// The offer and the download agree on the capability half of the test
+    /// (PKG-signed-packages-and-delivery §35): an Agent that does not declare `AcceptsPackages` is
+    /// offered nothing, and its host may fetch nothing through it, although its assignment names a
+    /// signed Package that fits it.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn an_agent_that_accepts_no_packages_is_neither_offered_nor_fetched_for() {

@@ -37,8 +37,8 @@ const ARCH_ALIASES: &[(&str, &str)] = &[
 ///
 /// One table for both ends, because they are two halves of one comparison: the Client writes this
 /// value into its `os.type` attribute and the Server matches an artifact's platform against it
-/// (PKG-signed-packages-and-delivery). Two tables that disagreed would not fail — they would offer a host the wrong binary,
-/// or none, and say nothing.
+/// (PKG-signed-packages-and-delivery). Two tables that disagreed would not fail — they would offer
+/// a host the wrong binary, or none, and say nothing.
 #[must_use]
 pub fn canonical_os(raw: &str) -> &str {
     canonical(raw, OS_ALIASES)

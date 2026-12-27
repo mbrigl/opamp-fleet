@@ -11,7 +11,8 @@
 
 use std::io::Read;
 
-/// The blob port (SRV-state-stores-contract-pair §13). A hash is the lowercase hex SHA-256 of the bytes.
+/// The blob port (SRV-state-stores-contract-pair §13). A hash is the lowercase hex SHA-256 of the
+/// bytes.
 pub trait BlobStore: Send + Sync {
     /// Stores the bytes `bytes` yields, hashing them on the way, and answers their hash and size.
     /// Bytes already stored are stored once. A stream that fails stores nothing.

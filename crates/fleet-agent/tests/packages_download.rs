@@ -1,8 +1,8 @@
-//! The artifact download (PKG-signed-packages-and-delivery): a Server cannot make the Client fill its staging
-//! filesystem before the content hash — which comes only after the whole stream lands — can reject
-//! the body. The cap is enforced both from an over-large `Content-Length` up front and, for a
-//! chunked response that advertises none, while the bytes stream in. And the download goes to this
-//! Client's own Server origin and nowhere else (PKG-signed-packages-and-delivery §51).
+//! The artifact download (PKG-signed-packages-and-delivery): a Server cannot make the Client fill
+//! its staging filesystem before the content hash — which comes only after the whole stream lands —
+//! can reject the body. The cap is enforced both from an over-large `Content-Length` up front and,
+//! for a chunked response that advertises none, while the bytes stream in. And the download goes to
+//! this Client's own Server origin and nowhere else (PKG-signed-packages-and-delivery §51).
 
 #[path = "../../hivevm-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
@@ -23,8 +23,8 @@ use futures_util::stream;
 /// The listener is bound first so the routes can name the address they redirect to: the
 /// cross-origin case needs a second origin on the same process, and `127.0.0.1` versus `[::1]` is
 /// one — one port, a different host in the URL, which is exactly what the origin rule compares.
-/// Both are loopback literals, the one place a download may be plaintext (PKG-signed-packages-and-delivery). The Client's
-/// Server origin is `127.0.0.1`.
+/// Both are loopback literals, the one place a download may be plaintext
+/// (PKG-signed-packages-and-delivery). The Client's Server origin is `127.0.0.1`.
 async fn spawn() -> SocketAddr {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
     hivevm_tls::install_ring_provider();
@@ -200,9 +200,9 @@ async fn a_body_within_the_ceiling_streams_through_to_verification() {
     );
 }
 
-/// A redirect that stays on the Server's origin is followed (PKG-signed-packages-and-delivery §51). Reaching the
-/// artifact (and then failing only on the deliberately wrong content hash) proves the redirect was
-/// followed, not refused.
+/// A redirect that stays on the Server's origin is followed (PKG-signed-packages-and-delivery §51).
+/// Reaching the artifact (and then failing only on the deliberately wrong content hash) proves the
+/// redirect was followed, not refused.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_download_follows_a_redirect_within_the_servers_origin() {
@@ -224,9 +224,10 @@ async fn a_download_follows_a_redirect_within_the_servers_origin() {
 }
 
 /// The Baseline: *"The Agent SHOULD include the HTTP headers provided in the headers field for the
-/// GET request."* They go to the Server's own origin, the only place a download goes (PKG-signed-packages-and-delivery).
-/// Reaching the content-hash check (which then fails on the deliberately wrong hash) is what proves
-/// the header travelled; without it the same call fails with `401 Unauthorized`.
+/// GET request."* They go to the Server's own origin, the only place a download goes
+/// (PKG-signed-packages-and-delivery). Reaching the content-hash check (which then fails on the
+/// deliberately wrong hash) is what proves the header travelled; without it the same call fails
+/// with `401 Unauthorized`.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_download_carries_the_headers_the_offer_named() {
@@ -269,8 +270,8 @@ async fn a_download_without_the_headers_is_refused_by_a_guarded_source() {
 
 /// A redirect to another origin is refused before that origin is asked, so neither the offered
 /// header nor anything else reaches it: the download fails naming the origin it pointed at
-/// (PKG-signed-packages-and-delivery §51). The other origin here refuses anything carrying the header, so a leak
-/// would surface as `401` rather than as this refusal.
+/// (PKG-signed-packages-and-delivery §51). The other origin here refuses anything carrying the
+/// header, so a leak would surface as `401` rather than as this refusal.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_redirect_to_another_origin_is_refused_and_carries_no_header_there() {
@@ -352,9 +353,9 @@ async fn an_unusable_offered_header_fails_the_download_by_name() {
 }
 
 /// The staging directory is kept owner-only, so the verified artifact cannot be swapped for another
-/// between the hash check and the installer re-opening it (TOCTOU). It starts deliberately wide here
-/// and must be narrowed; the hardening happens before a byte is written, so even a failing download
-/// leaves it owner-only.
+/// between the hash check and the installer re-opening it (TOCTOU). It starts deliberately wide
+/// here and must be narrowed; the hardening happens before a byte is written, so even a failing
+/// download leaves it owner-only.
 /// Verifies: PKG-signed-packages-and-delivery
 #[cfg(unix)]
 #[tokio::test]

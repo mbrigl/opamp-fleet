@@ -1,4 +1,5 @@
-//! Mutual TLS, enrolment and the CSR flow, end to end over the real listener (SEC-admission-bootstrap-ca-optional).
+//! Mutual TLS, enrolment and the CSR flow, end to end over the real listener
+//! (SEC-admission-bootstrap-ca-optional).
 //!
 //! What these cover is the part that cannot be unit-tested: the handshake actually carrying a
 //! client certificate into the OpAMP route, and the admission rule that the certificate is the
@@ -179,13 +180,17 @@ struct Setup<'a> {
     clock: Option<Arc<dyn fleet_server::domain::time::Clock>>,
     /// Package delivery over an empty store (PKG-signed-packages-and-delivery).
     packages: bool,
-    /// The bootstrap CA's key on the Server, which then issues bootstrap certificates (SEC-enrolment-bootstrap-or-token).
+    /// The bootstrap CA's key on the Server, which then issues bootstrap certificates
+    /// (SEC-enrolment-bootstrap-or-token).
     issue_bootstrap: bool,
-    /// The CA of `[rest.tls]`: the Operator plane then serves a certificate it issued (SEC-tls13-transports-bounded).
+    /// The CA of `[rest.tls]`: the Operator plane then serves a certificate it issued
+    /// (SEC-tls13-transports-bounded).
     operator_pki: Option<&'a Pki>,
-    /// `[enrolment] max_pending_per_bootstrap` (SEC-enrolment-bootstrap-or-token); its default when `None`.
+    /// `[enrolment] max_pending_per_bootstrap` (SEC-enrolment-bootstrap-or-token); its default when
+    /// `None`.
     max_pending_per_bootstrap: Option<usize>,
-    /// The floor of each Agent type (PKG-versions-high-water-mark-floor), kept in the data directory.
+    /// The floor of each Agent type (PKG-versions-high-water-mark-floor), kept in the data
+    /// directory.
     floors: bool,
     /// The Agent records' store, opened on the data directory; the filesystem's when `None`.
     agents: Option<OpenAgents>,
@@ -242,9 +247,9 @@ struct Served {
     config_dir: std::path::PathBuf,
 }
 
-/// Serves both planes over TLS on ephemeral ports (SEC-tls13-transports-bounded), the Agent plane requiring a client
-/// certificate in the handshake (SEC-admission-bootstrap-ca-optional) and the Operator plane asking for none, exactly as the
-/// binary builds them.
+/// Serves both planes over TLS on ephemeral ports (SEC-tls13-transports-bounded), the Agent plane
+/// requiring a client certificate in the handshake (SEC-admission-bootstrap-ca-optional) and the
+/// Operator plane asking for none, exactly as the binary builds them.
 async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     // Before anything a test builds: a reqwest or rustls client made without a process provider
     // panics, and which test reaches that first depends on the order the tests run in.
@@ -558,7 +563,8 @@ fn bootstrap_files(served: &Served, serial: &str) -> Vec<String> {
 /// The password the tests issue bootstrap certificates under.
 const BOOTSTRAP_PASSWORD: &str = "a password of the operator";
 
-/// The customer and the site every bootstrap certificate names (SEC-enrolment-bootstrap-or-token §1).
+/// The customer and the site every bootstrap certificate names
+/// (SEC-enrolment-bootstrap-or-token §1).
 fn customer_and_site() -> serde_json::Value {
     serde_json::json!({ "organization": "Kunde GmbH", "organizational_unit": "Werk Nord" })
 }
@@ -618,9 +624,10 @@ async fn post(
 
 /// The handshake half: a peer without a certificate, or with one from a CA the Server does not
 /// trust, never reaches the Agent plane — neither the OpAMP endpoint nor the package download —
-/// while the Operator plane on its own listener serves a browser that presents none (SEC-tls13-transports-bounded,
-/// SEC-admission-bootstrap-ca-optional).
-/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-tls13-transports-bounded, PKG-signed-packages-and-delivery, G-17
+/// while the Operator plane on its own listener serves a browser that presents none
+/// (SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional).
+/// Verifies: SEC-admission-bootstrap-ca-optional, SEC-tls13-transports-bounded
+/// Verifies: PKG-signed-packages-and-delivery, G-17
 #[tokio::test]
 async fn a_client_certificate_is_required_in_the_handshake_on_the_agent_plane() {
     let pki = Pki::new();
@@ -967,7 +974,8 @@ async fn decode(response: reqwest::Response) -> ServerToAgent {
 
 /// A bootstrap certificate opens nothing outside an enrolment window: the handshake passes, and
 /// the endpoint answers `503` — the handshake proved the certificate, so it is no failure
-/// (SRV-state-stores-contract-pair §8, SEC-enrolment-bootstrap-or-token §14, and SEC-admission-bootstrap-ca-optional §19).
+/// (SRV-state-stores-contract-pair §8, SEC-enrolment-bootstrap-or-token §14, and
+/// SEC-admission-bootstrap-ca-optional §19).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_bootstrap_certificate_is_refused_outside_an_enrolment_window() {
@@ -996,7 +1004,8 @@ async fn a_bootstrap_certificate_is_refused_outside_an_enrolment_window() {
 /// The whole enrolment: an operator opens the window, the host's request waits in the queue without
 /// becoming an Agent, an operator approves it, and the host is handed its certificate. A bootstrap
 /// certificate never reaches the package download, and the standing offer the fleet's members get
-/// never reaches an enrolling host (SEC-admission-bootstrap-ca-optional §4 and §18, SRV-state-stores-contract-pair §8 and SEC-enrolment-bootstrap-or-token §14 and §16).
+/// never reaches an enrolling host (SEC-admission-bootstrap-ca-optional §4 and §18,
+/// SRV-state-stores-contract-pair §8 and SEC-enrolment-bootstrap-or-token §14 and §16).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn an_enrolment_request_waits_for_an_operator_and_is_issued_on_approval() {
@@ -1161,7 +1170,8 @@ async fn a_rejected_request_is_refused_and_closing_the_window_shuts_enrolment() 
 }
 
 /// A peer address that fails admission too often — a revoked certificate retried — is answered
-/// `429` with `Retry-After`, a valid certificate from the same address included (SEC-admission-bootstrap-ca-optional §19).
+/// `429` with `Retry-After`, a valid certificate from the same address included
+/// (SEC-admission-bootstrap-ca-optional §19).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn repeated_failures_from_one_address_are_throttled() {
@@ -1203,7 +1213,8 @@ async fn repeated_failures_from_one_address_are_throttled() {
 }
 
 /// A bootstrap CA must be told apart from the client CA by its subject, so one that shares a
-/// subject with it is refused when the Server builds its TLS material (SEC-admission-bootstrap-ca-optional §17).
+/// subject with it is refused when the Server builds its TLS material
+/// (SEC-admission-bootstrap-ca-optional §17).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[test]
 fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
@@ -1661,7 +1672,8 @@ async fn a_certificate_whose_facts_do_not_read_is_refused_on_both_routes() {
 
 /// A revoked certificate is refused on plain HTTP, on the WebSocket upgrade and on the download,
 /// without a challenge and without saying it was revoked; revoking it through the REST API lists
-/// it, and lifting it admits the certificate again (SEC-admission-bootstrap-ca-optional §27, §30 and §31).
+/// it, and lifting it admits the certificate again (SEC-admission-bootstrap-ca-optional §27, §30
+/// and §31).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_revoked_certificate_is_refused_on_both_transports_and_the_download() {
@@ -2002,7 +2014,8 @@ async fn a_revocation_closes_the_session_it_concerns_and_no_other() {
     exchange(&mut kept, &kept_uid).await;
 }
 
-/// A session ends when the certificate that admitted it expires (SEC-admission-bootstrap-ca-optional §33).
+/// A session ends when the certificate that admitted it expires
+/// (SEC-admission-bootstrap-ca-optional §33).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_session_is_closed_when_its_certificate_expires() {
@@ -2273,7 +2286,8 @@ async fn a_kept_alive_connection_reaches_the_download_no_further_once_its_certif
 }
 
 /// A certificate renewed before its predecessor was revoked is revoked with it: the register
-/// records the presented certificate as the issued one's predecessor (SEC-admission-bootstrap-ca-optional §26 and §28 and SRV-state-stores-contract-pair §9).
+/// records the presented certificate as the issued one's predecessor
+/// (SEC-admission-bootstrap-ca-optional §26 and §28 and SRV-state-stores-contract-pair §9).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_revocation_reaches_a_certificate_renewed_before_it() {
@@ -2337,7 +2351,8 @@ async fn a_revocation_reaches_a_certificate_renewed_before_it() {
 }
 
 /// A renewal of a certificate an operator provisioned names a host of its own; the operator
-/// sees the host, what it speaks for, and can mark it as a Gateway (SEC-enrolment-bootstrap-or-token §17).
+/// sees the host, what it speaks for, and can mark it as a Gateway
+/// (SEC-enrolment-bootstrap-or-token §17).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn an_operator_sees_each_host_and_can_mark_a_gateway() {
@@ -2798,7 +2813,8 @@ async fn a_csr_claiming_its_own_instance_uid_is_signed() {
     assert!(reply.connection_settings.is_some(), "signed");
 }
 
-/// The regression guard: this project's own Client claims nothing (SEC-admission-bootstrap-ca-optional §25).
+/// The regression guard: this project's own Client claims nothing
+/// (SEC-admission-bootstrap-ca-optional §25).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_csr_claiming_nothing_is_signed_as_before() {
@@ -2853,7 +2869,8 @@ async fn an_enrolment_csr_claiming_another_instance_uid_never_reaches_the_queue(
 }
 
 /// The issuer is named by its role, so a CA whose subject has several parts — and a comma inside
-/// one — is revoked as simply as any other; a role the Server does not have is refused (SEC-admission-bootstrap-ca-optional §27).
+/// one — is revoked as simply as any other; a role the Server does not have is refused
+/// (SEC-admission-bootstrap-ca-optional §27).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn a_revocation_names_its_issuer_by_role_whatever_the_issuer_is_called() {
@@ -4315,7 +4332,8 @@ async fn one_bootstrap_certificate_holds_at_most_its_share_of_the_queue() {
 /// Each `Unavailable` this Server sends carries the `instance_uid` of the message it answers — the
 /// field the Client and a Gateway route a reply by: the rate limit's, the Agent-record ceiling's, a
 /// CSR held back for its record, the full enrolment queue and the closed enrolment window.
-/// Verifies: SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional, SEC-audit-records-chained
+/// Verifies: SEC-tls13-transports-bounded, SEC-admission-bootstrap-ca-optional
+/// Verifies: SEC-audit-records-chained
 #[tokio::test]
 async fn every_unavailable_reply_names_the_agent_it_answers() {
     let names_its_agent = |reply: &ServerToAgent, uid: &InstanceUid, case: &str| {
@@ -4442,8 +4460,9 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
                 bootstrap_subject: String::new(),
                 carried: Ok(fleet_server::trust::revocation::SubjectValues::default()),
                 bootstrap_fingerprint: String::new(),
-                // One bootstrap certificate holds a quarter of the queue at most (SEC-enrolment-bootstrap-or-token): the
-                // fillers come with one each, so they fill it all.
+                // One bootstrap certificate holds a quarter of the queue at most
+                // (SEC-enrolment-bootstrap-or-token): the fillers come with one each, so they fill
+                // it all.
                 bootstrap: fleet_server::trust::revocation::CertId {
                     issuer: String::new(),
                     serial: format!("{n:x}"),
@@ -4493,7 +4512,7 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
     names_its_agent(&reply, &uid, "the closed enrolment window");
 }
 
-// ---- A host fetches only what is offered to its own Agents (PKG-signed-packages-and-delivery) ----
+// ---- A host fetches only what is offered to its own Agents (PKG-signed-packages-and-delivery)
 
 /// The Agent type the delivery tests release.
 const OTELCOL: &str = "otelcol";
@@ -4645,8 +4664,8 @@ async fn answer(response: reqwest::Response) -> (u16, Vec<(String, Vec<u8>)>, Ve
 }
 
 /// The same request is answered byte for byte alike whether the store holds nothing under it,
-/// holds only an unsigned entry (PKG-signed-packages-and-delivery), holds an artifact released to nobody, or holds one
-/// released to another host's Agent.
+/// holds only an unsigned entry (PKG-signed-packages-and-delivery), holds an artifact released to
+/// nobody, or holds one released to another host's Agent.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn an_artifact_not_offered_and_one_not_held_are_answered_alike() {
@@ -5033,7 +5052,8 @@ async fn a_download_costs_a_token_of_the_hosts_bucket() {
 
 /// A bootstrap certificate the Server issues carries the subject the operator named into the
 /// enrolment queue, is listed until it is revoked by its serial, and once revoked opens nothing
-/// (SEC-enrolment-bootstrap-or-token §1 and §3 and SRV-state-stores-contract-pair §11 and SEC-admission-bootstrap-ca-optional §9).
+/// (SEC-enrolment-bootstrap-or-token §1 and §3 and SRV-state-stores-contract-pair §11 and
+/// SEC-admission-bootstrap-ca-optional §9).
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn an_issued_bootstrap_certificate_enrols_is_listed_and_revoked_by_its_serial() {
@@ -5173,7 +5193,8 @@ async fn an_issued_bootstrap_certificate_enrols_is_listed_and_revoked_by_its_ser
 
 /// A request waits only while the bootstrap certificate it came with stands: revoking that
 /// certificate takes its waiting requests out of the queue, and no approval signs one afterwards —
-/// a CSR is signed only once its certificate has been checked again (SEC-admission-bootstrap-ca-optional §28).
+/// a CSR is signed only once its certificate has been checked again
+/// (SEC-admission-bootstrap-ca-optional §28).
 /// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test]
 async fn revoking_a_bootstrap_certificate_withdraws_the_requests_waiting_with_it() {
@@ -5308,7 +5329,8 @@ async fn a_bootstrap_password_is_at_least_eight_characters() {
 /// Issued with a password, a bootstrap certificate's key is in no answer: the Server keeps a
 /// PKCS#12 file of it under the password and hands it out as often as asked, each download on the
 /// record, until the certificate is revoked — and the file enrols like the pair. The password is
-/// in no file the Server writes (SEC-enrolment-bootstrap-or-token §3 and §5 and SRV-state-stores-contract-pair §11).
+/// in no file the Server writes (SEC-enrolment-bootstrap-or-token §3 and §5 and
+/// SRV-state-stores-contract-pair §11).
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_revoked() {
@@ -5497,7 +5519,8 @@ impl fleet_server::domain::audit::Audit for Refusable {
 
 /// A revoked bootstrap certificate's entry can be deleted, with its PKCS#12 file, and the deletion
 /// is on the record; its revocation stays, so it is still refused. A valid one is not deleted, an
-/// unknown serial is not found, and without an audit record nothing is deleted (SEC-enrolment-bootstrap-or-token §7).
+/// unknown serial is not found, and without an audit record nothing is deleted
+/// (SEC-enrolment-bootstrap-or-token §7).
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn a_revoked_bootstrap_certificate_is_deleted_from_the_list_and_stays_refused() {
@@ -5645,8 +5668,9 @@ async fn a_revoked_bootstrap_certificate_is_deleted_from_the_list_and_stays_refu
 }
 
 /// Without the bootstrap CA's key the Server issues nothing and says why, a request outside the
-/// bounds is refused, and one naming only a customer, a site and a password is issued (SEC-enrolment-bootstrap-or-token §1 and §3,
-/// OPS-operator-program-fleetctl §14 and SEC-admission-bootstrap-ca-optional §17).
+/// bounds is refused, and one naming only a customer, a site and a password is issued
+/// (SEC-enrolment-bootstrap-or-token §1 and §3, OPS-operator-program-fleetctl §14 and
+/// SEC-admission-bootstrap-ca-optional §17).
 /// Verifies: SEC-enrolment-bootstrap-or-token, OPS-operator-program-fleetctl
 #[tokio::test]
 async fn issuing_needs_the_key_and_a_request_within_bounds() {
@@ -5730,7 +5754,8 @@ async fn issuing_needs_the_key_and_a_request_within_bounds() {
 
 /// A bootstrap certificate names a customer and a site and is issued under a password: a
 /// request without `organization`, without `organizational_unit` or without `password` is `400`
-/// naming the field, issues nothing, and no answer ever carries a private key (SEC-enrolment-bootstrap-or-token §1 and §3).
+/// naming the field, issues nothing, and no answer ever carries a private key
+/// (SEC-enrolment-bootstrap-or-token §1 and §3).
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn issuing_without_a_customer_a_site_or_a_password_is_refused_naming_it() {
@@ -5920,7 +5945,8 @@ async fn the_operator_plane_serves_its_own_certificate_and_the_agent_plane_keeps
     assert!(answered.status().is_success(), "{}", answered.status());
 }
 
-// ---- A bootstrap certificate's subject, carried into the host certificate (SEC-enrolment-bootstrap-or-token) ----
+// ---- A bootstrap certificate's subject, carried into the host certificate
+// (SEC-enrolment-bootstrap-or-token)
 
 /// A renewal through its proof — the branch a Gateway-carried renewal takes — carries the values
 /// of the certificate the proof names, not those of the certificate the connection presented.

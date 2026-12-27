@@ -1,11 +1,12 @@
-//! Artifact bytes in one bucket of an S3-compatible object store (SRV-state-stores-contract-pair): the second adapter
-//! behind [`BlobStore`](fleet_server::domain::blobs::BlobStore), beside the filesystem's.
+//! Artifact bytes in one bucket of an S3-compatible object store (SRV-state-stores-contract-pair):
+//! the second adapter behind [`BlobStore`](fleet_server::domain::blobs::BlobStore), beside the
+//! filesystem's.
 //!
 //! The port is synchronous and `object_store` is not, so the adapter bridges inside itself
-//! (SRV-state-stores-contract-pair §13) through a [`Bridge`]: a small Tokio runtime of its own, onto which every
-//! operation is spawned while the calling thread waits on a plain channel. The callers stay as they
-//! are — the upload and the download stream run on blocking threads, the rest on whatever thread
-//! calls.
+//! (SRV-state-stores-contract-pair §13) through a [`Bridge`]: a small Tokio runtime of its own,
+//! onto which every operation is spawned while the calling thread waits on a plain channel. The
+//! callers stay as they are — the upload and the download stream run on blocking threads, the rest
+//! on whatever thread calls.
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
@@ -33,9 +34,9 @@ use crate::stores::bridge::Bridge;
 /// upload holds this much in memory while it is streamed.
 const PART_SIZE: usize = 8 * 1024 * 1024;
 
-/// The only `AWS_*` variables the Server reads (SRV-state-stores-contract-pair §18): those of its platform's
-/// workload identity, each with the setting it feeds. None of them names an endpoint, a bucket, a
-/// region or whether plaintext is allowed.
+/// The only `AWS_*` variables the Server reads (SRV-state-stores-contract-pair §18): those of its
+/// platform's workload identity, each with the setting it feeds. None of them names an endpoint, a
+/// bucket, a region or whether plaintext is allowed.
 const WORKLOAD_IDENTITY: [(&str, AmazonS3ConfigKey); 5] = [
     (
         "AWS_WEB_IDENTITY_TOKEN_FILE",
@@ -57,8 +58,9 @@ const WORKLOAD_IDENTITY: [(&str, AmazonS3ConfigKey); 5] = [
     ),
 ];
 
-/// How long an S3 request may wait (SRV-state-stores-contract-pair §17), so a store that stops answering fails the
-/// one call that needs it instead of holding it — and whatever lock its caller holds — forever.
+/// How long an S3 request may wait (SRV-state-stores-contract-pair §17), so a store that stops
+/// answering fails the one call that needs it instead of holding it — and whatever lock its caller
+/// holds — forever.
 #[derive(Clone, Copy, Debug)]
 struct Limits {
     /// A connection, TLS included.
@@ -104,7 +106,8 @@ pub enum Uploader {
 pub type LiveLeases = Arc<dyn Fn() -> Result<HashSet<String>, String> + Send + Sync>;
 
 /// One object per blob at `<prefix>blobs/<sha256>`, an upload in progress at
-/// `<prefix>staging/<lease>/<random>`, and no key outside `<prefix>` (SRV-state-stores-contract-pair §16).
+/// `<prefix>staging/<lease>/<random>`, and no key outside `<prefix>`
+/// (SRV-state-stores-contract-pair §16).
 #[derive(Clone)]
 pub struct S3BlobStore {
     store: Arc<AmazonS3>,
@@ -421,8 +424,8 @@ enum Kind {
 
 impl BlobStore for S3BlobStore {
     /// The upload goes to a staging key; once its hash is known it is copied to its blob's key
-    /// unless that is stored already, and the staging object is deleted (SRV-state-stores-contract-pair §16). A
-    /// stream that fails leaves no object under `blobs/`.
+    /// unless that is stored already, and the staging object is deleted
+    /// (SRV-state-stores-contract-pair §16). A stream that fails leaves no object under `blobs/`.
     fn put(&self, bytes: &mut dyn Read) -> Result<(String, u64), String> {
         let staging = self.staging_key()?;
         let (sha256, size) = self.stage(&staging, bytes)?;
@@ -501,11 +504,11 @@ impl BlobStore for S3BlobStore {
         }
     }
 
-    /// Every blob with its size, from the listing alone: nothing is downloaded (SRV-state-stores-contract-pair §16).
-    /// A staging object is passed over, as it may be an upload another instance is still writing
+    /// Every blob with its size, from the listing alone: nothing is downloaded
+    /// (SRV-state-stores-contract-pair §16). A staging object is passed over, as it may be an
+    /// upload another instance is still writing
     /// ([`clean_staging_with`](S3BlobStore::clean_staging_with) deletes those of leases that are
-    /// not live);
-    /// any other key under `<prefix>` fails, naming it.
+    /// not live); any other key under `<prefix>` fails, naming it.
     fn list(&self) -> Result<Vec<(String, u64)>, String> {
         let store = self.store.clone();
         let root = self.root();
@@ -584,9 +587,9 @@ impl Read for ObjectReader {
     }
 }
 
-/// The S3 client for `config`, with the credentials of SRV-state-stores-contract-pair §18 and the HTTP client of
-/// SRV-state-stores-contract-pair §17. `variable` reads the environment, and is asked for the names of
-/// [`WORKLOAD_IDENTITY`] alone.
+/// The S3 client for `config`, with the credentials of SRV-state-stores-contract-pair §18 and the
+/// HTTP client of SRV-state-stores-contract-pair §17. `variable` reads the environment, and is
+/// asked for the names of [`WORKLOAD_IDENTITY`] alone.
 fn builder(
     config: &S3BlobsConfig,
     variable: &dyn Fn(&str) -> Option<String>,
@@ -628,10 +631,10 @@ fn builder(
 }
 
 /// The HTTP client `object_store` is handed: the project's TLS 1.3, *ring*-only configuration with
-/// the public roots and the optional `ca_file` root (SRV-state-stores-contract-pair §17). Plaintext only where the
-/// client's own options allow it: the loopback endpoint `[blobs.s3]` checked, and the platform's
-/// credential endpoints on their link-local addresses. No proxy and no other setting is taken from
-/// the environment.
+/// the public roots and the optional `ca_file` root (SRV-state-stores-contract-pair §17). Plaintext
+/// only where the client's own options allow it: the loopback endpoint `[blobs.s3]` checked, and
+/// the platform's credential endpoints on their link-local addresses. No proxy and no other setting
+/// is taken from the environment.
 ///
 /// The client is built here, so `object_store`'s own timeouts in its `ClientOptions` never reach
 /// it: the timeouts of [`Limits`] are set on it instead.
@@ -689,10 +692,10 @@ impl HttpConnector for TlsConnector {
     }
 }
 
-/// Copies what the bucket lacks from `data_dir/blobs/` (SRV-state-stores-contract-pair §19): every blob of
-/// `referenced` that `store` does not hold and `dir` does, hashed again on the way — a file whose
-/// content does not match its name fails, naming it — and uploaded as `put` does. Each is logged.
-/// `dir` is only read: removing it is the operator's. Answers how many it uploaded.
+/// Copies what the bucket lacks from `data_dir/blobs/` (SRV-state-stores-contract-pair §19): every
+/// blob of `referenced` that `store` does not hold and `dir` does, hashed again on the way — a file
+/// whose content does not match its name fails, naming it — and uploaded as `put` does. Each is
+/// logged. `dir` is only read: removing it is the operator's. Answers how many it uploaded.
 ///
 /// # Errors
 /// Returns an error naming the file when it cannot be read or does not match its name, or when
@@ -759,8 +762,9 @@ pub(crate) mod tests {
     use super::*;
     use fleet_server::stores::fs::FsBlobStore;
 
-    /// The store the S3 tests run against (SRV-state-stores-contract-pair §20), under a prefix of its own so that
-    /// tests running at once never see each other's keys; `None`, said aloud, where none is named.
+    /// The store the S3 tests run against (SRV-state-stores-contract-pair §20), under a prefix of
+    /// its own so that tests running at once never see each other's keys; `None`, said aloud, where
+    /// none is named.
     pub(crate) fn named_store() -> Option<S3BlobsConfig> {
         let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
         let (Some(endpoint), Some(bucket)) = (
@@ -861,10 +865,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// The blob port's contract, which every store keeps (SRV-state-stores-contract-pair §13): identical bytes are
-    /// one blob named by their hash; what was stored reads back, an upload of several parts and an
-    /// empty one included; `list` names every blob with its size; deleting an absent blob is no
-    /// error; and a stream that fails stores nothing.
+    /// The blob port's contract, which every store keeps (SRV-state-stores-contract-pair §13):
+    /// identical bytes are one blob named by their hash; what was stored reads back, an upload of
+    /// several parts and an empty one included; `list` names every blob with its size; deleting an
+    /// absent blob is no error; and a stream that fails stores nothing.
     fn contract(store: &dyn BlobStore) {
         assert_eq!(store.list().expect("list"), Vec::new(), "starts empty");
         let (artifact, size) = store.put(&mut &b"artifact"[..]).expect("put");
@@ -973,7 +977,8 @@ pub(crate) mod tests {
 
     /// A failed upload leaves nothing under `blobs/`; the listing passes a staging object over, and
     /// with the filesystem record store, which holds no lease, the cleanup at startup deletes every
-    /// one; any other key under the prefix fails startup, naming the key (SRV-state-stores-contract-pair §16).
+    /// one; any other key under the prefix fails startup, naming the key
+    /// (SRV-state-stores-contract-pair §16).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn leftover_staging_objects_go_and_unknown_keys_fail_startup_on_s3() {
@@ -1171,10 +1176,10 @@ pub(crate) mod tests {
         assert!(err.contains(&config.bucket), "{err}");
     }
 
-    /// The copy of SRV-state-stores-contract-pair §19 reads `data_dir/blobs/` and nothing else: a referenced file
-    /// the target lacks is hashed and uploaded, the file stays, a second run copies nothing, and a
-    /// file whose content does not match its name fails, naming it. Run against a filesystem
-    /// target, so it needs no store.
+    /// The copy of SRV-state-stores-contract-pair §19 reads `data_dir/blobs/` and nothing else: a
+    /// referenced file the target lacks is hashed and uploaded, the file stays, a second run copies
+    /// nothing, and a file whose content does not match its name fails, naming it. Run against a
+    /// filesystem target, so it needs no store.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_copy_from_the_filesystem_verifies_each_file_and_leaves_it() {
@@ -1231,7 +1236,8 @@ pub(crate) mod tests {
     }
 
     /// A `ca_file` that holds no certificate fails startup naming the key, as one that cannot be
-    /// read does, rather than leaving the store verified against the public roots alone (SRV-state-stores-contract-pair §17).
+    /// read does, rather than leaving the store verified against the public roots alone
+    /// (SRV-state-stores-contract-pair §17).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_ca_file_without_a_certificate_fails_startup() {
@@ -1252,8 +1258,9 @@ pub(crate) mod tests {
 
     /// `AWS_ENDPOINT`, `AWS_ALLOW_HTTP` and their kin, set in the Server's environment, change
     /// neither the endpoint nor whether plaintext is allowed; the only `AWS_*` variables read are
-    /// those of the workload identity (SRV-state-stores-contract-pair §17 and §18). The environment is the real one
-    /// of a child process, so whatever reads it — this module or the S3 client — is held to it.
+    /// those of the workload identity (SRV-state-stores-contract-pair §17 and §18). The environment
+    /// is the real one of a child process, so whatever reads it — this module or the S3 client — is
+    /// held to it.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn aws_variables_change_neither_the_endpoint_nor_plaintext() {
@@ -1347,8 +1354,8 @@ pub(crate) mod tests {
 
     /// A store that takes the connection and never answers fails the call within the limits —
     /// the silence of each attempt, retried — rather than holding it, and whatever lock its caller
-    /// holds, forever (SRV-state-stores-contract-pair §17). The call is the listing at startup; every request goes
-    /// through the same client. Needs no store.
+    /// holds, forever (SRV-state-stores-contract-pair §17). The call is the listing at startup;
+    /// every request goes through the same client. Needs no store.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_store_that_never_answers_fails_the_call_within_the_limits() {

@@ -38,7 +38,8 @@ pub(crate) struct Upstream<'a> {
     /// until an exchange fails, since the certificate it presents may be one an operator
     /// provisioned rather than a bootstrap certificate.
     pub enrolment_refused: bool,
-    /// The floors this Client keeps and fetches (PKG-versions-high-water-mark-floor §17); `None` while it enrols.
+    /// The floors this Client keeps and fetches (PKG-versions-high-water-mark-floor §17); `None`
+    /// while it enrols.
     pub floors: Option<&'a crate::packages::floors::FloorFile>,
 }
 
@@ -169,17 +170,19 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 /// The Client's own flows after a reply, the same for both transports
 /// (DEV-shared-communication-libraries): what the reply left to do, in one order.
 ///
-/// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
-///    connection; an offer applied in place owes its acknowledgement now.
+/// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP
+///    settings end the connection; an offer applied in place owes its acknowledgement now.
 /// 2. Ask for a certificate, now that the Server's capabilities are known and an offered
 ///    certificate is in force (SEC-admission-bootstrap-ca-optional).
 /// 3. The floors are fetched when they are due — at the first reply, once an hour, and within the
 ///    minute before an offer is decided — and a queued download below its floor is refused
-///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
+///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified
+///    (PKG-signed-packages-and-delivery).
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
-///    package step just owed is the last thing this version says (CLT-self-update-one-lifecycle). It ends the run, so
-///    `AfterReply::End` means exactly this.
-/// 5. The self-Agent's Supervisor set (CLT-supervisor-set-and-log-level), whose retired Agents' goodbyes go out with it.
+///    package step just owed is the last thing this version says (CLT-self-update-one-lifecycle).
+///    It ends the run, so `AfterReply::End` means exactly this.
+/// 5. The self-Agent's Supervisor set (CLT-supervisor-set-and-log-level), whose retired Agents'
+///    goodbyes go out with it.
 ///
 /// While `enrolling` over plain HTTP the request rides the enrolment report instead
 /// (CLT-modes-and-gateway-bounds).
@@ -257,10 +260,11 @@ pub async fn after_reply<S: ReportSink>(
     AfterReply::Continue
 }
 
-/// Downloads, verifies, and applies any package the Engine has queued (PKG-signed-packages-and-delivery). Each is handled
-/// in turn — download and verification are the transport's, the swap is the Supervisor's — and its
-/// outcome (`Installed`/`InstallFailed`) is reported back through the Engine. Returns whether any
-/// package was processed, so the caller flushes the owed status reports.
+/// Downloads, verifies, and applies any package the Engine has queued
+/// (PKG-signed-packages-and-delivery). Each is handled in turn — download and verification are the
+/// transport's, the swap is the Supervisor's — and its outcome (`Installed`/`InstallFailed`) is
+/// reported back through the Engine. Returns whether any package was processed, so the caller
+/// flushes the owed status reports.
 ///
 /// While an artifact is on the wire, interim `Downloading` reports go out through `sink`. A failed
 /// interim report is not fatal: the download continues, and the terminal status is reported by the
@@ -288,7 +292,8 @@ pub async fn process_package_downloads<S: ReportSink>(
         );
         let progress = crate::packages::Progress::default();
         let started = std::time::Instant::now();
-        // The install's trace (CLT-client-measures), opened here because this is where the operation begins:
+        // The install's trace (CLT-client-measures), opened here because this is where the
+        // operation begins:
         // the download and the verification are this task's, the staging and the swap are the
         // Supervisor's, and the span travels to it with the artifact so the two are one trace.
         let span = tracing::info_span!(
@@ -298,9 +303,10 @@ pub async fn process_package_downloads<S: ReportSink>(
             otel.status_code = tracing::field::Empty,
             otel.status_description = tracing::field::Empty,
         );
-        // Each Agent stages into its own directory (CLT-plugins-act-through-the-core), so the Supervisor's install is a
-        // rename beside the download rather than a copy across filesystems. Keyed by the block
-        // name behind the Agent, never by index — the Agent set can change at runtime (CLT-plugins-act-through-the-core).
+        // Each Agent stages into its own directory (CLT-plugins-act-through-the-core), so the
+        // Supervisor's install is a rename beside the download rather than a copy across
+        // filesystems. Keyed by the block name behind the Agent, never by index — the Agent set can
+        // change at runtime (CLT-plugins-act-through-the-core).
         let staging_dir = config.staging_dir_for(engine.block_name(index));
         let download =
             crate::packages::download_and_verify(&package, config, &staging_dir, &progress)
@@ -333,9 +339,9 @@ pub async fn process_package_downloads<S: ReportSink>(
             Ok(staged) => {
                 engine.apply_package(index, staged, version, hash, &span);
                 if engine.restart_for_update() {
-                    // A self-update moved the `current` pointer (CLT-self-update-one-lifecycle). Whatever else was
-                    // queued is moot: this process is about to be replaced, and the caller ends
-                    // the run once the owed `Installing` has gone out.
+                    // A self-update moved the `current` pointer (CLT-self-update-one-lifecycle).
+                    // Whatever else was queued is moot: this process is about to be replaced, and
+                    // the caller ends the run once the owed `Installing` has gone out.
                     break;
                 }
             }
@@ -349,9 +355,9 @@ pub async fn process_package_downloads<S: ReportSink>(
     true
 }
 
-/// Applies the self-Agent's received configuration — its Supervisor set (CLT-supervisor-set-and-log-level) — if one is
-/// pending, and sends the retired Agents' goodbyes through `sink`. Returns whether an apply ran,
-/// so the caller flushes the owed status reports.
+/// Applies the self-Agent's received configuration — its Supervisor set
+/// (CLT-supervisor-set-and-log-level) — if one is pending, and sends the retired Agents' goodbyes
+/// through `sink`. Returns whether an apply ran, so the caller flushes the owed status reports.
 pub async fn process_self_configuration<S: ReportSink>(
     engine: &mut Engine,
     config: &mut ClientConfig,
@@ -385,12 +391,13 @@ pub enum OfferOutcome {
     /// No offer was pending.
     None,
     /// The offer was applied — or refused — in place. The acknowledgement is owed, and the
-    /// connection stays up. A telemetry-only offer always lands here (SEC-connection-settings-never-plaintext §6): no
-    /// destination it names is reached over the OpAMP connection, so there is nothing to reconnect
-    /// for.
+    /// connection stays up. A telemetry-only offer always lands here
+    /// (SEC-connection-settings-never-plaintext §6): no destination it names is reached over the
+    /// OpAMP connection, so there is nothing to reconnect for.
     Applied,
-    /// Verified OpAMP settings took effect (SEC-connection-settings-never-plaintext): the caller drops the connection so the
-    /// runtime re-resolves the effective configuration and reconnects with them.
+    /// Verified OpAMP settings took effect (SEC-connection-settings-never-plaintext): the caller
+    /// drops the connection so the runtime re-resolves the effective configuration and reconnects
+    /// with them.
     Reconnect,
 }
 
@@ -402,23 +409,23 @@ pub enum OfferOutcome {
 /// The order of the steps is load-bearing:
 ///
 /// 1. **The OpAMP half, only when there is one.** It is verified by actually connecting, which is
-///    SEC-connection-settings-never-plaintext's MUST and is scoped to this half alone — the Baseline puts that requirement under
-///    `ConnectionSettingsOffers.opamp` and justifies it by not losing access to the *Server*. A
-///    telemetry destination cannot be proved that way and is not: a receiver that is momentarily
-///    down is not an offer that is wrong.
+///    SEC-connection-settings-never-plaintext's MUST and is scoped to this half alone — the
+///    Baseline puts that requirement under `ConnectionSettingsOffers.opamp` and justifies it by not
+///    losing access to the *Server*. A telemetry destination cannot be proved that way and is not:
+///    a receiver that is momentarily down is not an offer that is wrong.
 /// 2. **Persist, then apply telemetry from what was persisted** — never from the raw offer. An
 ///    offer that says nothing about telemetry — an endpoint move, a heartbeat, a certificate —
 ///    would otherwise compare against `metrics: None, traces: None, logs: None` and
 ///    tear down exporters the Server never mentioned. `merge` is what puts those back. What it no
 ///    longer puts back is a signal left out of an offer that *does* name one: that is a stop, and
 ///    CLT-client-measures is where the difference is decided.
-/// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7). The Baseline hashes all
-///    settings together, so the Agent answers the message, not its parts: a single status whose
-///    `error_message` names everything dropped across both halves.
+/// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7).
+///    The Baseline hashes all settings together, so the Agent answers the message, not its parts: a
+///    single status whose `error_message` names everything dropped across both halves.
 ///
-/// A failed verification of the OpAMP half persists and applies **nothing**, telemetry included, and
-/// reports `FAILED`. Half-applying an offer whose other half was rejected would leave the Server
-/// unable to tell what is running.
+/// A failed verification of the OpAMP half persists and applies **nothing**, telemetry included,
+/// and reports `FAILED`. Half-applying an offer whose other half was rejected would leave the
+/// Server unable to tell what is running.
 pub async fn process_connection_offer(
     engine: &mut Engine,
     config: &ClientConfig,
@@ -428,8 +435,8 @@ pub async fn process_connection_offer(
         return OfferOutcome::None;
     };
     // Opened here rather than on the function, which is called once per exchange and would
-    // otherwise trace every poll that had nothing to do (CLT-client-measures §33). What follows is one
-    // operation with an outcome the Server is told about, which is what a span is for here.
+    // otherwise trace every poll that had nothing to do (CLT-client-measures §33). What follows is
+    // one operation with an outcome the Server is told about, which is what a span is for here.
     //
     // `reconnect` is a field and not a phase: the reconnection itself happens after this returns,
     // in the transport loop that owns the connection, so a span for it here would measure nothing.
@@ -612,7 +619,8 @@ pub async fn run(
         {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
-            // The only end the Client asks for is the self-update restart (CLT-self-update-one-lifecycle).
+            // The only end the Client asks for is the self-update restart
+            // (CLT-self-update-one-lifecycle).
             Ended::End => RunOutcome::RestartForUpdate,
         },
     )
@@ -623,12 +631,13 @@ pub async fn run(
 pub enum RunOutcome {
     /// The operator stopped the Client; processes are down, goodbyes sent.
     Shutdown,
-    /// Verified connection settings took effect (SEC-connection-settings-never-plaintext): the runtime re-resolves the
-    /// effective configuration and reconnects — possibly on the other transport.
+    /// Verified connection settings took effect (SEC-connection-settings-never-plaintext): the
+    /// runtime re-resolves the effective configuration and reconnects — possibly on the other
+    /// transport.
     Reconfigured,
     /// A self-update installed a new version of the Client and moved the `current` pointer
-    /// (CLT-self-update-one-lifecycle). The run ends here and the process exits asking for a restart; what comes back
-    /// up is the new version, which reports the outcome.
+    /// (CLT-self-update-one-lifecycle). The run ends here and the process exits asking for a
+    /// restart; what comes back up is the new version, which reports the outcome.
     RestartForUpdate,
 }
 
@@ -677,10 +686,11 @@ mod tests {
         }
     }
 
-    /// SEC-connection-settings-never-plaintext: an offer carrying only a telemetry destination is applied **in place** — no
-    /// verification by connecting, no reconnect — and acknowledged. Before it, the Client required
-    /// `hivevm-opamp` to be present and dropped this message whole: no `APPLYING`, no status, no
-    /// exporters, and a Server whose hash gate therefore never closed and re-offered for ever.
+    /// SEC-connection-settings-never-plaintext: an offer carrying only a telemetry destination is
+    /// applied **in place** — no verification by connecting, no reconnect — and acknowledged.
+    /// Before it, the Client required `hivevm-opamp` to be present and dropped this message whole:
+    /// no `APPLYING`, no status, no exporters, and a Server whose hash gate therefore never closed
+    /// and re-offered for ever.
     #[tokio::test]
     async fn a_telemetry_only_offer_is_applied_without_reconnecting() {
         hivevm_tls::install_ring_provider();
@@ -735,7 +745,8 @@ mod tests {
         hivevm_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-client-measures).
+        // Cleartext to a public host name: the Baseline's "MAY refuse", taken
+        // (CLT-client-measures).
         engine.handle(&telemetry_only_offer(
             uid,
             "http://collector.example:4318/v1/metrics",
@@ -1094,7 +1105,8 @@ mod tests {
         hivevm_tls::install_ring_provider();
         let artifact = vec![7u8; 3072];
         let content_hash = Sha256::digest(&artifact).to_vec();
-        // Signed with a key of the test's own: a Client takes nothing unsigned (PKG-signed-packages-and-delivery).
+        // Signed with a key of the test's own: a Client takes nothing unsigned
+        // (PKG-signed-packages-and-delivery).
         let keypair = {
             let rng = ring::rand::SystemRandom::new();
             let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).expect("keygen");

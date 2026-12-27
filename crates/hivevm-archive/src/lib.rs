@@ -134,8 +134,8 @@ fn accrue_within(total: &mut u64, member_size: u64, limit: u64) -> Result<(), Ar
 /// The format carries *Windows* attributes. p7zip stashed the Unix `st_mode` in the high 16 bits
 /// and set bit 15 to say it had done so, and 7-Zip on Linux and macOS still writes exactly that
 /// (`Attrib = (a << 16) | FILE_ATTRIBUTE_UNIX_EXTENSION`) while the Windows build does not. Reading
-/// it is how [`list_7z`] spots a symbolic link that the Windows bits alone would not reveal; writing
-/// it is how the packer marks a program executable, so `7z x` yields something that runs.
+/// it is how [`list_7z`] spots a symbolic link that the Windows bits alone would not reveal;
+/// writing it is how the packer marks a program executable, so `7z x` yields something that runs.
 mod unix_attributes {
     /// Bit 15: the high half carries a Unix mode. On Windows the same bit means
     /// `FILE_ATTRIBUTE_INTEGRITY_STREAM`, which is why 7-Zip only ever writes it off Windows.
@@ -1841,7 +1841,8 @@ mod tests {
         assert!(err.contains("decompression bomb"), "{err}");
     }
 
-    // ── Trees (PKG-signed-packages-and-delivery) ────────────────────────────────────────────────────────
+    // ── Trees (PKG-signed-packages-and-delivery)
+    // ────────────────────────────────────────────────────────
 
     /// A release as agents actually ship: the program, the shared objects it loads, and a data
     /// file, all under one version-named directory.
@@ -1890,7 +1891,8 @@ mod tests {
     }
 
     /// The next release renames the wrapper, and the configuration must not have to follow it —
-    /// that drift is what CLT-plugins-act-through-the-core exists to make unspellable, and it applies here too.
+    /// that drift is what CLT-plugins-act-through-the-core exists to make unspellable, and it
+    /// applies here too.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_same_program_path_finds_the_program_under_any_wrapper() {
@@ -2226,8 +2228,9 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dest).expect("read").count(), 0);
     }
 
-    /// The member bound (PKG-signed-packages-and-delivery). An archive of a hundred thousand empty files is not an agent,
-    /// and the count refuses it in the listing pass — before any path is turned into a write.
+    /// The member bound (PKG-signed-packages-and-delivery). An archive of a hundred thousand empty
+    /// files is not an agent, and the count refuses it in the listing pass — before any path is
+    /// turned into a write.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn an_archive_of_too_many_members_is_refused() {
@@ -2347,9 +2350,10 @@ mod tests {
     }
 
     /// Both ways `program_path` can fail to name one member, each answered with what the operator
-    /// needs to fix it — quoted the way the archive spells a member, `/` and all, on every platform.
-    /// The value being written from this message is one string for the whole fleet, so a Windows
-    /// host answering with backslashes would be inviting a configuration that only works there.
+    /// needs to fix it — quoted the way the archive spells a member, `/` and all, on every
+    /// platform. The value being written from this message is one string for the whole fleet, so a
+    /// Windows host answering with backslashes would be inviting a configuration that only works
+    /// there.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn no_match_and_an_ambiguous_match_are_both_refused_by_name() {
@@ -2524,7 +2528,8 @@ mod tests {
         assert!(refused.contains("not an archive"), "{refused}");
     }
 
-    // ── Zip (PKG-signed-packages-and-delivery §62) ──────────────────────────────────────────────────────────
+    // ── Zip (PKG-signed-packages-and-delivery §62)
+    // ──────────────────────────────────────────────────────────
 
     /// Builds a `.zip` holding `members` — (path inside the archive, contents). A name ending in
     /// `/` becomes a directory entry, the way zip spells one.
@@ -2662,8 +2667,9 @@ mod tests {
         assert!(err.contains("LICENSE"), "names what it holds: {err}");
     }
 
-    /// The case PKG-signed-packages-and-delivery §62 adds the format for: a portable zip, taken as published — the
-    /// tree lands whole, directory entries and all, with the member outside counted as skipped.
+    /// The case PKG-signed-packages-and-delivery §62 adds the format for: a portable zip, taken as
+    /// published — the tree lands whole, directory entries and all, with the member outside counted
+    /// as skipped.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_zip_tree_lands_whole_with_the_wrapper_directory_dropped() {

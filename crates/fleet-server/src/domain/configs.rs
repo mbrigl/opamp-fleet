@@ -1,10 +1,11 @@
-//! Named Configurations (SRV-deployments-and-pinned-rollouts): the persistent store, the type fit, and the composition of
-//! each Agent's Remote configuration. A Configuration is content only — a body, the Agent type it
-//! is written for and an optional role — and aims at nobody: a Deployment holds it, and the Deployment's
-//! Selector aims (SRV-deployments-and-pinned-rollouts). Saving is the only content state (SRV-deployments-and-pinned-rollouts) — **a saved Configuration
-//! reaches nobody by itself**. What an Agent is offered is composed from the assignment the
-//! operator's rollout act wrote; the store's part is to keep the saved revision, and to retain
-//! every pinned revision an assignment still references.
+//! Named Configurations (SRV-deployments-and-pinned-rollouts): the persistent store, the type fit,
+//! and the composition of each Agent's Remote configuration. A Configuration is content only — a
+//! body, the Agent type it is written for and an optional role — and aims at nobody: a Deployment
+//! holds it, and the Deployment's Selector aims (SRV-deployments-and-pinned-rollouts). Saving is
+//! the only content state (SRV-deployments-and-pinned-rollouts) — **a saved Configuration reaches
+//! nobody by itself**. What an Agent is offered is composed from the assignment the operator's
+//! rollout act wrote; the store's part is to keep the saved revision, and to retain every pinned
+//! revision an assignment still references.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
@@ -17,32 +18,33 @@ use sha2::{Digest, Sha256};
 /// One revision of a Configuration: everything an operator writes, and everything the fleet can
 /// be offered. The body is the Managed Process's own format — never interpreted here (the
 /// specification forbids abstracting over an agent's configuration language). It carries no
-/// Selector (SRV-deployments-and-pinned-rollouts), and a stored revision that still names one is refused rather than read.
+/// Selector (SRV-deployments-and-pinned-rollouts), and a stored revision that still names one is
+/// refused rather than read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Revision {
     /// The configuration text handed to the Managed Process.
     pub body: String,
-    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map), travelling unchanged to the Agent. Empty
-    /// — the default, and absent from the JSON — means top-level configuration, handled as any
-    /// configuration is. `supplementary` means content the Managed Process reads *by path* rather
-    /// than being configured with: a fragment, a certificate, a rule file. Any other value is
-    /// carried verbatim and treated like `supplementary`; the protocol leaves the vocabulary to the
-    /// Agent type, so nothing here guesses at one it does not know.
+    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map), travelling
+    /// unchanged to the Agent. Empty — the default, and absent from the JSON — means top-level
+    /// configuration, handled as any configuration is. `supplementary` means content the Managed
+    /// Process reads *by path* rather than being configured with: a fragment, a certificate, a rule
+    /// file. Any other value is carried verbatim and treated like `supplementary`; the protocol
+    /// leaves the vocabulary to the Agent type, so nothing here guesses at one it does not know.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub role: String,
-    /// The Agent type this Configuration is written for (SRV-deployments-and-pinned-rollouts §2 and §4), compared raw
-    /// for equality against the `service.name` the Agent reports. It fits the Configuration to the
-    /// Agents of the Deployment that holds it; it never aims. Required: the store refuses a saved
-    /// revision without one ([`check_type`]). It is read as empty when a stored file lacks it, so
-    /// the refusal names the file rather than a parse error.
+    /// The Agent type this Configuration is written for (SRV-deployments-and-pinned-rollouts §2
+    /// and §4), compared raw for equality against the `service.name` the Agent reports. It fits the
+    /// Configuration to the Agents of the Deployment that holds it; it never aims. Required: the
+    /// store refuses a saved revision without one ([`check_type`]). It is read as empty when a
+    /// stored file lacks it, so the refusal names the file rather than a parse error.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub service_name: String,
 }
 
-/// The hash an assignment pins a revision by (SRV-deployments-and-pinned-rollouts): over what the Agent is delivered — body
-/// and role, length-prefixed — never the type, which decides *whom* a revision reaches rather
-/// than what it is.
+/// The hash an assignment pins a revision by (SRV-deployments-and-pinned-rollouts): over what the
+/// Agent is delivered — body and role, length-prefixed — never the type, which decides *whom* a
+/// revision reaches rather than what it is.
 pub fn revision_hash(revision: &Revision) -> String {
     let mut hasher = Sha256::new();
     hasher.update((revision.body.len() as u64).to_le_bytes());
@@ -52,10 +54,10 @@ pub fn revision_hash(revision: &Revision) -> String {
     hex::encode(hasher.finalize())
 }
 
-/// A named Configuration as the store holds it (SRV-deployments-and-pinned-rollouts): the saved revision every `PUT`
-/// writes — the only revision an operator edits — and the retained revisions that per-Agent
-/// assignments pin by content hash. Saving only saves; a revision enters `retained` through a
-/// rollout act and leaves it when no assignment references it any more.
+/// A named Configuration as the store holds it (SRV-deployments-and-pinned-rollouts): the saved
+/// revision every `PUT` writes — the only revision an operator edits — and the retained revisions
+/// that per-Agent assignments pin by content hash. Saving only saves; a revision enters `retained`
+/// through a rollout act and leaves it when no assignment references it any more.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
@@ -71,8 +73,8 @@ pub struct Configuration {
     pub retained: BTreeMap<String, Revision>,
 }
 
-/// The role value this project understands (SRV-configurations-compose-one-map). Every other non-empty value is passed on
-/// unchanged and handled the same way — written, not configured with.
+/// The role value this project understands (SRV-configurations-compose-one-map). Every other
+/// non-empty value is passed on unchanged and handled the same way — written, not configured with.
 pub const ROLE_SUPPLEMENTARY: &str = "supplementary";
 
 /// One composed entry of an Agent's Remote configuration: what becomes one `AgentConfigMap` entry.
@@ -80,7 +82,8 @@ pub const ROLE_SUPPLEMENTARY: &str = "supplementary";
 pub struct ConfigEntry {
     pub name: String,
     pub body: String,
-    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map); empty is top-level configuration.
+    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map); empty is
+    /// top-level configuration.
     pub role: String,
 }
 
@@ -110,12 +113,12 @@ impl DesiredConfig {
             // that gates every push (goal 3) — an ungated role change would never be delivered.
             // An empty role is hashed as nothing at all rather than as an empty field: it means
             // "no role", it goes on the wire unset, and every Configuration that predates
-            // SRV-configurations-compose-one-map has one. Hashing it would move every existing hash on upgrade and restart
-            // every Managed Process in the fleet to deliver a configuration identical to the one
-            // it already runs — the precise opposite of what goal 3 asks. The framing stays
-            // unambiguous: a role is length-prefixed like the other fields, and an omitted one
-            // cannot be mistaken for a following entry, whose own two length-prefixed fields are
-            // always longer than the single field a role would have been.
+            // SRV-configurations-compose-one-map has one. Hashing it would move every existing hash
+            // on upgrade and restart every Managed Process in the fleet to deliver a configuration
+            // identical to the one it already runs — the precise opposite of what goal 3 asks. The
+            // framing stays unambiguous: a role is length-prefixed like the other fields, and an
+            // omitted one cannot be mistaken for a following entry, whose own two length-prefixed
+            // fields are always longer than the single field a role would have been.
             // The type stays out: it decides *whom* an entry reaches, never what the Agent must
             // do with it.
             if !entry.role.is_empty() {
@@ -130,8 +133,8 @@ impl DesiredConfig {
     }
 }
 
-/// Refuses a revision without an Agent type (SRV-deployments-and-pinned-rollouts §2): a Configuration is written for
-/// one type, and content for several is one Configuration per type.
+/// Refuses a revision without an Agent type (SRV-deployments-and-pinned-rollouts §2): a
+/// Configuration is written for one type, and content for several is one Configuration per type.
 ///
 /// # Errors
 /// The refusal, naming `service_name`.
@@ -145,9 +148,9 @@ pub fn check_type(revision: &Revision) -> Result<(), String> {
     Ok(())
 }
 
-/// Does this revision fit this Agent (SRV-deployments-and-pinned-rollouts §4)? Its `service_name` must equal the
-/// `service.name` the Agent reports among its identifying attributes, as every other path reads it
-/// (CLT-client-measures §1) — compared raw, no canonicalisation, because there is no
+/// Does this revision fit this Agent (SRV-deployments-and-pinned-rollouts §4)? Its `service_name`
+/// must equal the `service.name` the Agent reports among its identifying attributes, as every other
+/// path reads it (CLT-client-measures §1) — compared raw, no canonicalisation, because there is no
 /// canonical set of Agent types. An Agent that reports no `service.name` there fits no revision,
 /// and a revision without a type fits no Agent. Whom a Configuration aims at is not asked here: the
 /// Deployment holding it decides.
@@ -161,9 +164,9 @@ pub fn fits(revision: &Revision, description: Option<&AgentDescription>) -> bool
     attributes::agent_type(description) == Some(revision.service_name.as_str())
 }
 
-/// One revision a rollout pins (SRV-deployments-and-pinned-rollouts §6): the Configuration it is of, the hash an
-/// assignment pins it by, and the revision. A rollout adds it by its hash and touches no other
-/// revision of the Configuration.
+/// One revision a rollout pins (SRV-deployments-and-pinned-rollouts §6): the Configuration it is
+/// of, the hash an assignment pins it by, and the revision. A rollout adds it by its hash and
+/// touches no other revision of the Configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pinned {
     pub configuration: String,
@@ -189,11 +192,12 @@ pub trait ConfigBackend: Send + Sync {
     fn save(&self, name: &str, saved: &Revision) -> Result<(), String>;
 
     /// Removes every retained revision of `name` that `referenced` does not name and no stored
-    /// assignment pins, and answers the ones kept (SRV-deployments-and-pinned-rollouts, SRV-state-stores-contract-pair §2). A database
-    /// adapter reckons it in one transaction from the revisions and the assignments it stores,
-    /// holding the Configuration's row against every rollout that pins one of its revisions; the
-    /// filesystem adapter, its only writer, from `referenced`, which the Agent store answered. A
-    /// Configuration the store does not hold keeps nothing.
+    /// assignment pins, and answers the ones kept (SRV-deployments-and-pinned-rollouts,
+    /// SRV-state-stores-contract-pair §2). A database adapter reckons it in one transaction from
+    /// the revisions and the assignments it stores, holding the Configuration's row against every
+    /// rollout that pins one of its revisions; the filesystem adapter, its only writer, from
+    /// `referenced`, which the Agent store answered. A Configuration the store does not hold keeps
+    /// nothing.
     fn collect(
         &self,
         name: &str,
@@ -201,10 +205,10 @@ pub trait ConfigBackend: Send + Sync {
     ) -> Result<BTreeMap<String, Revision>, String>;
 
     /// Deletes one Configuration, its retained revisions with it, unless a stored assignment pins
-    /// it (SRV-deployments-and-pinned-rollouts §12). A database adapter counts the assignments in the transaction that
-    /// deletes, holding the Configuration's row against every rollout that pins one of its
-    /// revisions, so a pin written through another instance refuses it, and takes the
-    /// Configuration out of every Deployment that holds it in the same transaction; the
+    /// it (SRV-deployments-and-pinned-rollouts §12). A database adapter counts the assignments in
+    /// the transaction that deletes, holding the Configuration's row against every rollout that
+    /// pins one of its revisions, so a pin written through another instance refuses it, and takes
+    /// the Configuration out of every Deployment that holds it in the same transaction; the
     /// filesystem adapter, whose one Server asked its Agent store first, deletes, and the fleet
     /// takes it out of the Deployments after.
     fn remove(&self, name: &str) -> Result<Removal, String>;
@@ -221,9 +225,9 @@ pub enum Removal {
     Pinned(usize),
 }
 
-/// The Configuration store: every Configuration and its retained revisions (SRV-deployments-and-pinned-rollouts). The
-/// in-memory map is the single source the control loop reads; the backend exists so a Server
-/// restart does not lose what the fleet should run.
+/// The Configuration store: every Configuration and its retained revisions
+/// (SRV-deployments-and-pinned-rollouts). The in-memory map is the single source the control loop
+/// reads; the backend exists so a Server restart does not lose what the fleet should run.
 pub struct ConfigStore {
     backend: Box<dyn ConfigBackend>,
     configs: RwLock<BTreeMap<String, Configuration>>,
@@ -282,9 +286,10 @@ impl ConfigStore {
             .cloned()
     }
 
-    /// Creates a Configuration or replaces its **saved** revision (SRV-deployments-and-pinned-rollouts): validated,
-    /// persisted in one step — and distributed to nobody. Every retained revision keeps being
-    /// offered untouched to the Agents assigned it, and none is written.
+    /// Creates a Configuration or replaces its **saved** revision
+    /// (SRV-deployments-and-pinned-rollouts): validated, persisted in one step — and distributed to
+    /// nobody. Every retained revision keeps being offered untouched to the Agents assigned it, and
+    /// none is written.
     pub fn put_saved(&self, name: &str, revision: Revision) -> Result<Configuration, String> {
         validate_name(name).map_err(|e| format!("invalid name {name:?}: {e}"))?;
         if revision.body.trim().is_empty() {
@@ -323,7 +328,8 @@ impl ConfigStore {
         })
     }
 
-    /// Pins the saved revision of each of `names` for a rollout (SRV-deployments-and-pinned-rollouts §6, SRV-state-stores-contract-pair §2):
+    /// Pins the saved revision of each of `names` for a rollout
+    /// (SRV-deployments-and-pinned-rollouts §6, SRV-state-stores-contract-pair §2):
     /// hands `write` each one's hash and every revision it pins, under the store's
     /// lock, and makes them the store's — `write` persists them together with the assignments
     /// that pin them. Each pinned revision is handed on, held already or not: another instance
@@ -367,12 +373,13 @@ impl ConfigStore {
     }
 
     /// Drops every retained revision of `name` that `referenced` does not name and no stored
-    /// assignment pins — the collection half of SRV-deployments-and-pinned-rollouts's "the store retains every revision an
-    /// assignment still references" — and holds what the store kept. The caller asks the Agent
-    /// store which revisions its assignments reference (SRV-state-stores-contract-pair §2); a database store
-    /// reckons the rest in its own transaction from the assignments it stores, so a revision
-    /// another instance pinned is kept. A revision left behind by a failed write is harmless and
-    /// collected on the next act, or when the Server next starts.
+    /// assignment pins — the collection half of SRV-deployments-and-pinned-rollouts's "the store
+    /// retains every revision an assignment still references" — and holds what the store kept. The
+    /// caller asks the Agent store which revisions its assignments reference
+    /// (SRV-state-stores-contract-pair §2); a database store reckons the rest in its own
+    /// transaction from the assignments it stores, so a revision another instance pinned is kept. A
+    /// revision left behind by a failed write is harmless and collected on the next act, or when
+    /// the Server next starts.
     pub fn retain_only(&self, name: &str, referenced: &BTreeSet<String>) -> Result<(), String> {
         let mut configs = self.configs.write().expect("configs lock");
         if !configs.contains_key(name) {
@@ -386,7 +393,8 @@ impl ConfigStore {
     }
 
     /// Deletes a Configuration — the saved revision and every retained one — unless a stored
-    /// assignment pins it (SRV-deployments-and-pinned-rollouts §12), which the backend decides in the act that deletes:
+    /// assignment pins it (SRV-deployments-and-pinned-rollouts §12), which the backend decides in
+    /// the act that deletes:
     /// another instance may have pinned it since this one read it. The caller refuses it first
     /// while an assignment it holds pins it.
     ///
@@ -404,10 +412,11 @@ impl ConfigStore {
         Ok(removal)
     }
 
-    /// The candidates a Deployment holding `names` offers one Agent (SRV-deployments-and-pinned-rollouts §9): each of
-    /// those Configurations that exists and whose saved revision fits the Agent's type, as
-    /// name → hash of the saved revision. What a rollout act would pin, and what the fleet view
-    /// diffs against the Agent's assignment to show what is waiting. Never an offer.
+    /// The candidates a Deployment holding `names` offers one Agent
+    /// (SRV-deployments-and-pinned-rollouts §9): each of those Configurations that exists and whose
+    /// saved revision fits the Agent's type, as name → hash of the saved revision. What a rollout
+    /// act would pin, and what the fleet view diffs against the Agent's assignment to show what is
+    /// waiting. Never an offer.
     pub fn candidates_in(
         &self,
         names: &BTreeSet<String>,
@@ -422,11 +431,12 @@ impl ConfigStore {
             .collect()
     }
 
-    /// One Agent's composed Remote configuration, from its assignments (SRV-deployments-and-pinned-rollouts): each assigned
-    /// Configuration's pinned revision as one entry. `None` when the Agent is assigned nothing —
-    /// no offer is made and it keeps running what it already runs (goal 9). An assignment whose
-    /// Configuration or revision is gone composes nothing rather than failing: a pinned
-    /// Configuration cannot be deleted (SRV-deployments-and-pinned-rollouts §12), so the case is a race, not a state.
+    /// One Agent's composed Remote configuration, from its assignments
+    /// (SRV-deployments-and-pinned-rollouts): each assigned Configuration's pinned revision as one
+    /// entry. `None` when the Agent is assigned nothing — no offer is made and it keeps running
+    /// what it already runs (goal 9). An assignment whose Configuration or revision is gone
+    /// composes nothing rather than failing: a pinned Configuration cannot be deleted
+    /// (SRV-deployments-and-pinned-rollouts §12), so the case is a race, not a state.
     pub fn compose(&self, assignments: &BTreeMap<String, String>) -> Option<DesiredConfig> {
         let configs = self.configs.read().expect("configs lock");
         let entries: Vec<ConfigEntry> = assignments
@@ -448,9 +458,10 @@ impl ConfigStore {
     }
 }
 
-/// The CLT-installed-service-and-layout name grammar, applied to Configuration names: they become file names here, wire
-/// config-map keys, and entry files on every Client — including Windows ones, hence the reserved
-/// device names. Kept in sync with the Client's instance-name parser by the shared test corpus.
+/// The CLT-installed-service-and-layout name grammar, applied to Configuration names: they become
+/// file names here, wire config-map keys, and entry files on every Client — including Windows ones,
+/// hence the reserved device names. Kept in sync with the Client's instance-name parser by the
+/// shared test corpus.
 pub fn validate_name(name: &str) -> Result<(), String> {
     const WINDOWS_RESERVED: [&str; 22] = [
         "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
@@ -605,8 +616,8 @@ pub(crate) mod tests {
             .collect()
     }
 
-    /// SRV-deployments-and-pinned-rollouts §4: a revision fits only the Agents of its type. One without a type, which
-    /// the store never holds, fits no Agent at all.
+    /// SRV-deployments-and-pinned-rollouts §4: a revision fits only the Agents of its type. One
+    /// without a type, which the store never holds, fits no Agent at all.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_revision_reaches_only_agents_of_its_type() {
@@ -627,8 +638,8 @@ pub(crate) mod tests {
         assert!(!fits(&untyped, None));
     }
 
-    /// SRV-deployments-and-pinned-rollouts §4: equality against a missing attribute fails, so an Agent that reports no
-    /// `service.name` receives no Configuration.
+    /// SRV-deployments-and-pinned-rollouts §4: equality against a missing attribute fails, so an
+    /// Agent that reports no `service.name` receives no Configuration.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn an_agent_without_a_type_receives_no_configuration() {
@@ -640,8 +651,8 @@ pub(crate) mod tests {
         assert!(!fits(&typed(revision("b"), ""), Some(&untyped_agent)));
     }
 
-    /// SRV-deployments-and-pinned-rollouts §2: the store refuses a revision without an Agent type, naming
-    /// `service_name`, and keeps nothing of it.
+    /// SRV-deployments-and-pinned-rollouts §2: the store refuses a revision without an Agent type,
+    /// naming `service_name`, and keeps nothing of it.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn the_store_refuses_a_revision_without_a_type() {
@@ -655,8 +666,9 @@ pub(crate) mod tests {
         assert!(store.get("base").is_none(), "nothing was saved");
     }
 
-    /// SRV-deployments-and-pinned-rollouts: saving only saves. A saved Configuration is composed for nobody until an
-    /// assignment pins it, and only the assignment decides what an Agent is offered.
+    /// SRV-deployments-and-pinned-rollouts: saving only saves. A saved Configuration is composed
+    /// for nobody until an assignment pins it, and only the assignment decides what an Agent is
+    /// offered.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_saved_configuration_reaches_nobody_without_an_assignment() {
@@ -693,9 +705,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts §6: a rollout pins a snapshot. Editing the saved revision afterwards changes
-    /// nothing for an Agent assigned the pinned one, and the candidate hash moves so the fleet
-    /// view can show a newer save waiting.
+    /// SRV-deployments-and-pinned-rollouts §6: a rollout pins a snapshot. Editing the saved
+    /// revision afterwards changes nothing for an Agent assigned the pinned one, and the candidate
+    /// hash moves so the fleet view can show a newer save waiting.
     // Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn an_assignment_pins_a_snapshot_and_later_edits_wait() {
@@ -727,7 +739,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts: a retained revision lives exactly as long as an assignment references it.
+    /// SRV-deployments-and-pinned-rollouts: a retained revision lives exactly as long as an
+    /// assignment references it.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn retain_only_collects_unreferenced_revisions() {
@@ -885,8 +898,8 @@ pub(crate) mod tests {
     /// A Configuration with an empty role keeps the hash it had without one, so the hash does not
     /// move when the Server is upgraded — a moved hash restarts every Managed Process in the fleet
     /// to deliver a configuration identical to the one it already runs. The same pin guards
-    /// SRV-configurations-compose-one-map and SRV-deployments-and-pinned-rollouts: neither the type, nor a revision split, nor the assignment model may
-    /// enter the hash.
+    /// SRV-configurations-compose-one-map and SRV-deployments-and-pinned-rollouts: neither the
+    /// type, nor a revision split, nor the assignment model may enter the hash.
     // Verifies: SRV-configurations-compose-one-map
     #[test]
     fn an_empty_role_leaves_the_hash_where_it_was() {
@@ -908,9 +921,10 @@ pub(crate) mod tests {
         );
     }
 
-    /// The JSON contract of SRV-configurations-compose-one-map, on the stored revision: an unset role is absent on the way
-    /// in and absent on the way out, so every stored file stays minimal; the type, which every
-    /// saved revision has (SRV-deployments-and-pinned-rollouts §2), is always written.
+    /// The JSON contract of SRV-configurations-compose-one-map, on the stored revision: an unset
+    /// role is absent on the way in and absent on the way out, so every stored file stays minimal;
+    /// the type, which every saved revision has (SRV-deployments-and-pinned-rollouts §2), is always
+    /// written.
     #[test]
     fn an_unset_role_is_absent_from_the_stored_json() {
         let json = serde_json::to_string(&revision("b")).expect("serialize");
@@ -930,8 +944,8 @@ pub(crate) mod tests {
     }
 
     /// The candidates are the held Configurations that exist and fit the Agent's type, each at
-    /// its saved revision (SRV-deployments-and-pinned-rollouts §4 and §9). A name the store does not hold proposes
-    /// nothing, and an Agent that reports no type is proposed nothing.
+    /// its saved revision (SRV-deployments-and-pinned-rollouts §4 and §9). A name the store does
+    /// not hold proposes nothing, and an Agent that reports no type is proposed nothing.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn candidates_are_the_held_configurations_that_fit() {

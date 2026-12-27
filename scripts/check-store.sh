@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
 # Runs the tests of one of the Server's external stores against a real one: 's3' against an
-# S3-compatible object store (SRV-state-stores-contract-pair), 'postgres' against PostgreSQL over TLS (SRV-state-stores-contract-pair). A
-# plain `cargo test` skips them; the 's3-store' and 'postgres-store' jobs of
-# .github/workflows/ci.yml start the store and run this. Locally, the development stack of
-# observability/compose.yaml provides both; without a store named the check says so and skips,
-# except in a CI run (CI=true), where it fails.
+# S3-compatible object store (SRV-state-stores-contract-pair), 'postgres' against PostgreSQL over
+# TLS (SRV-state-stores-contract-pair). A plain `cargo test` skips them; the 's3-store' and
+# 'postgres-store' jobs of .github/workflows/ci.yml start the store and run this. Locally, the
+# development stack of observability/compose.yaml provides both; without a store named the check
+# says so and skips, except in a CI run (CI=true), where it fails.
 #
 # The store is named through the environment the tests read: FLEET_TEST_S3_ENDPOINT,
 # FLEET_TEST_S3_BUCKET, FLEET_TEST_S3_ACCESS_KEY_ID, and FLEET_TEST_S3_SECRET_ACCESS_KEY_FILE, or

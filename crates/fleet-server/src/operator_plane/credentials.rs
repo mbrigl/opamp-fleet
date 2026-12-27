@@ -1,9 +1,9 @@
 //! The Operator plane's credential check (SEC-admission-bootstrap-ca-optional §2).
 //!
-//! Nothing configured authenticates on its own (SEC-admission-bootstrap-ca-optional §21): a Basic password is kept as an
-//! Argon2id hash and verified against it, and a success is remembered for a while by the hash of
-//! the whole header, so a browser that re-sends the header with every request pays the password
-//! hash once and not per request.
+//! Nothing configured authenticates on its own (SEC-admission-bootstrap-ca-optional §21): a Basic
+//! password is kept as an Argon2id hash and verified against it, and a success is remembered for a
+//! while by the hash of the whole header, so a browser that re-sends the header with every request
+//! pays the password hash once and not per request.
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;

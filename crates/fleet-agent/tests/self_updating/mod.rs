@@ -9,15 +9,17 @@ use std::process::Command;
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
 use fleet_server::domain::packages::{PackageId, Platform};
 
-/// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) — the Server offers only
-/// the artifact that fits the machine, so a self-update test has to store one for this one.
+/// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) —
+/// the Server offers only the artifact that fits the machine, so a self-update test has to store
+/// one for this one.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn this_host() -> Platform {
     Platform::new(std::env::consts::OS, std::env::consts::ARCH).expect("this host has a platform")
 }
 
 /// The operator's signing key for these tests, and its public half in hex as `[packages]
-/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-one-lifecycle).
+/// verification_key` takes it. A Client updates itself only from a signed package
+/// (CLT-self-update-one-lifecycle).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn signing_key() -> &'static (ring::signature::Ed25519KeyPair, String) {
     static KEY: std::sync::OnceLock<(ring::signature::Ed25519KeyPair, String)> =
@@ -81,9 +83,9 @@ pub fn ring_holding_signed(
     "stable".to_string()
 }
 
-/// The version this Client binary reports for itself (OPS-cargo-decides-product-version, baked in at build time). The
-/// package must be offered under exactly this version, because the staged binary is this same
-/// binary and the self-check compares the two.
+/// The version this Client binary reports for itself (OPS-cargo-decides-product-version, baked in
+/// at build time). The package must be offered under exactly this version, because the staged
+/// binary is this same binary and the self-check compares the two.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn version_of(binary: &Path) -> String {
     let output = Command::new(binary)
@@ -131,14 +133,15 @@ pub const NEWER_VERSION: &str = "9.9.9";
 pub const FAILING_VERSION: &str = "9.9.10";
 
 /// A Client binary that is a *newer version* than the one this test runs, built once per test
-/// binary with the override the build script documents (`OPAMP_PRODUCT_VERSION`, OPS-cargo-decides-product-version), and its
-/// version as an operator would type it.
+/// binary with the override the build script documents (`OPAMP_PRODUCT_VERSION`,
+/// OPS-cargo-decides-product-version), and its version as an operator would type it.
 ///
 /// A second build, rather than offering the running binary back to itself, because the fleet
-/// does not make that offer: a Set reaches an Agent only as an **upgrade** (SRV-deployments-and-pinned-rollouts), and a Client
-/// reports the version it runs whether or not a package put it there — so a Set at the running
-/// version reaches nobody, which is what `a_set_at_the_running_version_reaches_nobody` asserts.
-/// What is left to test here is the update itself, and an update needs something newer to install.
+/// does not make that offer: a Set reaches an Agent only as an **upgrade**
+/// (SRV-deployments-and-pinned-rollouts), and a Client reports the version it runs whether or not a
+/// package put it there — so a Set at the running version reaches nobody, which is what
+/// `a_set_at_the_running_version_reaches_nobody` asserts. What is left to test here is the update
+/// itself, and an update needs something newer to install.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn newer_client() -> &'static (PathBuf, String) {
     static NEWER: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();

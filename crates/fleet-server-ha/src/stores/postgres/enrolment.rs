@@ -347,8 +347,8 @@ impl EnrolmentStore for PgEnrolmentStore {
     /// looked up in the list once the row is held; the register's write looks again, under its hold
     /// of the list. The register entry and the Host the signature prepared are written in the same
     /// transaction as the decision, and handed to `registrar` once it committed
-    /// (SRV-state-stores-contract-pair §9): a commit that fails leaves neither, and a refusal of the register rolls
-    /// the decision back.
+    /// (SRV-state-stores-contract-pair §9): a commit that fails leaves neither, and a refusal of
+    /// the register rolls the decision back.
     fn approve(
         &self,
         id: &str,
@@ -524,7 +524,8 @@ impl EnrolmentStore for PgEnrolmentStore {
 
     /// Read under a share lock on the request's row, so it waits until a transaction that holds
     /// the row, the approval whose outcome is not known among them, has ended, and answers what
-    /// it left (SRV-state-stores-contract-pair §9). A wait past the session's `lock_timeout` is an error.
+    /// it left (SRV-state-stores-contract-pair §9). A wait past the session's `lock_timeout` is an
+    /// error.
     fn read_back(&self, id: &str) -> Result<Option<PersistedRequest>, String> {
         let id = id.to_string();
         self.database.run(move |pool| async move {
@@ -2141,7 +2142,8 @@ mod tests {
     /// its register entry nor its Host, in the database or in memory, and its signature is
     /// recorded as rolled back; approved again, the request is signed once more, and one
     /// certificate for its key is in the register beside one Host, the list's version moved by
-    /// its entry alone and held by the approving instance (SRV-state-stores-contract-pair §9 and §10).
+    /// its entry alone and held by the approving instance (SRV-state-stores-contract-pair §9
+    /// and §10).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_approval_whose_commit_fails_records_nothing_and_a_second_records_one_certificate() {
@@ -2346,7 +2348,8 @@ mod tests {
     /// A register entry that its write refuses in the transaction that decides the request, here
     /// because another instance revoked the bootstrap certificate while the request was signed,
     /// rolls the decision back with it: nothing is registered or decided, the request is
-    /// withdrawn, and the signature is recorded as rolled back (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional §28).
+    /// withdrawn, and the signature is recorded as rolled back (SRV-state-stores-contract-pair §9,
+    /// SEC-admission-bootstrap-ca-optional §28).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_approval_whose_register_entry_is_refused_rolls_its_decision_back() {
@@ -2538,9 +2541,9 @@ mod tests {
 
     /// Only an `ERROR` the server answers at the commit is a certain rollback: a `FATAL` or a
     /// `PANIC` there, and an error the server did not answer, are read back; at the UPDATE any
-    /// answer of the server is certain (SRV-state-stores-contract-pair §9). A real `FATAL` after a commit durable
-    /// on its own, as a terminate during the wait for a synchronous standby gives, needs a
-    /// replica, so the classification is decided here from the severity alone.
+    /// answer of the server is certain (SRV-state-stores-contract-pair §9). A real `FATAL` after a
+    /// commit durable on its own, as a terminate during the wait for a synchronous standby gives,
+    /// needs a replica, so the classification is decided here from the severity alone.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn only_an_error_at_the_commit_is_a_certain_rollback() {

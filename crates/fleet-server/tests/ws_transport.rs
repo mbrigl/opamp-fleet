@@ -1,5 +1,5 @@
-//! The WebSocket transport end to end (SEC-tls13-transports-bounded): framed exchange, the pushed offer on a config
-//! change, and disconnect handling.
+//! The WebSocket transport end to end (SEC-tls13-transports-bounded): framed exchange, the pushed
+//! offer on a config change, and disconnect handling.
 
 mod support;
 
@@ -139,8 +139,8 @@ async fn a_config_change_is_pushed_without_the_agent_asking() {
     assert!(nothing.is_err(), "no redundant reconfiguration is pushed");
 }
 
-/// SRV-configurations-compose-one-map: the operator's role reaches the Agent in `AgentConfigObject.role`, verbatim, and a
-/// Configuration without one leaves the field unset.
+/// SRV-configurations-compose-one-map: the operator's role reaches the Agent in
+/// `AgentConfigObject.role`, verbatim, and a Configuration without one leaves the field unset.
 // Verifies: SRV-configurations-compose-one-map
 #[tokio::test]
 async fn a_configuration_role_reaches_the_agent_verbatim() {
@@ -588,9 +588,9 @@ async fn forget_once_silent(server: &support::TestServer, uid: &InstanceUid) {
     }
 }
 
-/// Forgetting an Agent that went quiet ends its session (SRV-fleet-record-agents-hosts §10): the socket that
-/// carried it alone is closed, normally and saying why, and one that carries other Agents as well,
-/// as a Gateway's does, stays open and serves them.
+/// Forgetting an Agent that went quiet ends its session (SRV-fleet-record-agents-hosts §10): the
+/// socket that carried it alone is closed, normally and saying why, and one that carries other
+/// Agents as well, as a Gateway's does, stays open and serves them.
 /// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn forgetting_an_agent_ends_its_session() {
