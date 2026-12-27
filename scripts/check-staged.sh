@@ -10,7 +10,9 @@
 #      crates/fleet-core/tests/dependency_direction.rs lists has its module named there, as the
 #      test the_core_depends_on_no_adapter_and_no_technology asks. ROLES is read as staged.
 # The pre-commit hook is pinned as nuc ships it (NUC-hooks-run-nuc §2), so a contributor runs
-# this before a commit; the gate still runs every check whole. What is not staged is not read.
+# this before a commit, as the README's Build, Test & Run section names it. nuc gate does not run
+# it: before a push the index holds what is not pushed, and in CI it is empty. The gate runs every
+# check whole. What is not staged is not read.
 #
 # Pure bash + git + awk. Usage:
 #     scripts/check-staged.sh [--root <dir>]

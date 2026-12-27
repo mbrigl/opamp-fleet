@@ -16,9 +16,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   changed; a link or a path that does not fit stands on a line of its own.
   `scripts/check-comment-width.sh` holds the comment lines a change adds; review holds a comment
   after code.
-- **A commit runs the staged checks first** — `scripts/check-staged.sh` reads what is staged, in
-  seconds, for the comment width, the manual, and the role of a new module, since the commit hook
-  runs the documentation check alone. The gate before the push found six such mistakes of
+- **A commit runs the staged checks first** — a contributor runs `scripts/check-staged.sh`, the
+  README's command before a commit, which reads what is staged, in seconds, for the comment width,
+  the manual, and the role of a new module, since the commit hook runs the documentation check
+  alone and `nuc gate` does not run it. The gate before the push found six such mistakes of
   `opamp-0-21` instead, each costing a further run of 330 to 770 s (cf33eadeb, b40c3a057,
   ea3f05165, 222c128a2). A commit that only moves files may skip them, as it may be red alone.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
