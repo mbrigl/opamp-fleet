@@ -262,8 +262,8 @@ pub fn server_tls(
     })
 }
 
-/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-transports-bounded §17). The key is
-/// matched against the certificate here rather than when the plane is built, so the refusal
+/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-transports-bounded §17). The
+/// key is matched against the certificate here rather than when the plane is built, so the refusal
 /// names both files.
 fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
     let identity = identity(&operator.cert_file, &operator.key_file)?;
@@ -463,8 +463,8 @@ mod tests {
 
     /// A `[rest.tls]` pair is checked at startup as `[tls]`'s is: a key that does not match its
     /// certificate, or a key file that cannot be read, refuses the start, and the message names
-    /// the files (SEC-tls13-transports-bounded §17). A matching pair is what the Operator plane serves, while the
-    /// Agent plane keeps `[tls]`'s.
+    /// the files (SEC-tls13-transports-bounded §17). A matching pair is what the Operator plane
+    /// serves, while the Agent plane keeps `[tls]`'s.
     /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn a_rest_tls_pair_is_checked_at_startup_and_served_on_the_operator_plane_alone() {

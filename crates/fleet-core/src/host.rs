@@ -11,7 +11,8 @@ pub mod read;
 
 use sha2::{Digest as _, Sha256};
 
-/// The SAN URI prefix naming the host a certificate was issued to (SEC-enrolment-bootstrap-or-token §17).
+/// The SAN URI prefix naming the host a certificate was issued to
+/// (SEC-enrolment-bootstrap-or-token §17).
 pub const HOST_URI_PREFIX: &str = "urn:opamp-fleet:host:";
 
 /// The host derived from a certificate's issuer — the SHA-256 of its DER-encoded name, lowercase

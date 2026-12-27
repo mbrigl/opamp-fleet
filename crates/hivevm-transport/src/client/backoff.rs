@@ -60,7 +60,8 @@ impl Backoff {
         Duration::from_nanos(crate::random::below(window))
     }
 
-    /// The delay to wait now — somewhere in `[ceiling/2, ceiling)`; subsequent failures wait longer.
+    /// The delay to wait now — somewhere in `[ceiling/2, ceiling)`; subsequent failures wait
+    /// longer.
     pub fn advance(&mut self) -> Duration {
         let ceiling = self.next;
         self.next = (self.next * 2).min(Self::CAP);

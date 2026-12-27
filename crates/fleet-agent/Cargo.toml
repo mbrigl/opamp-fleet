@@ -1,8 +1,9 @@
 [package]
 name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway-bounds)"
-# The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
-# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-crates-cut-by-concern).
+# The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this
+# one. The operator tools are not here at all: they are `crates/fleet-tools`
+# (DEV-crates-cut-by-concern).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -17,8 +18,9 @@ publish.workspace = true
 name = "supervisor"
 path = "src/main.rs"
 
-# CLT-plugins-act-through-the-core §14: each wrapped Supervisor kind is a feature named after its `type`, all of them
-# in the published build. `collector` and `command` are the core's own and always compiled in.
+# CLT-plugins-act-through-the-core §14: each wrapped Supervisor kind is a feature named after its
+# `type`, all of them in the published build. `collector` and `command` are the core's own and
+# always compiled in.
 [features]
 default = []
 # SEC-post-quantum-hybrid §29: ML-DSA-65 only in a build with this feature, off by default and
@@ -55,9 +57,11 @@ hivevm-archive.workspace = true
 # The file operations that follow no link and the private directories of the state
 # (DEV-crates-cut-by-concern §4, CLT-service-accounts-sysusers-network).
 hivevm-nofollow.workspace = true
-# CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network: service lifecycle and the
+# content hash in the install layout's manifest.
 service-manager.workspace = true
-# CLT-installed-service-and-layout: the questionnaire `service install --interactive` and `service config` run.
+# CLT-installed-service-and-layout: the questionnaire `service install --interactive` and
+# `service config` run.
 dialoguer.workspace = true
 sha2.workspace = true
 tokio.workspace = true
@@ -95,33 +99,35 @@ async-trait.workspace = true
 # `network` on top of the workspace's `system`: the interface enumeration behind `host.ip` and
 # `host.mac` (CLT-client-measures).
 sysinfo = { workspace = true, features = ["network"] }
-# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is `hivevm_opamp_connect::server`'s, an axum router;
-# its WebSocket upgrade is `hivevm-opamp-connect`'s own (DEV-shared-communication-libraries). The HTTP engine under it — hyper, tower,
-# http-body — is already linked through reqwest; this adds the routing layer.
+# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is
+# `hivevm_opamp_connect::server`'s, an axum router; its WebSocket upgrade is
+# `hivevm-opamp-connect`'s own (DEV-shared-communication-libraries). The HTTP engine under it —
+# hyper, tower, http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-client-secrets-kept-close: the Client's keys, the password and bytes of a
 # `bootstrap.p12` and the Supervisor Endpoint token are held in buffers wiped on drop. No TLS or
 # crypto backend comes with it (SEC-tls13-transports-bounded).
 zeroize.workspace = true
 
-# CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,
-# which has no SIGTERM equivalent (there, kill is the stop).
+# CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes.
+# Not compiled on Windows, which has no SIGTERM equivalent (there, kill is the stop).
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# CLT-installed-service-and-layout: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
-# Not compiled on Linux/macOS.
+# CLT-installed-service-and-layout: the SCM runtime shim, so the daemon runs under the Windows
+# Service Control Manager. Not compiled on Linux/macOS.
 [target.'cfg(windows)'.dependencies]
 windows-service.workspace = true
 
-# CLT-installed-service-and-layout: the native installers. Both tools read the fields above rather than restating them, and
-# both package the binary the release job already built (`--no-build` / a plain `--target`), so the
-# bytes in a `.deb` are the bytes in its sibling `.7z`.
+# CLT-installed-service-and-layout: the native installers. Both tools read the fields above rather
+# than restating them, and both package the binary the release job already built (`--no-build` / a
+# plain `--target`), so the bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-service-accounts-sysusers-network's service name or CLT-installed-service-and-layout's restart policy; the
-# maintainer scripts call `service install` instead, which is the one install path (CLT-service-accounts-sysusers-network).
-# The package carries the **product's** name (CLT-installed-service-and-layout §9), not the program's: a second
+# a second registration knowing nothing of CLT-service-accounts-sysusers-network's service name or
+# CLT-installed-service-and-layout's restart policy; the maintainer scripts call `service install`
+# instead, which is the one install path (CLT-service-accounts-sysusers-network). The package
+# carries the **product's** name (CLT-installed-service-and-layout §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
 # would use to override it without templating this manifest.
@@ -141,17 +147,20 @@ The package delivers the binary and the declaration of its system account for \
 systemd-sysusers. `supervisor service install`, which the post-install \
 runs, lays out the versioned install root and registers the systemd service."""
 # Derived from what the binary actually links, rather than a floor somebody typed — and `passwd`,
-# which ships the `useradd` the post-install creates the account with (CLT-service-accounts-sysusers-network §3).
+# which ships the `useradd` the post-install creates the account with
+# (CLT-service-accounts-sysusers-network §3).
 depends = "$auto, passwd"
 # Always spelled `target/release/`, whatever the real target directory is: cargo-deb rewrites the
 # prefix itself for a cross build, and a hand-adjusted path defeats that.
 #
-# `usr/libexec`, not `usr/bin` (CLT-service-accounts-sysusers-network): what an operator invokes on PATH is the symlink the
-# maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
-# binary the service runs. The payload itself stays off PATH.
+# `usr/libexec`, not `usr/bin` (CLT-service-accounts-sysusers-network): what an operator invokes on
+# PATH is the symlink the maintainer scripts lay through the layout's `current` pointer, so the CLI
+# always answers for the binary the service runs. The payload itself stays off PATH.
 #
-# A directory named after the product, holding a file named after the program (CLT-installed-service-and-layout §3 and §13): two variant builds ship the same program under different products, so a bare
-# `usr/libexec/supervisor` would be one file two packages both claim to own.
+# A directory named after the product, holding a file named after the program
+# (CLT-installed-service-and-layout §3 and §13): two variant builds ship the same program under
+# different products, so a bare `usr/libexec/supervisor` would be one file two packages both claim
+# to own.
 #
 # Beside it, the account's declaration for `systemd-sysusers`, which the post-install applies
 # (CLT-service-accounts-sysusers-network §3 and §4).
@@ -163,7 +172,8 @@ maintainer-scripts = "../../packaging/linux"
 
 [package.metadata.generate-rpm]
 name = "opamp-fleet"
-# One `Release`, forever: OPS-cargo-decides-product-version releases a version once, so there is never a second build of one.
+# One `Release`, forever: OPS-cargo-decides-product-version releases a version once, so there is
+# never a second build of one.
 release = "1"
 assets = [
     { source = "target/release/supervisor", dest = "/usr/libexec/opamp-fleet/supervisor", mode = "755" },
@@ -173,17 +183,19 @@ assets = [
 # taken as the scriptlet body itself — so the release job asserts with `rpm -qp --scripts` that what
 # landed in the package is the script and not its file name.
 #
-# `%posttrans` re-lays the `/usr/bin` symlink (CLT-service-accounts-sysusers-network): on an upgrade, rpm erases the *old*
-# package's files after the new `%post` has run, which deletes the link `%post` just created — the
-# transaction scriptlet runs after that erasure, so its link is the one that survives.
+# `%posttrans` re-lays the `/usr/bin` symlink (CLT-service-accounts-sysusers-network): on an
+# upgrade, rpm erases the *old* package's files after the new `%post` has run, which deletes the
+# link `%post` just created — the transaction scriptlet runs after that erasure, so its link is the
+# one that survives.
 post_install_script = "../../packaging/linux/postinst"
 pre_uninstall_script = "../../packaging/linux/prerm"
 post_uninstall_script = "../../packaging/linux/postrm"
 post_trans_script = "../../packaging/linux/posttrans"
 
-# The post-install creates the account `opamp-fleet` with `useradd` (CLT-service-accounts-sysusers-network §3). A file
-# dependency, because the package that ships it is `shadow-utils` on Fedora and RHEL and `shadow`
-# on SUSE. cargo-generate-rpm writes a plain `Requires:`; it has no `Requires(post):` form.
+# The post-install creates the account `opamp-fleet` with `useradd`
+# (CLT-service-accounts-sysusers-network §3). A file dependency, because the package that ships it
+# is `shadow-utils` on Fedora and RHEL and `shadow` on SUSE. cargo-generate-rpm writes a plain
+# `Requires:`; it has no `Requires(post):` form.
 [package.metadata.generate-rpm.requires]
 "/usr/sbin/useradd" = "*"
 
@@ -201,8 +213,8 @@ tempfile = "3"
 # Tests sign the ML-DSA-65 half of a pair the Client verifies (SEC-post-quantum-hybrid);
 # signing needs the system's randomness, which the Client itself never links for this.
 ml-dsa = { workspace = true, features = ["getrandom"] }
-# CLT-service-accounts-sysusers-network: a test reads the process account back from a plist as `service-manager` writes it,
-# through the crate it writes with.
+# CLT-service-accounts-sysusers-network: a test reads the process account back from a plist as
+# `service-manager` writes it, through the crate it writes with.
 plist = "1"
 # A test holds a TLS connection open mid-headers on the Gateway (H18), below what a client library
 # would let it do.
@@ -211,7 +223,8 @@ rustls.workspace = true
 # `hivevm-archive`'s (DEV-crates-cut-by-concern).
 flate2.workspace = true
 tar.workspace = true
-# CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.
+# CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the
+# real Client binary.
 fleet-server = { path = "../fleet-server" }
 # The test of the Client's two homes for `*at` system calls reads its sources and
 # `hivevm-nofollow`'s as a syntax tree, and the test of the Plugin port reads the port's.

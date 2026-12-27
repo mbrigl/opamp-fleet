@@ -1,9 +1,10 @@
-//! The supervision domain (CLT-plugins-act-through-the-core): builds the Agents the [`Engine`](crate::engine) carries.
+//! The supervision domain (CLT-plugins-act-through-the-core): builds the Agents the
+//! [`Engine`](crate::engine) carries.
 //!
 //! With `[[supervisor]]` blocks configured, each becomes one Supervisor-backed Agent — everything
-//! it owns under `<supervisor_dir>/<name>/` (CLT-plugins-act-through-the-core), its Managed Process driven by the plugin
-//! the block's `type` selects. Without any, the Client presents itself as the single self-Agent —
-//! the same state machine with no Managed Process behind it.
+//! it owns under `<supervisor_dir>/<name>/` (CLT-plugins-act-through-the-core), its Managed Process
+//! driven by the plugin the block's `type` selects. Without any, the Client presents itself as the
+//! single self-Agent — the same state machine with no Managed Process behind it.
 
 pub mod agent;
 pub mod block;
@@ -42,10 +43,10 @@ pub use crate::engine::SELF_AGENT_INDEX;
 /// the other way, what an Engine index is shifted back by to find the block it came from.
 pub const SELF_AGENT_OFFSET: usize = SELF_AGENT_INDEX + 1;
 
-/// The compiled-in plugin registry (CLT-plugins-act-through-the-core §14). A new process kind is a new module and one
-/// line here — the supervision core stays untouched (goal 8). A wrapped kind is there only when
-/// its feature is, so what a build carries, reports (CLT-plugins-act-through-the-core §24) and refuses as unknown all
-/// follow from this one list.
+/// The compiled-in plugin registry (CLT-plugins-act-through-the-core §14). A new process kind is a
+/// new module and one line here — the supervision core stays untouched (goal 8). A wrapped kind is
+/// there only when its feature is, so what a build carries, reports
+/// (CLT-plugins-act-through-the-core §24) and refuses as unknown all follow from this one list.
 ///
 fn registry() -> Vec<Box<dyn Plugin>> {
     vec![Box::new(collector::Collector), Box::new(command::Command)]
@@ -101,18 +102,19 @@ fn kinds() -> Vec<Box<dyn Plugin>> {
     registry()
 }
 
-/// The kinds this Client was compiled with, as attributes of its own Agent (CLT-plugins-act-through-the-core §24).
+/// The kinds this Client was compiled with, as attributes of its own Agent
+/// (CLT-plugins-act-through-the-core §24).
 ///
 /// A `type` is something a Client either carries or does not, and a Server rolling a wrapped kind's
-/// set at a Client without that plugin should learn it by not aiming there rather than from a `FAILED`
-/// afterwards.
+/// set at a Client without that plugin should learn it by not aiming there rather than from a
+/// `FAILED` afterwards.
 ///
 /// **One key per kind**, not one list, because of how matching works here: a Selector is equality
 /// over string values (`configs.rs::matches`), so a list could only be matched by spelling the
-/// whole list — and the question one wants to ask is about *one member* of it. `AvailableComponents`
-/// is the Baseline's own home for this and is deliberately not used yet: it is marked *Development*
-/// in the schema this project pins, and Selectors resolve over the description, so reporting kinds
-/// there would tell the fleet something it could not act on.
+/// whole list — and the question one wants to ask is about *one member* of it.
+/// `AvailableComponents` is the Baseline's own home for this and is deliberately not used yet: it
+/// is marked *Development* in the schema this project pins, and Selectors resolve over the
+/// description, so reporting kinds there would tell the fleet something it could not act on.
 ///
 /// The keys are the build's statement alone: `[attributes]` refuses every `supervisor.*` key
 /// (CLT-client-measures §10), and a value under one of them is
@@ -173,16 +175,17 @@ pub fn build_engine(
     );
     let mut agents = Vec::with_capacity(config.supervisors.len() + 1);
 
-    // The Client is always its own Agent (CLT-self-update-one-lifecycle), whether or not it supervises anything:
+    // The Client is always its own Agent (CLT-self-update-one-lifecycle), whether or not it
+    // supervises anything:
     // otherwise it would be invisible on exactly the hosts that manage something, and the Server
     // would have nobody to offer the Client's own package to. It is index 0 so the Supervisors that
     // follow keep a stable, obvious offset.
     let storage = Storage::client(config.state_dir.clone(), config.process_account_group)
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
     // A host that keeps its Supervisor set takes none from the Server, and the set stored from
-    // before leaves rather than be reported as applied (CLT-supervisor-set-and-log-level §22 and §24).
-    // A host that let the Server manage its set reports the stored set as applied only while its
-    // blocks still equal it (CLT-supervisor-set-and-log-level).
+    // before leaves rather than be reported as applied (CLT-supervisor-set-and-log-level §22
+    // and §24). A host that let the Server manage its set reports the stored set as applied only
+    // while its blocks still equal it (CLT-supervisor-set-and-log-level).
     let self_state = if config.server_manages_set() {
         AgentState::new_reconciled(
             config.name.clone(),
@@ -209,10 +212,11 @@ pub fn build_engine(
             .with_namespace(config.service_namespace.clone()),
     );
     // Consenting to be updated takes one package, the one named after this Client's Agent type —
-    // anything else is refused rather than written over this binary (CLT-self-update-one-lifecycle). The consent stands
-    // unless `[packages] self_update = false` withdraws it, so this is the ordinary path rather
-    // than the opted-into one. And only from a signed package: without a verification key the
-    // consent is kept, but nothing is declared — the startup notice names the key.
+    // anything else is refused rather than written over this binary
+    // (CLT-self-update-one-lifecycle). The consent stands unless `[packages] self_update = false`
+    // withdraws it, so this is the ordinary path rather than the opted-into one. And only from a
+    // signed package: without a verification key the consent is kept, but nothing is declared — the
+    // startup notice names the key.
     if let (Some(package), Some(_)) = (config.self_update_package(), config.package_key()) {
         self_state.accept_packages_named(package.to_string());
     }
@@ -242,8 +246,9 @@ pub fn build_engine(
     });
 
     // One set of high-water marks for every Supervisor this Client runs, now and after a
-    // Supervisor-set apply adds one (PKG-versions-high-water-mark-floor §8). Read afresh at every start, and seeded
-    // from each Supervisor's installed record as it starts (PKG-versions-high-water-mark-floor §9).
+    // Supervisor-set apply adds one (PKG-versions-high-water-mark-floor §8). Read afresh at every
+    // start, and seeded from each Supervisor's installed record as it starts
+    // (PKG-versions-high-water-mark-floor §9).
     let marks: Arc<dyn HighWaterMarks> = Arc::new(HighWaterFile::open(&config.state_dir));
     for (block_index, block) in config.supervisors.iter().enumerate() {
         // The event channel is keyed by position in `agents`, and the self-Agent holds 0.
@@ -313,8 +318,8 @@ fn declare_heartbeat(config: &ClientConfig, mut state: AgentState) -> AgentState
 
 /// Validates one `[[supervisor]]` block exactly as [`start_supervisor`] would read it — plugin
 /// known, program key present and well-shaped, plugin settings parsing strictly — without
-/// touching the filesystem or starting anything (CLT-supervisor-set-and-log-level). What an offered Supervisor set is
-/// checked against before any running process is stopped.
+/// touching the filesystem or starting anything (CLT-supervisor-set-and-log-level). What an offered
+/// Supervisor set is checked against before any running process is stopped.
 ///
 /// # Errors
 /// Returns the same error `start_supervisor` would fail with, naming the block.
@@ -324,10 +329,10 @@ pub fn validate_block(config: &ClientConfig, block: &SupervisorBlock) -> Result<
     resolved.plugin.check(&block.name, resolved.settings)
 }
 
-/// What a Server-delivered block may not bring (CLT-supervisor-set-and-log-level §5 and §7; for a Supervisor whose
-/// remote configuration is switched off, CLT-supervisor-set-and-log-level §34), checked against `running` — the
-/// configuration in force, whose `[supervisors]` section the Server cannot change and whose block
-/// of the same name the delivered one may repeat.
+/// What a Server-delivered block may not bring (CLT-supervisor-set-and-log-level §5 and §7; for a
+/// Supervisor whose remote configuration is switched off, CLT-supervisor-set-and-log-level §34),
+/// checked against `running` — the configuration in force, whose `[supervisors]` section the Server
+/// cannot change and whose block of the same name the delivered one may repeat.
 ///
 /// # Errors
 /// Returns the reason the delivered block is refused, naming the block and what it brings.
@@ -360,7 +365,8 @@ pub fn resolve_block_program(
 
 /// Start one Supervisor at `index`: its state restored, its Endpoint bound, its adapter task
 /// running, with its plugin from `plugins`. Used at startup for every configured block and at
-/// runtime for a block an applied Supervisor set added or changed (CLT-supervisor-set-and-log-level).
+/// runtime for a block an applied Supervisor set added or changed
+/// (CLT-supervisor-set-and-log-level).
 ///
 /// # Errors
 /// Returns an error when the block's state cannot be restored, its Endpoint port cannot be
@@ -440,8 +446,9 @@ pub fn start_supervisor(
             .with_namespace(config.service_namespace.clone())
             .with_high_water(marks.clone()),
     );
-    // Every Managed Process is the fleet's (CLT-plugins-act-through-the-core), so every Supervisor takes whichever
-    // top-level package the Server selects for it (PKG-signed-packages-and-delivery). There is no second branch:
+    // Every Managed Process is the fleet's (CLT-plugins-act-through-the-core), so every Supervisor
+    // takes whichever top-level package the Server selects for it
+    // (PKG-signed-packages-and-delivery). There is no second branch:
     // a block naming a program on the machine does not parse, so the consent is discharged by the
     // type system rather than by a rule. The log line says *where* the program is, which is the
     // thing an operator reading a startup log actually wants.
@@ -450,8 +457,8 @@ pub fn start_supervisor(
     // live tree arrives by renaming a directory over that name (PKG-signed-packages-and-delivery).
     install.prepare(config.process_account_group)?;
     // Only a Client holding the operator's verification key takes packages: there is no unsigned
-    // posture (PKG-signed-packages-and-delivery). Without it the program stays as installed, and the startup notice says
-    // why.
+    // posture (PKG-signed-packages-and-delivery). Without it the program stays as installed, and
+    // the startup notice says why.
     if config.package_key().is_some() {
         state.accept_packages();
         info!(
@@ -461,9 +468,10 @@ pub fn start_supervisor(
         );
     }
 
-    // Each Supervisor stops on its own channel (CLT-plugins-act-through-the-core): the Client-wide shutdown is forwarded
-    // into it, and retiring the Supervisor fires it alone — its Endpoint releases the port and
-    // its adapter stops the Managed Process while the rest of the Client runs on.
+    // Each Supervisor stops on its own channel (CLT-plugins-act-through-the-core): the Client-wide
+    // shutdown is forwarded into it, and retiring the Supervisor fires it alone — its Endpoint
+    // releases the port and its adapter stops the Managed Process while the rest of the Client runs
+    // on.
     let (stop_tx, stop) = shutdown_channel();
     forward_shutdown(shutdown.clone(), stop_tx.clone());
 
@@ -536,8 +544,9 @@ fn drop_stored_remote_config(name: &str, storage: &Storage) -> Result<(), String
 }
 
 /// Removes the Supervisor set the Client's own Agent stored before the host kept its set, and says
-/// what it did (CLT-supervisor-set-and-log-level §24). Nothing runs on those files — the set is already in
-/// `supervisor.toml` — so a file that cannot go is a warning, not a reason to stay offline.
+/// what it did (CLT-supervisor-set-and-log-level §24). Nothing runs on those files — the set is
+/// already in `supervisor.toml` — so a file that cannot go is a warning, not a reason to stay
+/// offline.
 fn drop_stored_supervisor_set(storage: &Storage) {
     match storage.drop_stored_set() {
         Ok(None) => {}
@@ -573,9 +582,10 @@ fn drop_stored_supervisor_set(storage: &Storage) {
     }
 }
 
-/// The startup notices `[supervisors] remote_config_disabled` earns (CLT-supervisor-set-and-log-level §29): a listed
-/// name no `[[supervisor]]` block carries, since the set may arrive later, and one that is the
-/// Client's own name, whose Agent the switch does not cover.
+/// The startup notices `[supervisors] remote_config_disabled` earns
+/// (CLT-supervisor-set-and-log-level §29): a listed name no `[[supervisor]]` block carries, since
+/// the set may arrive later, and one that is the Client's own name, whose Agent the switch does not
+/// cover.
 #[must_use]
 pub fn remote_config_disabled_notices(config: &ClientConfig) -> Vec<String> {
     config
@@ -620,8 +630,8 @@ fn forward_shutdown(mut global: Shutdown, stop_tx: watch::Sender<bool>) {
 }
 
 /// What a package replaces: one file, or — when the block says where the program sits inside the
-/// package — the whole tree under this Supervisor's `program/` (PKG-signed-packages-and-delivery). A single file is found
-/// by its name, or at the place in the archive its kind knows
+/// package — the whole tree under this Supervisor's `program/` (PKG-signed-packages-and-delivery).
+/// A single file is found by its name, or at the place in the archive its kind knows
 /// (PKG-signed-packages-and-delivery §55).
 fn install_target(
     program_path: Option<std::path::PathBuf>,
@@ -664,16 +674,17 @@ mod tests {
     }
 
     /// A configuration as `ClientConfig::load` leaves it when `[packages] verification_key` is set:
-    /// the decoded key is what decides whether anything takes packages (PKG-signed-packages-and-delivery).
+    /// the decoded key is what decides whether anything takes packages
+    /// (PKG-signed-packages-and-delivery).
     fn keyed(mut config: ClientConfig) -> ClientConfig {
         config.package_key = Some(vec![7u8; 32]);
         config
     }
 
-    /// The claim of CLT-plugins-act-through-the-core in one assertion: every wrapped kind's block is `type` and `name`, and
-    /// it validates whole — the program resolves inside this Supervisor's own directory, the Agent
-    /// type is stated, the timing comes from the fleet, and the kind's own strict parse accepts an
-    /// empty table.
+    /// The claim of CLT-plugins-act-through-the-core in one assertion: every wrapped kind's block
+    /// is `type` and `name`, and it validates whole — the program resolves inside this Supervisor's
+    /// own directory, the Agent type is stated, the timing comes from the fleet, and the kind's own
+    /// strict parse accepts an empty table.
     // Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn every_wrapped_kinds_block_is_two_lines() {
@@ -690,12 +701,13 @@ mod tests {
         }
     }
 
-    /// A Client says which kinds it carries, one key per kind (CLT-plugins-act-through-the-core §24), so a Selector
-    /// can aim a Supervisor set at the Clients that can actually run it — rather than the Server
-    /// learning from a `FAILED` that it aimed at a Client too old to have the plugin.
-    /// Which keys those are is `a_build_carries_exactly_the_wrapped_kinds_its_features_name`'s;
-    /// this is what the key does to a value already under it: the build's statement replaces it,
-    /// and the operator's other attributes pass.
+    /// A Client says which kinds it carries, one key per kind
+    /// (CLT-plugins-act-through-the-core §24), so a Selector can aim a Supervisor set at the
+    /// Clients that can actually run it — rather than the Server learning from a `FAILED` that it
+    /// aimed at a Client too old to have the plugin. Which keys those are is
+    /// `a_build_carries_exactly_the_wrapped_kinds_its_features_name`'s; this is what the key does
+    /// to a value already under it: the build's statement replaces it, and the operator's other
+    /// attributes pass.
     // Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_client_reports_the_kinds_it_was_compiled_with() {
@@ -714,7 +726,8 @@ mod tests {
         assert_eq!(stated.get("env").map(String::as_str), Some("prod"));
     }
 
-    /// The wrapped kinds, each with whether this build's features carry it (CLT-plugins-act-through-the-core §14).
+    /// The wrapped kinds, each with whether this build's features carry it
+    /// (CLT-plugins-act-through-the-core §14).
     const WRAPPED: &[(&str, bool)] = &[];
 
     /// A build's kinds are the core's two and the wrapped ones its features name — no more, so a
@@ -747,8 +760,9 @@ mod tests {
     }
 
     /// A wrapped kind this build leaves out is an unknown `type` like any other: startup and an
-    /// offered set both refuse the block, naming the kinds the build does carry (CLT-plugins-act-through-the-core §14). The default build carries every kind, so this decides something in the
-    /// `--no-default-features` run of CI.
+    /// offered set both refuse the block, naming the kinds the build does carry
+    /// (CLT-plugins-act-through-the-core §14). The default build carries every kind, so this
+    /// decides something in the `--no-default-features` run of CI.
     // Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_kind_left_out_of_the_build_is_an_unknown_type() {
@@ -1058,7 +1072,8 @@ mod tests {
     }
 
     /// With no mark file and `a`'s record at `0.110.0`, the start seeds the mark: `b`, which has
-    /// no record of its own, refuses `0.109.0` naming the mark (PKG-versions-high-water-mark-floor §9).
+    /// no record of its own, refuses `0.109.0` naming the mark
+    /// (PKG-versions-high-water-mark-floor §9).
     /// Verifies: PKG-versions-high-water-mark-floor
     #[tokio::test]
     async fn the_start_seeds_the_mark_from_the_installed_records() {
@@ -1081,7 +1096,8 @@ mod tests {
     }
 
     /// A mark file that does not parse is never read as empty: every Supervisor offer is refused
-    /// naming the file, and the Client still starts and reports (PKG-versions-high-water-mark-floor §11).
+    /// naming the file, and the Client still starts and reports
+    /// (PKG-versions-high-water-mark-floor §11).
     /// Verifies: PKG-versions-high-water-mark-floor
     #[tokio::test]
     async fn an_unreadable_mark_file_refuses_every_supervisor_package() {
@@ -1152,10 +1168,10 @@ mod tests {
         supervisor.capabilities & AgentCapabilities::AcceptsPackages as u64 != 0
     }
 
-    /// CLT-plugins-act-through-the-core where it becomes visible to the Server: **every** Supervisor declares
-    /// `AcceptsPackages`, because every Managed Process is one this Client installed. The
-    /// capability is a constant of this Client now, not a function of a path — which is why the
-    /// second half of this test is a startup refusal rather than a second capability.
+    /// CLT-plugins-act-through-the-core where it becomes visible to the Server: **every**
+    /// Supervisor declares `AcceptsPackages`, because every Managed Process is one this Client
+    /// installed. The capability is a constant of this Client now, not a function of a path — which
+    /// is why the second half of this test is a startup refusal rather than a second capability.
     ///
     /// The `program/` directory is created either way, before the first package: the swap renames
     /// inside it, so it has to exist beforehand rather than after.
@@ -1257,7 +1273,8 @@ mod tests {
     }
 
     /// The side-effect-free `installs_packages()` that the startup signature-posture warning reads
-    /// (PKG-signed-packages-and-delivery) agrees with the `AcceptsPackages` capability an Agent actually declares.
+    /// (PKG-signed-packages-and-delivery) agrees with the `AcceptsPackages` capability an Agent
+    /// actually declares.
     /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn installs_packages_reflects_declared_package_acceptance() {
@@ -1272,10 +1289,11 @@ mod tests {
             "the program is package-updatable, so the Client installs packages"
         );
 
-        // Every Supervisor is package-updatable (CLT-plugins-act-through-the-core), so the only way for an Engine to answer
-        // *no* is to have no Supervisor and a withdrawn self-update consent. That is worth keeping
-        // green: the startup check this feeds warns about an unconfigured verification key, and a
-        // Client that installs nothing has nothing for that key to protect.
+        // Every Supervisor is package-updatable (CLT-plugins-act-through-the-core), so the only way
+        // for an Engine to answer *no* is to have no Supervisor and a withdrawn self-update
+        // consent. That is worth keeping green: the startup check this feeds warns about an
+        // unconfigured verification key, and a Client that installs nothing has nothing for that
+        // key to protect.
         let alone: ClientConfig = toml::from_str(
             "endpoint = \"ws://127.0.0.1:1/v1/opamp\"\n[packages]\nself_update = false\n",
         )
@@ -1286,8 +1304,8 @@ mod tests {
             "no Supervisor and no self-update consent means nothing here takes a package"
         );
 
-        // The Client's own Agent consents by default (CLT-self-update-one-lifecycle), so a Client with no Supervisor at
-        // all still installs packages — its own.
+        // The Client's own Agent consents by default (CLT-self-update-one-lifecycle), so a Client
+        // with no Supervisor at all still installs packages — its own.
         let bare: ClientConfig =
             keyed(toml::from_str("endpoint = \"ws://127.0.0.1:1/v1/opamp\"\n").expect("parse"));
         let engine = build_engine(&bare, &shutdown, Spawner::Local).expect("build");
@@ -1297,10 +1315,11 @@ mod tests {
         );
     }
 
-    /// A tree Supervisor owns its `program/` directory and *nothing inside it* (PKG-signed-packages-and-delivery). The
-    /// live tree arrives by renaming a staging directory over `program/tree`, and a rename cannot
-    /// replace a directory something else created and filled — so preparing the program's parent,
-    /// which is right for a single file, would make every first install of a tree fail.
+    /// A tree Supervisor owns its `program/` directory and *nothing inside it*
+    /// (PKG-signed-packages-and-delivery). The live tree arrives by renaming a staging directory
+    /// over `program/tree`, and a rename cannot replace a directory something else created and
+    /// filled — so preparing the program's parent, which is right for a single file, would make
+    /// every first install of a tree fail.
     /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_tree_supervisor_prepares_its_root_and_leaves_the_tree_to_the_package() {
@@ -1536,7 +1555,8 @@ mod tests {
     }
 
     /// A listed name no block carries starts the Client and earns one notice naming it; one equal
-    /// to the Client's own name says that Agent is not covered (CLT-supervisor-set-and-log-level §29).
+    /// to the Client's own name says that Agent is not covered
+    /// (CLT-supervisor-set-and-log-level §29).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_name_without_a_block_is_a_notice_not_a_refusal() {
@@ -1555,7 +1575,8 @@ mod tests {
 
     /// Switching off takes the Server's last configuration out of force before the kind starts:
     /// the entry files it wrote and `.supplementary` go while their bytes are still the stored
-    /// ones, an overwritten entry and an operator's own file stay, and the `.pb` goes (CLT-supervisor-set-and-log-level §11).
+    /// ones, an overwritten entry and an operator's own file stay, and the `.pb` goes
+    /// (CLT-supervisor-set-and-log-level §11).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_supervisor_drops_the_stored_remote_config_and_keeps_the_operators_files() {
@@ -1590,7 +1611,8 @@ mod tests {
 
     /// A stored configuration whose files cannot be removed stops the Supervisor before its kind
     /// starts on them, and at startup that fails the whole Client: it fails closed rather than run
-    /// the Server's configuration under a switch that says it does not (CLT-supervisor-set-and-log-level §32).
+    /// the Server's configuration under a switch that says it does not
+    /// (CLT-supervisor-set-and-log-level §32).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_stored_remote_config_that_cannot_be_removed_fails_startup() {
@@ -1615,7 +1637,8 @@ mod tests {
     }
 
     /// A stored `.pb` that does not decode is deleted, and `config/` is left exactly as it is,
-    /// since nothing says which of its files the Server wrote (CLT-supervisor-set-and-log-level §32).
+    /// since nothing says which of its files the Server wrote
+    /// (CLT-supervisor-set-and-log-level §32).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_undecodable_stored_remote_config_is_deleted_and_config_is_left_alone() {
@@ -1640,7 +1663,8 @@ mod tests {
     }
 
     /// A listed Supervisor restarted over a stored configuration reports no status and no hash,
-    /// and declares neither remote-configuration capability (CLT-supervisor-set-and-log-level §30 and §32).
+    /// and declares neither remote-configuration capability (CLT-supervisor-set-and-log-level §30
+    /// and §32).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_listed_supervisor_reports_no_remote_config_status_after_a_restart() {
@@ -1673,8 +1697,8 @@ mod tests {
     }
 
     /// The switch covers Supervisors only: the Client's own name in the list earns a notice, and
-    /// its Agent still declares `AcceptsRemoteConfig` for its Supervisor set (CLT-supervisor-set-and-log-level §29
-    /// and out of scope).
+    /// its Agent still declares `AcceptsRemoteConfig` for its Supervisor set
+    /// (CLT-supervisor-set-and-log-level §29 and out of scope).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn the_clients_own_agent_keeps_accepting_its_supervisor_set_when_its_name_is_listed() {
@@ -1795,7 +1819,8 @@ mod tests {
     }
 
     /// `remote-config.pb` goes before the copies, so a copy that cannot be removed leaves no hash
-    /// behind: switched back on, the next start reports none (CLT-supervisor-set-and-log-level §24 and §27).
+    /// behind: switched back on, the next start reports none (CLT-supervisor-set-and-log-level §24
+    /// and §27).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn a_copy_that_cannot_be_removed_still_leaves_no_hash_to_report() {
@@ -1825,7 +1850,8 @@ mod tests {
         );
     }
 
-    /// A stored set that does not decode is deleted, and `config/` is left as it is (CLT-plugins-act-through-the-core §29).
+    /// A stored set that does not decode is deleted, and `config/` is left as it is
+    /// (CLT-plugins-act-through-the-core §29).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[tokio::test]
     async fn an_undecodable_stored_set_is_deleted_and_config_is_left_alone() {
@@ -1893,9 +1919,9 @@ mod tests {
         assert!(ignored[1].contains(&hex::encode(b"set-b")), "{log}");
     }
 
-    /// The notice for the Client's own name in `remote_config_disabled` (CLT-supervisor-set-and-log-level §29) points
-    /// at `server_manages_set`, and on a host that keeps its set says the set is the host's
-    /// already (CLT-supervisor-set-and-log-level).
+    /// The notice for the Client's own name in `remote_config_disabled`
+    /// (CLT-supervisor-set-and-log-level §29) points at `server_manages_set`, and on a host that
+    /// keeps its set says the set is the host's already (CLT-supervisor-set-and-log-level).
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn the_own_name_notice_points_at_server_manages_set() {

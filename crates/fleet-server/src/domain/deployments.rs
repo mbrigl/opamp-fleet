@@ -1,23 +1,27 @@
-//! Deployments (PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts): what reaches a channel of hosts, and the only thing rolled out.
+//! Deployments (PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts): what
+//! reaches a channel of hosts, and the only thing rolled out.
 //!
 //! A Package is what an Agent type runs at a version, with each artifact's signature on its entry
-//! (PKG-signed-packages-and-delivery), and a Configuration is content (SRV-deployments-and-pinned-rollouts) — neither has an aim or an act of its
-//! own. A Deployment carries a **name**, a **Selector** over the channel it addresses, **one
-//! Package per Agent type**, and **any number of Configurations**. The Selector matching lives
-//! here, because a Deployment is the one thing a Selector aims.
+//! (PKG-signed-packages-and-delivery), and a Configuration is content
+//! (SRV-deployments-and-pinned-rollouts) — neither has an aim or an act of its own. A Deployment
+//! carries a **name**, a **Selector** over the channel it addresses, **one Package per Agent
+//! type**, and **any number of Configurations**. The Selector matching lives here, because a
+//! Deployment is the one thing a Selector aims.
 //!
 //! Two rules give the object its shape, and both are refusals:
 //!
 //! **An Agent belongs to at most one Deployment.** Where two match, that is a conflict and the
-//! Agent is offered nothing new — not the most specific, not the newest, none. PKG-signed-packages-and-delivery's
-//! specificity ranking is withdrawn with no successor: it decided "which artifact does this host
-//! get" by a computation across every stored object, which is an answer no operator could read off
-//! anything. A refusal that names both Deployments is worse for nobody and legible to everyone.
+//! Agent is offered nothing new — not the most specific, not the newest, none.
+//! PKG-signed-packages-and-delivery's specificity ranking is withdrawn with no successor: it
+//! decided "which artifact does this host get" by a computation across every stored object, which
+//! is an answer no operator could read off anything. A refusal that names both Deployments is worse
+//! for nobody and legible to everyone.
 //!
 //! **A Selector is never empty.** An empty one is the channel that collides with every other, and a
 //! forgotten field would quietly become the base for the whole fleet — the class of accident
-//! SRV-deployments-and-pinned-rollouts exists to prevent. Channels are therefore a *partition*: a Selector cannot express
-//! "not", so disjoint channels come from membership, which is what SRV-fleet-record-agents-hosts's labels already are.
+//! SRV-deployments-and-pinned-rollouts exists to prevent. Channels are therefore a *partition*: a
+//! Selector cannot express "not", so disjoint channels come from membership, which is what
+//! SRV-fleet-record-agents-hosts's labels already are.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
@@ -28,10 +32,10 @@ use hivevm_opamp::proto::AgentDescription;
 use crate::domain::configs::validate_name;
 use crate::domain::packages::PackageId;
 
-/// Does this Selector match this Agent (SRV-deployments-and-pinned-rollouts §3)? Equality, AND, over every string
-/// attribute of the effective description — identifying and non-identifying alike. An array-valued
-/// attribute never matches, and an Agent that has not described itself yet matches only the empty
-/// Selector, which no Deployment carries.
+/// Does this Selector match this Agent (SRV-deployments-and-pinned-rollouts §3)? Equality, AND,
+/// over every string attribute of the effective description — identifying and non-identifying
+/// alike. An array-valued attribute never matches, and an Agent that has not described itself yet
+/// matches only the empty Selector, which no Deployment carries.
 pub fn matches(
     selector: &BTreeMap<String, String>,
     description: Option<&AgentDescription>,
@@ -51,7 +55,8 @@ pub fn matches(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deployment {
     /// The operator's name for this channel. The one human-chosen label in the model, which is why
-    /// it keeps the CLT-installed-service-and-layout grammar a Package gave up (PKG-signed-packages-and-delivery).
+    /// it keeps the CLT-installed-service-and-layout grammar a Package gave up
+    /// (PKG-signed-packages-and-delivery).
     pub name: String,
     /// Equality pairs that must all match an attribute the Agent reported, labels included
     /// (SRV-deployments-and-pinned-rollouts §3). **Never empty** — see the module note.
@@ -60,8 +65,9 @@ pub struct Deployment {
     /// the wire map key *and* fit the same Agent, so the second is refused at the moment it is
     /// written rather than puzzled over at resolution.
     pub packages: BTreeMap<String, PackageId>,
-    /// The Configurations it holds, by name, in any number (SRV-deployments-and-pinned-rollouts §5). A Configuration
-    /// may sit in several Deployments, as a Package may; each fits the Agents of its type.
+    /// The Configurations it holds, by name, in any number
+    /// (SRV-deployments-and-pinned-rollouts §5). A Configuration may sit in several Deployments, as
+    /// a Package may; each fits the Agents of its type.
     pub configurations: BTreeSet<String>,
     /// The Agent types an operator uninstalled the Package of
     /// (PKG-uninstall-explicit-until-put-back §3): the next press pins the removal into the
@@ -149,9 +155,9 @@ pub fn check_selector(selector: &BTreeMap<String, String>) -> Result<(), String>
 
 /// The Deployment one Agent belongs to.
 ///
-/// `Ok(None)` — no channel claims it; it waits, which after a fresh enrolment is the ordinary state.
-/// `Err` — **two or more** claim it. That is the conflict, and the message names them all, because
-/// a rollout that silently never starts is worse than one that explains itself.
+/// `Ok(None)` — no channel claims it; it waits, which after a fresh enrolment is the ordinary
+/// state. `Err` — **two or more** claim it. That is the conflict, and the message names them all,
+/// because a rollout that silently never starts is worse than one that explains itself.
 pub fn deployment_for<'a>(
     deployments: &'a BTreeMap<String, Deployment>,
     description: Option<&AgentDescription>,
@@ -174,8 +180,8 @@ pub fn deployment_for<'a>(
     }
 }
 
-/// One change to the members of one Deployment (SRV-state-stores-contract-pair §2): it names the member it adds
-/// or removes, and no other member is written.
+/// One change to the members of one Deployment (SRV-state-stores-contract-pair §2): it names the
+/// member it adds or removes, and no other member is written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     /// Adds a Package, or replaces the one held for its Agent type when `replace` is set; without
@@ -270,7 +276,8 @@ pub fn not_held(name: &str, configuration: &str) -> DeploymentError {
     ))
 }
 
-/// A member that every Deployment holding it gives up, because it was deleted (SRV-deployments-and-pinned-rollouts §12).
+/// A member that every Deployment holding it gives up, because it was deleted
+/// (SRV-deployments-and-pinned-rollouts §12).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Member {
     Configuration(String),
@@ -322,18 +329,19 @@ pub trait DeploymentBackend: Send + Sync {
     /// are stored afterwards.
     fn drop_member(&self, member: &Member) -> Result<Vec<Deployment>, String>;
 
-    /// Deletes one Deployment, its members with it, unless a stored assignment names it (SRV-deployments-and-pinned-rollouts §12);
-    /// removing what is already absent is not an error. A database adapter counts the
-    /// assignments in the transaction that deletes, holding the Deployment's row against every
-    /// rollout through it, and refuses with a `Conflict` naming [`pinned`]; the filesystem
-    /// adapter, whose one Server asked its Agent store first, deletes.
+    /// Deletes one Deployment, its members with it, unless a stored assignment names it
+    /// (SRV-deployments-and-pinned-rollouts §12); removing what is already absent is not an error.
+    /// A database adapter counts the assignments in the transaction that deletes, holding the
+    /// Deployment's row against every rollout through it, and refuses with a `Conflict` naming
+    /// [`pinned`]; the filesystem adapter, whose one Server asked its Agent store first, deletes.
     ///
     /// # Errors
     /// `Conflict` when a stored assignment names it, or `Storage`.
     fn remove(&self, name: &str) -> Result<(), DeploymentError>;
 }
 
-/// The refusal of the deletion of a Deployment the assignments of `pinning` Agents name (SRV-deployments-and-pinned-rollouts §12).
+/// The refusal of the deletion of a Deployment the assignments of `pinning` Agents name
+/// (SRV-deployments-and-pinned-rollouts §12).
 #[must_use]
 pub fn pinned(name: &str, pinning: usize) -> String {
     format!(
@@ -342,7 +350,8 @@ pub fn pinned(name: &str, pinning: usize) -> String {
     )
 }
 
-/// The Deployments (PKG-signed-packages-and-delivery), held in memory and persisted through a [`DeploymentBackend`].
+/// The Deployments (PKG-signed-packages-and-delivery), held in memory and persisted through a
+/// [`DeploymentBackend`].
 pub struct DeploymentStore {
     backend: Box<dyn DeploymentBackend>,
     deployments: RwLock<BTreeMap<String, Deployment>>,
@@ -413,8 +422,8 @@ impl DeploymentStore {
     }
 
     /// Creates a Deployment or replaces its Selector. Distributes nothing: a Deployment reaches an
-    /// Agent only through a rollout act (SRV-deployments-and-pinned-rollouts), and this is the save. Its members are the
-    /// store's, as it holds them.
+    /// Agent only through a rollout act (SRV-deployments-and-pinned-rollouts), and this is the
+    /// save. Its members are the store's, as it holds them.
     pub fn put(
         &self,
         name: &str,
@@ -433,8 +442,8 @@ impl DeploymentStore {
     }
 
     /// Adds a Package to a Deployment, or replaces the one held for its Agent type when `replace`
-    /// is set. Without `replace`, a type already held is refused by name (PKG-signed-packages-and-delivery §25),
-    /// decided from what the store holds.
+    /// is set. Without `replace`, a type already held is refused by name
+    /// (PKG-signed-packages-and-delivery §25), decided from what the store holds.
     pub fn put_package(
         &self,
         name: &str,
@@ -504,14 +513,14 @@ impl DeploymentStore {
         )
     }
 
-    /// Takes a deleted Configuration out of every Deployment that held it (SRV-deployments-and-pinned-rollouts §12),
-    /// and answers which those were.
+    /// Takes a deleted Configuration out of every Deployment that held it
+    /// (SRV-deployments-and-pinned-rollouts §12), and answers which those were.
     pub fn drop_configuration(&self, configuration: &str) -> Result<Vec<String>, DeploymentError> {
         self.drop_everywhere(&Member::Configuration(configuration.to_string()))
     }
 
-    /// Takes a deleted Package out of every Deployment that held it (SRV-deployments-and-pinned-rollouts §12), and
-    /// answers which those were.
+    /// Takes a deleted Package out of every Deployment that held it
+    /// (SRV-deployments-and-pinned-rollouts §12), and answers which those were.
     pub fn drop_package(&self, id: &PackageId) -> Result<Vec<String>, DeploymentError> {
         self.drop_everywhere(&Member::Package(id.clone()))
     }
@@ -699,8 +708,8 @@ pub(crate) mod tests {
         .expect_err("the narrower one does not win — both match, so neither is chosen");
     }
 
-    /// An Agent no channel claims waits, and that is not an error: after a fresh enrolment it is the
-    /// ordinary state (PKG-signed-packages-and-delivery §27).
+    /// An Agent no channel claims waits, and that is not an error: after a fresh enrolment it is
+    /// the ordinary state (PKG-signed-packages-and-delivery §27).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn an_agent_no_ring_claims_is_not_a_conflict() {
@@ -782,7 +791,8 @@ pub(crate) mod tests {
     }
 
     /// Removing a Package takes it out of the channel, and only that: the Deployment holds no
-    /// signature of its own to leave behind (PKG-signed-packages-and-delivery). A Package it does not hold is `NotFound`.
+    /// signature of its own to leave behind (PKG-signed-packages-and-delivery). A Package it does
+    /// not hold is `NotFound`.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn removing_a_package_takes_it_out_of_the_channel() {
@@ -878,9 +888,9 @@ pub(crate) mod tests {
     }
 
     /// A Deployment holds Configurations by name beside its Packages, in any number, and one
-    /// Configuration may sit in several Deployments (SRV-deployments-and-pinned-rollouts §5). Taking out one it does not
-    /// hold says so; a deleted Configuration or Package leaves every Deployment that held it
-    /// (SRV-deployments-and-pinned-rollouts §12).
+    /// Configuration may sit in several Deployments (SRV-deployments-and-pinned-rollouts §5).
+    /// Taking out one it does not hold says so; a deleted Configuration or Package leaves every
+    /// Deployment that held it (SRV-deployments-and-pinned-rollouts §12).
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_deployment_holds_configurations_beside_its_packages() {

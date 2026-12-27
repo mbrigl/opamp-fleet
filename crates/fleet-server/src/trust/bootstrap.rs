@@ -1,12 +1,14 @@
 //! Bootstrap certificates the Server issues (SEC-enrolment-bootstrap-or-token).
 //!
 //! An operator asks for one with a subject naming at least a customer and a site, and a password
-//! (SEC-enrolment-bootstrap-or-token §1 and §3). The key never leaves in PEM: the Server seals it with its
-//! certificate into a PKCS#12 file under that password, keeps the file and hands it out on request
-//! until the certificate ends or is revoked; the password it keeps nowhere (SEC-enrolment-bootstrap-or-token). The Server
-//! keeps the certificate's facts, never its key in the clear, so it can list what is valid and an
-//! operator can revoke one by its serial (SEC-admission-bootstrap-ca-optional §27). A bootstrap certificate opens
-//! nothing on its own: it needs an open enrolment window and an operator's approval (SRV-state-stores-contract-pair §8 and SEC-enrolment-bootstrap-or-token §14).
+//! (SEC-enrolment-bootstrap-or-token §1 and §3). The key never leaves in PEM: the Server seals it
+//! with its certificate into a PKCS#12 file under that password, keeps the file and hands it out on
+//! request until the certificate ends or is revoked; the password it keeps nowhere
+//! (SEC-enrolment-bootstrap-or-token). The Server keeps the certificate's facts, never its key in
+//! the clear, so it can list what is valid and an operator can revoke one by its serial
+//! (SEC-admission-bootstrap-ca-optional §27). A bootstrap certificate opens nothing on its own: it
+//! needs an open enrolment window and an operator's approval (SRV-state-stores-contract-pair §8 and
+//! SEC-enrolment-bootstrap-or-token §14).
 //!
 //! The signing is the [`BootstrapSigner`] port, the bootstrap CA in [`crate::trust::ca`] its
 //! adapter; the record is the [`BootstrapStore`] port, `bootstrap/` under `data_dir` its adapter
@@ -35,9 +37,9 @@ pub const MAX_VALUE_CHARS: usize = 64;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// The subject an operator names (SEC-enrolment-bootstrap-or-token §1): six attributes, `organization` and
-/// `organizational_unit` required and the others optional. The Server sets the common name. The
-/// values describe and select; they authorize nothing.
+/// The subject an operator names (SEC-enrolment-bootstrap-or-token §1): six attributes,
+/// `organization` and `organizational_unit` required and the others optional. The Server sets the
+/// common name. The values describe and select; they authorize nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Subject {
@@ -77,7 +79,8 @@ pub enum Attribute {
 
 impl Attribute {
     /// The six attributes a host certificate carries over from its bootstrap certificate, in
-    /// certificate order (SEC-enrolment-bootstrap-or-token §1, §17 and §18 and CLT-modes-and-gateway-bounds §23).
+    /// certificate order (SEC-enrolment-bootstrap-or-token §1, §17 and §18 and
+    /// CLT-modes-and-gateway-bounds §23).
     pub const CARRIED: [Attribute; 6] = [
         Attribute::Country,
         Attribute::State,
@@ -122,8 +125,9 @@ impl Attribute {
         self == Attribute::Country
     }
 
-    /// Checks a value against SEC-enrolment-bootstrap-or-token §1: a country of exactly two upper-case letters,
-    /// any other value 1 to [`MAX_VALUE_CHARS`] characters without a control character.
+    /// Checks a value against SEC-enrolment-bootstrap-or-token §1: a country of exactly two
+    /// upper-case letters, any other value 1 to [`MAX_VALUE_CHARS`] characters without a control
+    /// character.
     ///
     /// # Errors
     /// Returns why the value is refused, naming the attribute.
@@ -244,8 +248,8 @@ pub struct IssueRequest {
     pub password: Option<Password>,
 }
 
-/// A password, which no `Debug` and no log line shows (SEC-enrolment-bootstrap-or-token §5), held in a buffer wiped
-/// when it is dropped (SEC-client-secrets-kept-close).
+/// A password, which no `Debug` and no log line shows (SEC-enrolment-bootstrap-or-token §5), held
+/// in a buffer wiped when it is dropped (SEC-client-secrets-kept-close).
 #[derive(Clone)]
 pub struct Password(pub Zeroizing<String>);
 
@@ -320,7 +324,8 @@ pub trait BootstrapSigner: Send + Sync {
     ) -> Result<Pair, String>;
 }
 
-/// What the record keeps of a bootstrap certificate — never its key in the clear (SRV-state-stores-contract-pair §11).
+/// What the record keeps of a bootstrap certificate — never its key in the clear
+/// (SRV-state-stores-contract-pair §11).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Entry {
     pub id: CertId,
@@ -358,7 +363,8 @@ pub trait BootstrapStore: Send + Sync {
     /// Returns an error when it cannot be removed.
     fn remove(&self, id: &CertId) -> Result<(), String>;
 
-    /// Persists the entry of a certificate just issued together with its PKCS#12 file (SRV-state-stores-contract-pair §11):
+    /// Persists the entry of a certificate just issued together with its PKCS#12 file
+    /// (SRV-state-stores-contract-pair §11):
     /// both or neither. An adapter that cannot make it one step
     /// writes the file first and removes it again when the entry cannot be written, so no file is
     /// kept that no entry names.
@@ -375,8 +381,8 @@ pub trait BootstrapStore: Send + Sync {
     }
 
     /// Persists the entry of a certificate just issued with its PKCS#12 file, as
-    /// [`put_with_p12`](Self::put_with_p12) does, unless `max` certificates valid at `now_ms` are on
-    /// record already, and answers whether it did. The count is of what is stored, in the write,
+    /// [`put_with_p12`](Self::put_with_p12) does, unless `max` certificates valid at `now_ms` are
+    /// on record already, and answers whether it did. The count is of what is stored, in the write,
     /// so the bound holds for every instance on one database
     /// (SRV-instances-share-one-database §19).
     /// This body counts what it loads, for a store that is its only writer.
@@ -511,8 +517,9 @@ impl BootstrapCertificates {
         self.signer.is_some()
     }
 
-    /// Issues one bootstrap certificate and records it before answering (SEC-enrolment-bootstrap-or-token §1 and §3,
-    /// OPS-operator-program-fleetctl §14 and SRV-state-stores-contract-pair §11).
+    /// Issues one bootstrap certificate and records it before answering
+    /// (SEC-enrolment-bootstrap-or-token §1 and §3, OPS-operator-program-fleetctl §14 and
+    /// SRV-state-stores-contract-pair §11).
     ///
     /// # Errors
     /// See [`IssueError`].
@@ -548,7 +555,8 @@ impl BootstrapCertificates {
         // Never past the CA (OPS-operator-program-fleetctl §14).
         let not_after = (now + u64::from(days) * DAY_MS).min(signer.ca_not_after_ms());
         // Outside the record's lock: sealing a PKCS#12 file derives three keys of 600 000
-        // iterations, and the list and the download must not wait for it (SEC-enrolment-bootstrap-or-token).
+        // iterations, and the list and the download must not wait for it
+        // (SEC-enrolment-bootstrap-or-token).
         let pair = signer
             .sign(&attributes, now, not_after, password)
             .map_err(IssueError::Failed)?;
@@ -609,8 +617,8 @@ impl BootstrapCertificates {
     }
 
     /// The entry of a valid certificate and its PKCS#12 file, `None` when the certificate is not
-    /// on record, has ended, or has no file (SRV-state-stores-contract-pair §11). Whether it is revoked is the
-    /// caller's to tell, from the revocation list.
+    /// on record, has ended, or has no file (SRV-state-stores-contract-pair §11). Whether it is
+    /// revoked is the caller's to tell, from the revocation list.
     ///
     /// # Errors
     /// Returns an error when the file cannot be read.
@@ -623,10 +631,11 @@ impl BootstrapCertificates {
         Ok(self.store.p12(&entry.id)?.map(|file| (entry.clone(), file)))
     }
 
-    /// Deletes a revoked certificate's entry and any PKCS#12 file of it (SEC-enrolment-bootstrap-or-token §7).
-    /// `revoked` tells whether the entry is revoked, and `recorded` puts the deletion on the audit
-    /// record; both run under the record's lock with the removal, so a second request, or a
-    /// revocation lifted meanwhile, cannot slip between the check and the deletion.
+    /// Deletes a revoked certificate's entry and any PKCS#12 file of it
+    /// (SEC-enrolment-bootstrap-or-token §7). `revoked` tells whether the entry is revoked, and
+    /// `recorded` puts the deletion on the audit record; both run under the record's lock with the
+    /// removal, so a second request, or a revocation lifted meanwhile, cannot slip between the
+    /// check and the deletion.
     ///
     /// # Errors
     /// See [`DeleteError`]; on every error the entry is kept.
@@ -676,9 +685,9 @@ impl BootstrapCertificates {
         self.store.remove_p12(&id)
     }
 
-    /// The entry a REST `{serial}` names: the one of the bootstrap CA in force (SRV-state-stores-contract-pair §11).
-    /// Without the CA's key, the Server holds entries of whichever CA issued them, and
-    /// the newest of that serial is the one meant.
+    /// The entry a REST `{serial}` names: the one of the bootstrap CA in force
+    /// (SRV-state-stores-contract-pair §11). Without the CA's key, the Server holds entries of
+    /// whichever CA issued them, and the newest of that serial is the one meant.
     fn in_force<'a>(
         &self,
         entries: &'a BTreeMap<CertId, Entry>,
@@ -849,8 +858,9 @@ mod tests {
         serde_json::from_value(full).expect("subject")
     }
 
-    /// A subject takes the six attributes of SEC-enrolment-bootstrap-or-token §1 and nothing else, each within its
-    /// bounds, and lists them in certificate order before the common name the Server sets.
+    /// A subject takes the six attributes of SEC-enrolment-bootstrap-or-token §1 and nothing else,
+    /// each within its bounds, and lists them in certificate order before the common name the
+    /// Server sets.
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_subject_takes_six_attributes_within_bounds() {
@@ -925,7 +935,8 @@ mod tests {
     }
 
     /// Organization and organizational unit are required, and a request without either, or
-    /// without a password, issues nothing and is refused naming the field (SEC-enrolment-bootstrap-or-token §1 and §3).
+    /// without a password, issues nothing and is refused naming the field
+    /// (SEC-enrolment-bootstrap-or-token §1 and §3).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_issue_without_a_customer_a_site_or_a_password_is_refused_naming_it() {
@@ -1106,8 +1117,8 @@ mod tests {
         assert!(!format!("{pair:?}").contains("twelve chars"));
     }
 
-    /// The password of an issuing request is held in a buffer wiped when it is dropped, read into it
-    /// from the request: were it a plain `String` again, this would not compile.
+    /// The password of an issuing request is held in a buffer wiped when it is dropped, read into
+    /// it from the request: were it a plain `String` again, this would not compile.
     /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn a_bootstrap_password_is_held_in_a_zeroizing_buffer() {

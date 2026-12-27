@@ -34,10 +34,10 @@ use crate::trust::enrolment::{DecisionError, Pending, Rejection, WindowError};
 use crate::trust::revocation::{CertId, Host, Issued, Revocation, RevokeError};
 use crate::trust::throttle::Throttle;
 
-/// The Operator plane's credential check (SEC-admission-bootstrap-ca-optional), precomputed from `[rest.auth]`. Basic only,
-/// and it guards the whole plane — the API, its document, the docs page, and the UI — because a
-/// browser answers a Basic challenge by itself, which is what spares the rudimentary UI a login
-/// page and a session.
+/// The Operator plane's credential check (SEC-admission-bootstrap-ca-optional), precomputed from
+/// `[rest.auth]`. Basic only, and it guards the whole plane — the API, its document, the docs page,
+/// and the UI — because a browser answers a Basic challenge by itself, which is what spares the
+/// rudimentary UI a login page and a session.
 pub struct OperatorAuth(
     Arc<Credentials>,
     Option<Arc<Throttle>>,
@@ -58,7 +58,8 @@ impl OperatorAuth {
         self
     }
 
-    /// Counts this plane's failures in a table of its own (SEC-admission-bootstrap-ca-optional §19).
+    /// Counts this plane's failures in a table of its own
+    /// (SEC-admission-bootstrap-ca-optional §19).
     #[must_use]
     pub fn with_throttle(mut self, throttle: Arc<Throttle>) -> Self {
         self.1 = Some(throttle);
@@ -130,8 +131,8 @@ impl OperatorCases {
                 return SignIn::Throttled(wait);
             }
         }
-        // The attempt counts before the password is hashed, so attempts sent at once cannot all pass
-        // the back-off check first (SEC-admission-bootstrap-ca-optional §2).
+        // The attempt counts before the password is hashed, so attempts sent at once cannot all
+        // pass the back-off check first (SEC-admission-bootstrap-ca-optional §2).
         let _attempt = match (&auth.1, peer) {
             (Some(throttle), Some(peer)) => match throttle.begin(peer) {
                 Some(attempt) => Some(attempt),
@@ -173,10 +174,10 @@ impl OperatorCases {
             .map_or(Ok(()), |audit| audit.record(entry))
     }
 
-    /// Records what an operator act did, beside the act itself (SEC-audit-records-chained §1), and drops it where
-    /// the record cannot take it by then: the act was recorded before it ran. What it still records
-    /// grants trust, so a restore that misses it errs toward withdrawing. The acts a restore repeats,
-    /// which withdraw trust, hold their entry's place before they run instead
+    /// Records what an operator act did, beside the act itself (SEC-audit-records-chained §1), and
+    /// drops it where the record cannot take it by then: the act was recorded before it ran. What
+    /// it still records grants trust, so a restore that misses it errs toward withdrawing. The acts
+    /// a restore repeats, which withdraw trust, hold their entry's place before they run instead
     /// ([`Self::hold_place`]).
     pub fn note(&self, entry: Entry) {
         if let Some(audit) = self.state.audit() {
@@ -184,8 +185,8 @@ impl OperatorCases {
         }
     }
 
-    /// Holds a place in the record for the entry of an act about to run, which says what the act did
-    /// once it has (SEC-audit-records-chained §5): without one the act does not run, and is
+    /// Holds a place in the record for the entry of an act about to run, which says what the act
+    /// did once it has (SEC-audit-records-chained §5): without one the act does not run, and is
     /// answered `503`. `None` where the Server keeps no record.
     ///
     /// # Errors

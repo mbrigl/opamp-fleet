@@ -34,3 +34,7 @@ docs/adr/README.md merge=adr-index
 # 'text=auto' would turn into LF on the way in. .github/scripts/check-fuzz-targets.sh fails on a seed this
 # line no longer covers.
 fuzz/seeds/** binary
+
+# A bundle a tool wrote and the project vendors unchanged: the rule comments/width leaves its
+# comments alone, as docs/prose-width does a generated Markdown file.
+crates/fleet-server/static/redoc.standalone.js linguist-generated

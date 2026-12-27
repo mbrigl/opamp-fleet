@@ -48,10 +48,12 @@ fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }
 
-/// Where a Gateway fetches the revoked certificates it refuses (SEC-admission-bootstrap-ca-optional §34).
+/// Where a Gateway fetches the revoked certificates it refuses
+/// (SEC-admission-bootstrap-ca-optional §34).
 pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 
-/// Where every member fetches the floor of each Agent type (PKG-versions-high-water-mark-floor §15).
+/// Where every member fetches the floor of each Agent type
+/// (PKG-versions-high-water-mark-floor §15).
 pub const PACKAGE_FLOORS_PATH: &str = "/v1/package-floors";
 
 /// Where a member that holds both package keys fetches the floors that carry both signatures
@@ -185,8 +187,8 @@ async fn admit_download(
     }
 }
 
-/// The Platform the download route names (PKG-signed-packages-and-delivery): the artifact endpoint serves bytes, and a
-/// request naming bytes names the Platform they are for.
+/// The Platform the download route names (PKG-signed-packages-and-delivery): the artifact endpoint
+/// serves bytes, and a request naming bytes names the Platform they are for.
 #[derive(Deserialize)]
 struct PlatformQuery {
     /// The operating system, as `os.type`: `linux`, `darwin`, `windows`. Other spellings — `macos`
@@ -232,8 +234,9 @@ async fn download_package(
         .map(axum::http::HeaderValue::as_bytes)
         .collect();
     match cases.artifact(proofs, peer_ip(&request), &id, &platform, &range) {
-        // One answer for every artifact this requester may not fetch, whether or not the store holds
-        // it, so the store cannot be listed by probing (PKG-signed-packages-and-delivery §37).
+        // One answer for every artifact this requester may not fetch, whether or not the store
+        // holds it, so the store cannot be listed by probing
+        // (PKG-signed-packages-and-delivery §37).
         Err(ArtifactRefused::NotFound) => error(
             StatusCode::NOT_FOUND,
             format!(
@@ -253,9 +256,9 @@ async fn download_package(
             )],
         )
             .into_response(),
-        // Streamed from the blob store, never buffered: a fleet updating at once means many concurrent
-        // downloads of the same artifact, and each one holding a copy of a program in memory is how a
-        // rollout takes the Server down with it.
+        // Streamed from the blob store, never buffered: a fleet updating at once means many
+        // concurrent downloads of the same artifact, and each one holding a copy of a program in
+        // memory is how a rollout takes the Server down with it.
         Ok(ArtifactBytes { size, start, bytes }) => {
             let mut response =
                 Response::builder().header(header::CONTENT_TYPE, "application/octet-stream");
@@ -266,7 +269,8 @@ async fn download_package(
                 );
             }
             response
-                // So the Agent can size the download, and a truncated transfer is detectable as one.
+                // So the Agent can size the download, and a truncated transfer is detectable as
+                // one.
                 .header(header::CONTENT_LENGTH, size - start.unwrap_or(0))
                 .body(Body::from_stream(read_chunks(bytes)))
                 .unwrap_or_else(|e| {
@@ -318,8 +322,8 @@ fn read_chunks(
 }
 
 /// The revoked certificates of the client CA, chains resolved, for a host marked as a Gateway
-/// (SEC-admission-bootstrap-ca-optional §34). Admitted as `/v1/opamp` is, by the layer around both; what is checked
-/// here is that the member is a Gateway.
+/// (SEC-admission-bootstrap-ca-optional §34). Admitted as `/v1/opamp` is, by the layer around both;
+/// what is checked here is that the member is a Gateway.
 async fn gateway_revocations(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
     let host = match request.extensions().get::<Peer>() {
         Some(Peer::Member) => request
@@ -352,8 +356,9 @@ async fn gateway_revocations(State(cases): State<Arc<AgentCases>>, request: Requ
         .into_response()
 }
 
-/// Every floor the Server stores, for every admitted member (PKG-versions-high-water-mark-floor §15). Admitted as
-/// `/v1/opamp` is, by the layer around both; an enrolling host is no member yet, and is refused.
+/// Every floor the Server stores, for every admitted member
+/// (PKG-versions-high-water-mark-floor §15). Admitted as `/v1/opamp` is, by the layer around both;
+/// an enrolling host is no member yet, and is refused.
 async fn package_floors(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
     let enrolling = matches!(
         request.extensions().get::<Peer>(),
@@ -384,7 +389,8 @@ fn floors_answer(body: Option<String>) -> Response {
     }
 }
 
-/// The answer to a download past the sender's rate (SEC-tls13-transports-bounded §45): `429`, retry in 30 s.
+/// The answer to a download past the sender's rate (SEC-tls13-transports-bounded §45): `429`, retry
+/// in 30 s.
 fn over_rate() -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
@@ -398,7 +404,8 @@ fn over_rate() -> Response {
 }
 
 async fn admit(State(cases): State<Arc<AgentCases>>, mut request: Request, next: Next) -> Response {
-    // An `Authorization` header is not read here or anywhere behind it (SEC-admission-bootstrap-ca-optional §1).
+    // An `Authorization` header is not read here or anywhere behind it
+    // (SEC-admission-bootstrap-ca-optional §1).
     let peer = peer_ip(&request);
     let websocket = request
         .headers()

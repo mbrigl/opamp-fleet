@@ -1,5 +1,5 @@
-//! A synchronous port over an asynchronous client (SRV-state-stores-contract-pair): the bridge the S3
-//! blob store and the PostgreSQL record store share.
+//! A synchronous port over an asynchronous client (SRV-state-stores-contract-pair): the bridge the
+//! S3 blob store and the PostgreSQL record store share.
 //!
 //! The ports are synchronous and the clients are not. An adapter owns a small Tokio runtime of its
 //! own, and every operation is spawned onto it while the calling thread waits on a plain channel.

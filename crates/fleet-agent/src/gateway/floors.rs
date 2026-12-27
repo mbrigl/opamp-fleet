@@ -1,7 +1,8 @@
-//! The floors a Gateway hands the hosts behind it (PKG-versions-high-water-mark-floor §16): fetched from its Server when
-//! it starts and once an hour, and answered on the downstream `GET /v1/package-floors` as they were
-//! last fetched, behind the handshake and the revocation verdict of its `/v1/opamp`. The Gateway
-//! checks no signature on their behalf: each host checks its own and keeps what verifies.
+//! The floors a Gateway hands the hosts behind it (PKG-versions-high-water-mark-floor §16): fetched
+//! from its Server when it starts and once an hour, and answered on the downstream
+//! `GET /v1/package-floors` as they were last fetched, behind the handshake and the revocation
+//! verdict of its `/v1/opamp`. The Gateway checks no signature on their behalf: each host checks
+//! its own and keeps what verifies.
 //!
 //! It relays `GET /v1/package-floors/ml-dsa-65` the same way, from its own fetch of that route,
 //! for the hosts that hold both package keys (SEC-post-quantum-hybrid §27).

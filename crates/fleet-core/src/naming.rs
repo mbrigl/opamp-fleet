@@ -1,5 +1,6 @@
-//! What a certificate is called (OPS-operator-program-fleetctl): one rule, so the operator tool and the Server name a
-//! leaf alike. Each program reads its CA's common name itself; this module only derives from it.
+//! What a certificate is called (OPS-operator-program-fleetctl): one rule, so the operator tool and
+//! the Server name a leaf alike. Each program reads its CA's common name itself; this module only
+//! derives from it.
 
 /// The longest common name a certificate may carry (RFC 5280 Appendix A.1).
 pub const MAX_COMMON_NAME: usize = 64;
@@ -11,11 +12,13 @@ pub const MAX_ORGANIZATION: usize = 64;
 /// [`MAX_COMMON_NAME`].
 pub const MAX_PRODUCT: usize = 40;
 
-/// The product a fleet's certificates are named for unless told otherwise (OPS-operator-program-fleetctl §17).
+/// The product a fleet's certificates are named for unless told otherwise
+/// (OPS-operator-program-fleetctl §17).
 pub const DEFAULT_PRODUCT: &str = "OpAMP Fleet";
 
-/// A leaf's common name from the common name of the CA that signs it (OPS-operator-program-fleetctl §19): a
-/// trailing ` CA` becomes ` Certificate`, and without one ` Certificate` is appended.
+/// A leaf's common name from the common name of the CA that signs it
+/// (OPS-operator-program-fleetctl §19): a trailing ` CA` becomes ` Certificate`, and without one
+/// ` Certificate` is appended.
 #[must_use]
 pub fn leaf_common_name(ca_common_name: &str) -> String {
     let stem = ca_common_name.strip_suffix(" CA").unwrap_or(ca_common_name);
@@ -42,8 +45,8 @@ pub fn check_product(product: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// An organization or organizational unit (OPS-operator-program-fleetctl §18): 1 to [`MAX_ORGANIZATION`]
-/// characters of UTF-8 without control characters.
+/// An organization or organizational unit (OPS-operator-program-fleetctl §18): 1 to
+/// [`MAX_ORGANIZATION`] characters of UTF-8 without control characters.
 ///
 /// # Errors
 /// Returns what is wrong with it.

@@ -1,5 +1,6 @@
 //! `opamp-fleetctl package fetch` — turns an agent release into package artifacts this fleet can
-//! install, and optionally uploads them (PKG-signed-packages-and-delivery, OPS-operator-program-fleetctl).
+//! install, and optionally uploads them (PKG-signed-packages-and-delivery,
+//! OPS-operator-program-fleetctl).
 //!
 //! Getting a real agent into the fleet is a research task before it is a command: which repository
 //! publishes the binaries, what the assets are called this month, which checksum file goes with
@@ -12,16 +13,19 @@
 //! Two rules shape what it produces:
 //!
 //! - **As published wherever possible.** An artifact that reaches the fleet unaltered is one whose
-//!   SHA-256 an operator can compare against the release page, and PKG-signed-packages-and-delivery's line from author to
+//!   SHA-256 an operator can compare against the release page, and
+//! PKG-signed-packages-and-delivery's line from author to
 //!   host stays unbroken. Every artifact is verified against the checksum *upstream* published
 //!   before anything else happens to it.
 //! - **Repacked only where it must be.** An agent whose upstream publishes no archive a Client can
-//!   install is repacked deterministically, from its own tree alone (OPS-operator-program-fleetctl). That is the one
+//!   install is repacked deterministically, from its own tree alone
+//! (OPS-operator-program-fleetctl). That is the one
 //!   place the bytes change, and the tool says so.
 //!
 //! Interactive by default; every prompt has a flag, so the same tool serves a pipeline:
 //!   opamp-fleetctl package fetch                          # asks for everything
-//!   opamp-fleetctl package fetch --agent otelcol-contrib --version 0.158.0 --platform linux/amd64 --no-upload
+//!   opamp-fleetctl package fetch --agent otelcol-contrib --version 0.158.0 --platform linux/amd64
+//! --no-upload
 
 use crate::package::sha256_file;
 use clap::ValueEnum;
@@ -38,8 +42,8 @@ const SERIES_SHOWN: usize = 3;
 
 /// The most an artifact download may write (specification Q-2): 1 GiB. The largest artifact this
 /// tool fetches, the Contrib Collector's `.tar.gz` of 0.165.0, is 114 MB, and the largest file of
-/// that release, its `.rpm`, 118 MB; the cap leaves room for eight times that. An artifact is streamed to disk, so
-/// the cap guards the operator's disk rather than memory.
+/// that release, its `.rpm`, 118 MB; the cap leaves room for eight times that. An artifact is
+/// streamed to disk, so the cap guards the operator's disk rather than memory.
 const MAX_ARTIFACT: u64 = 1024 * 1024 * 1024;
 
 /// The most a checksum file may hold (specification Q-2): 64 KiB. A sidecar holds one digest of 64
@@ -57,8 +61,8 @@ const MAX_GITHUB_ANSWER: u64 = 16 * 1024 * 1024;
 /// are one JSON line. Anything longer is no reason an operator reads.
 const MAX_REFUSAL: u64 = 64 * 1024;
 
-/// The member cap a tree package is held to (PKG-signed-packages-and-delivery). Checked while packing rather than
-/// discovered on three hundred hosts at rollout time.
+/// The member cap a tree package is held to (PKG-signed-packages-and-delivery). Checked while
+/// packing rather than discovered on three hundred hosts at rollout time.
 #[allow(
     dead_code,
     reason = "a kind whose upstream publishes no installable archive repacks with it, and the core carries none"
@@ -88,7 +92,8 @@ pub struct Args {
     server: Option<String>,
     /// The CA certificate (PEM) the Server's certificate chains to, such as the `server-ca.pem`
     /// `pki init` writes. It replaces the system's roots for the calls to the Server alone; the
-    /// downloads from upstream keep them. Omitted, the Server is checked against the system's roots.
+    /// downloads from upstream keep them. Omitted, the Server is checked against the system's
+    /// roots.
     #[arg(long, value_name = "FILE", conflicts_with = "no_upload")]
     cacert: Option<PathBuf>,
     /// Write the artifacts and stop — no upload, and no question about one.
@@ -112,15 +117,16 @@ enum AgentKind {
     /// The OpenTelemetry Collector, Contrib distribution — the one carrying `opampextension`.
     #[value(name = "otelcol-contrib")]
     OtelcolContrib,
-    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout).
+    /// This fleet's own Client — the package a Client updates *itself* from
+    /// (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout).
     #[value(name = "supervisor")]
     Supervisor,
 }
 
 /// Everything that differs between one upstream project and the next, in one place.
 struct Source {
-    /// The Agent type a Supervisor reports and a package Set is built for (PKG-signed-packages-and-delivery) — also this
-    /// tool's default package name.
+    /// The Agent type a Supervisor reports and a package Set is built for
+    /// (PKG-signed-packages-and-delivery) — also this tool's default package name.
     service_name: &'static str,
     /// The GitHub repository whose tags name the versions.
     repo: &'static str,
@@ -137,9 +143,10 @@ impl AgentKind {
                 service_name: "otelcol-contrib",
                 repo: "open-telemetry/opentelemetry-collector-releases",
             },
-            // This repository's own releases. The Client is an Agent like any other (CLT-self-update-one-lifecycle), so
-            // the artifact that updates it is fetched the way every other agent's is — and by
-            // OPS-releases-glibc-floor-installers it is named and packed like one too, which is what makes that possible.
+            // This repository's own releases. The Client is an Agent like any other
+            // (CLT-self-update-one-lifecycle), so the artifact that updates it is fetched the way
+            // every other agent's is — and by OPS-releases-glibc-floor-installers it is named and
+            // packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
                 service_name: "supervisor",
                 repo: "mbrigl/opamp-fleet",
@@ -174,7 +181,8 @@ impl AgentKind {
 
     /// What one upstream version is called on each side: the tag it is fetched under, in
     /// upstream's own spelling, and the Package version it is uploaded as, written as SemVer
-    /// (PKG-versions-high-water-mark-floor §6) — `1.19` is fetched as `v1.19` and becomes Package `1.19.0`.
+    /// (PKG-versions-high-water-mark-floor §6) — `1.19` is fetched as `v1.19` and becomes Package
+    /// `1.19.0`.
     ///
     /// # Errors
     /// Returns the message to print when upstream's number cannot be written as SemVer.
@@ -227,7 +235,8 @@ impl AgentKind {
     ///
     /// Every other agent is installed by a Supervisor, which needs a block; this fleet's own Client
     /// is installed *by itself* over itself, and what admits that is a consent rather than a block
-    /// (CLT-self-update-one-lifecycle). One sentence, so the hints below it read as the answer to it.
+    /// (CLT-self-update-one-lifecycle). One sentence, so the hints below it read as the answer to
+    /// it.
     fn install_hint(self) -> &'static str {
         match self {
             AgentKind::Supervisor => "What a Client needs to take these:",
@@ -237,10 +246,12 @@ impl AgentKind {
 
     /// The Configurations this agent needs before it can do anything, typed the way
     /// `scripts/seed_test_configs.sh` types them — which is where these bodies come from, and why
-    /// they agree with the `[[supervisor]]` blocks in `config/supervisor.toml` down to the file names.
+    /// they agree with the `[[supervisor]]` blocks in `config/supervisor.toml` down to the file
+    /// names.
     fn default_configurations(self) -> &'static [DefaultConfiguration] {
         // Each is stated for the `service.name` its Collector reports, so a Deployment holding it
-        // fits it to that Agent type alone (SRV-deployments-and-pinned-rollouts); the Deployment's Selector does the aiming.
+        // fits it to that Agent type alone (SRV-deployments-and-pinned-rollouts); the Deployment's
+        // Selector does the aiming.
         match self {
             AgentKind::Otelcol => &[DefaultConfiguration {
                 name: "otelcol-conf",
@@ -252,17 +263,19 @@ impl AgentKind {
                 service_name: "otelcol-contrib",
                 body: include_str!("../../../config/examples/otelcol-contrib-conf.yaml"),
             }],
-            // None. A Client is configured by `supervisor.toml` on its host — the one file the fleet
-            // deliberately does not own (CLT-plugins-act-through-the-core admits only `[[supervisor]]` blocks), and none
-            // of it has a default this tool could put on a Server.
+            // None. A Client is configured by `supervisor.toml` on its host — the one file the
+            // fleet deliberately does not own (CLT-plugins-act-through-the-core admits only
+            // `[[supervisor]]` blocks), and none of it has a default this tool could put on a
+            // Server.
             AgentKind::Supervisor => &[],
         }
     }
 }
 
-/// An upstream version written as a Package version (PKG-versions-high-water-mark-floor §6): a number with fewer than
-/// three numeric components is completed with `.0` (`1.19` becomes `1.19.0`), and a leading zero
-/// is dropped from a numeric component (`24.04.1` becomes `24.4.1`). Both keep upstream's order.
+/// An upstream version written as a Package version (PKG-versions-high-water-mark-floor §6): a
+/// number with fewer than three numeric components is completed with `.0` (`1.19` becomes
+/// `1.19.0`), and a leading zero is dropped from a numeric component (`24.04.1` becomes `24.4.1`).
+/// Both keep upstream's order.
 ///
 /// # Errors
 /// Names the number when it cannot be written as SemVer this way.
@@ -283,8 +296,8 @@ fn package_version(upstream: &str) -> Result<String, String> {
 /// itself. A later one is `<major>.<minor>.<patch+1>-0.r.<n>`: a pre-release of the next patch, so
 /// it orders above the first repack and below upstream's next release, and its repack number is a
 /// numeric identifier, compared as a number. Build metadata would not do, since two versions that
-/// differ only in it compare equal (PKG-versions-high-water-mark-floor §2), and the program keeps reporting the
-/// version it is, which the Server offers a Package only above.
+/// differ only in it compare equal (PKG-versions-high-water-mark-floor §2), and the program keeps
+/// reporting the version it is, which the Server offers a Package only above.
 ///
 /// # Errors
 /// Refuses a repack number below 1, a later repack of an agent this tool does not repack, and a
@@ -348,7 +361,8 @@ struct Download {
 
 /// One platform's artifact, planned before anything is downloaded.
 struct Plan {
-    /// The platform as *this fleet* names it (PKG-signed-packages-and-delivery), which is what the upload path carries.
+    /// The platform as *this fleet* names it (PKG-signed-packages-and-delivery), which is what the
+    /// upload path carries.
     os: String,
     arch: String,
     /// What has to be fetched. Every one of them is verified before any of them is used.
@@ -358,14 +372,14 @@ struct Plan {
     /// The artifact's file name in `--out-dir`.
     out_name: String,
     /// What a `[[supervisor]]` block has to say to install it — or, for this fleet's own Client,
-    /// what `[packages] self_update` has to say, since nothing supervises that one. Printed at the end,
-    /// because it is the next thing an operator needs.
+    /// what `[packages] self_update` has to say, since nothing supervises that one. Printed at the
+    /// end, because it is the next thing an operator needs.
     ///
-    /// For a **wrapped** agent it is the `type` alone (CLT-plugins-act-through-the-core): the Client's kind knows the
-    /// program's name, where it sits in the tree, and how it is invoked, so this tool dictates no
-    /// line for a host to transcribe. Those facts live in that agent's artifact document under
-    /// `docs/artifacts/`, which the kind's own tests pin — the two ends of one artifact, kept in
-    /// step by a red test rather than by a hint printed on a terminal.
+    /// For a **wrapped** agent it is the `type` alone (CLT-plugins-act-through-the-core): the
+    /// Client's kind knows the program's name, where it sits in the tree, and how it is invoked, so
+    /// this tool dictates no line for a host to transcribe. Those facts live in that agent's
+    /// artifact document under `docs/artifacts/`, which the kind's own tests pin — the two ends of
+    /// one artifact, kept in step by a red test rather than by a hint printed on a terminal.
     block_hint: String,
 }
 
@@ -393,7 +407,8 @@ enum Action {
 
 impl Action {
     /// Whether the artifact is this tool's repack rather than what upstream published: every
-    /// action but [`AsPublished`](Self::AsPublished) is a kind's repack (OPS-operator-program-fleetctl).
+    /// action but [`AsPublished`](Self::AsPublished) is a kind's repack
+    /// (OPS-operator-program-fleetctl).
     fn repacks(&self) -> bool {
         !matches!(self, Action::AsPublished)
     }
@@ -528,7 +543,8 @@ pub async fn run(args: Args) -> Result<(), String> {
             version = package_version
         );
         // Silent for an agent that has none — the Client's own configuration is its host's
-        // (CLT-plugins-act-through-the-core), so there is nothing here to offer and nothing to apologise for.
+        // (CLT-plugins-act-through-the-core), so there is nothing here to offer and nothing to
+        // apologise for.
         if !agent.default_configurations().is_empty() {
             eprintln!(
                 "  The default configuration ({}) is not uploaded either; an upload puts it there \
@@ -825,9 +841,9 @@ const SUPERVISOR_PLATFORMS: [(&str, &str); 5] = [
 ];
 
 /// This fleet's own Client, as its release publishes it: one `.tar.gz` per platform named
-/// `supervisor_<version>_<os>_<arch>` (OPS-releases-glibc-floor-installers), holding the binary under the name it is installed
-/// as. Nothing is repacked — the artifact *is* the package, which is the point of packing the
-/// release with this project's own packer.
+/// `supervisor_<version>_<os>_<arch>` (OPS-releases-glibc-floor-installers), holding the binary
+/// under the name it is installed as. Nothing is repacked — the artifact *is* the package, which is
+/// the point of packing the release with this project's own packer.
 ///
 /// The `.deb`, `.rpm` and `.msi` of the same release are installers for a machine to run, not
 /// artifacts a fleet distributes, so they are passed over exactly as the Collector's MSI is.
@@ -856,9 +872,9 @@ fn supervisor_plans(version: &str, assets: &[(String, String)]) -> Vec<Plan> {
             action: Action::AsPublished,
             out_name: name.clone(),
             // Not a `[[supervisor]]` block: a Client installs this one over itself, and what
-            // admits that is the consent in its own `supervisor.toml` (CLT-self-update-one-lifecycle), which takes
-            // only the package named after its Agent type and stands by default, so most hosts
-            // need no line at all.
+            // admits that is the consent in its own `supervisor.toml`
+            // (CLT-self-update-one-lifecycle), which takes only the package named after its Agent
+            // type and stands by default, so most hosts need no line at all.
             block_hint: "[packages] self_update = true  (the default)".to_string(),
         });
     }
@@ -982,13 +998,13 @@ async fn published_sha256(source: &ChecksumSource, artifact: &Path) -> Result<St
 /// artifact that differed by when it was packed would be a rollout nobody asked for. Times, owners
 /// and order are therefore fixed, exactly as `package pack` fixes them for one file.
 ///
-/// Links are resolved rather than carried because a tree package refuses them (PKG-signed-packages-and-delivery): what a
-/// link names is not where it sits, which is the one thing a path check cannot judge. A link is
-/// resolved inside the tree alone, and one that leads out of it fails the pack before anything is
-/// written: following it would put the operator's own files into an artifact the operator then
-/// signs, and make its bytes depend on the host that packed it. So does anything that is neither a
-/// file nor a directory, which a pack could only hang on or read from outside the tree. A link
-/// pointing at nothing inside the tree is dropped.
+/// Links are resolved rather than carried because a tree package refuses them
+/// (PKG-signed-packages-and-delivery): what a link names is not where it sits, which is the one
+/// thing a path check cannot judge. A link is resolved inside the tree alone, and one that leads
+/// out of it fails the pack before anything is written: following it would put the operator's own
+/// files into an artifact the operator then signs, and make its bytes depend on the host that
+/// packed it. So does anything that is neither a file nor a directory, which a pack could only hang
+/// on or read from outside the tree. A link pointing at nothing inside the tree is dropped.
 ///
 /// The one exception is `kept`, the absolute links the kind names by their exact path in the tree
 /// and their exact target (OPS-operator-program-fleetctl §27): each is packed
@@ -1118,8 +1134,9 @@ enum Member {
 /// and the path it is read from differ for everything reached through a linked directory. A link
 /// `kept` names is a member at its own path only, never reached through a linked directory. A link
 /// that leads out of the tree, and anything that is neither a file nor a directory, is no member
-/// but goes into `refused`, keyed by its own path in the tree and saying what it is. The member cap is checked as each member is found, so a
-/// tree whose links multiply its paths stops at the cap rather than after the whole walk.
+/// but goes into `refused`, keyed by its own path in the tree and saying what it is. The member cap
+/// is checked as each member is found, so a tree whose links multiply its paths stops at the cap
+/// rather than after the whole walk.
 ///
 /// Links are followed, and that is the whole difficulty. A link to a *directory* has to be
 /// descended into and packed **at the name the link carries**, because that name is one the agent
@@ -1357,8 +1374,9 @@ fn mode_of(meta: &std::fs::Metadata) -> u32 {
 // ── The Server ──────────────────────────────────────────────────────────────
 
 /// Creates the Set if it is not there and stores this platform's artifact as its entry
-/// (PKG-signed-packages-and-delivery). Nothing is distributed by either call: a Set reaches an Agent only through a
-/// rollout act (SRV-deployments-and-pinned-rollouts), which stays the operator's.
+/// (PKG-signed-packages-and-delivery). Nothing is distributed by either call: a Set reaches an
+/// Agent only through a rollout act (SRV-deployments-and-pinned-rollouts), which stays the
+/// operator's.
 async fn upload(
     client: &reqwest::Client,
     server: &str,
@@ -1399,11 +1417,12 @@ async fn upload(
 ///
 /// Two rules keep it from being a surprise. **An existing Configuration is never touched** — the
 /// name is asked for first, and one that answers is left exactly as the operator left it, edits and
-/// all. And **nothing is distributed**: saving only saves (SRV-deployments-and-pinned-rollouts), and a Configuration reaches an
-/// Agent only through a Deployment that holds it (SRV-deployments-and-pinned-rollouts), so the default reaches no Agent until
-/// an operator reads it, puts it into a Deployment and presses that Deployment's rollout. That
-/// matters here, because these bodies are starting points with example values in them — a parent
-/// host to correct, a plugin path to confirm.
+/// all. And **nothing is distributed**: saving only saves (SRV-deployments-and-pinned-rollouts),
+/// and a Configuration reaches an Agent only through a Deployment that holds it
+/// (SRV-deployments-and-pinned-rollouts), so the default reaches no Agent until an operator reads
+/// it, puts it into a Deployment and presses that Deployment's rollout. That matters here, because
+/// these bodies are starting points with example values in them — a parent host to correct, a
+/// plugin path to confirm.
 async fn upload_default_configurations(
     client: &reqwest::Client,
     server: &str,
@@ -1458,12 +1477,12 @@ async fn put_json(client: &reqwest::Client, url: &str, body: String) -> Result<(
 /// Why an upload never came back with a status.
 ///
 /// The Server refuses some uploads *before* it reads a byte of the body — an identity nobody
-/// created, a Set already assigned and therefore immutable (SRV-deployments-and-pinned-rollouts), a store at its ceiling
-/// (PKG-signed-packages-and-delivery). With hundreds of megabytes already in flight and no `Expect: 100-continue` to hold
-/// them back — HTTP's own remedy for exactly this, which this client does not speak — that
-/// response races the upload, the connection resets, and what arrives here is a transport error
-/// carrying no status at all. Reporting it as "cannot reach" would name the one thing that is not
-/// the problem: the Server answered, and said why.
+/// created, a Set already assigned and therefore immutable (SRV-deployments-and-pinned-rollouts), a
+/// store at its ceiling (PKG-signed-packages-and-delivery). With hundreds of megabytes already in
+/// flight and no `Expect: 100-continue` to hold them back — HTTP's own remedy for exactly this,
+/// which this client does not speak — that response races the upload, the connection resets, and
+/// what arrives here is a transport error carrying no status at all. Reporting it as "cannot reach"
+/// would name the one thing that is not the problem: the Server answered, and said why.
 ///
 /// So ask a second time with an empty artifact. The pre-body checks are the same ones and they run
 /// again, but the request is small enough to survive the trip. An empty artifact is itself refused
@@ -1834,8 +1853,8 @@ mod tests {
     }
 
     /// Upstream `1.19` is fetched under its own tag and named Package `1.19.0`, and a number that
-    /// cannot be written as SemVer is refused, naming it (PKG-versions-high-water-mark-floor §6). How a number is
-    /// written is tested with `fleet_core::version::written_as_semver`.
+    /// cannot be written as SemVer is refused, naming it (PKG-versions-high-water-mark-floor §6).
+    /// How a number is written is tested with `fleet_core::version::written_as_semver`.
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn fetch_names_the_package_in_semver_and_fetches_upstreams_tag() {
@@ -1871,10 +1890,10 @@ mod tests {
     }
 
     /// The list offers release *series*, not tags. An agent that patches often makes the
-    /// difference visible: five 2.16 patches would have been the entire list, so the one question an operator
-    /// asks it — which versions can I still go back to — would have no answer in it. Only the
-    /// newest patch of a series is offered, because an older one of the same line is not a choice
-    /// anybody makes.
+    /// difference visible: five 2.16 patches would have been the entire list, so the one question
+    /// an operator asks it — which versions can I still go back to — would have no answer in it.
+    /// Only the newest patch of a series is offered, because an older one of the same line is not a
+    /// choice anybody makes.
     #[test]
     fn the_version_list_offers_the_newest_patch_of_each_recent_series() {
         let often_patched: Vec<String> = [
@@ -1942,7 +1961,8 @@ mod tests {
     }
 
     /// A platform asked for with `--platform` folds through the same table as an asset's, so
-    /// `macos/x86_64` picks the artifact the menu lists as `darwin/amd64` (PKG-signed-packages-and-delivery §6).
+    /// `macos/x86_64` picks the artifact the menu lists as `darwin/amd64`
+    /// (PKG-signed-packages-and-delivery §6).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_platform_asked_for_folds_through_the_core_table() {
@@ -1997,8 +2017,9 @@ mod tests {
     }
 
     /// The release also carries the operator tool's archives, named like the Client's
-    /// (OPS-operator-program-fleetctl §3); they are selected by stem, never by version and platform alone, so none
-    /// of them becomes the `supervisor` Package's entry for its platform (OPS-releases-glibc-floor-installers §5).
+    /// (OPS-operator-program-fleetctl §3); they are selected by stem, never by version and platform
+    /// alone, so none of them becomes the `supervisor` Package's entry for its platform
+    /// (OPS-releases-glibc-floor-installers §5).
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_supervisor_passes_over_the_operator_tools_archives() {
@@ -2013,9 +2034,10 @@ mod tests {
         assert_eq!(names, ["supervisor_1.2.3_linux_amd64.tar.gz"]);
     }
 
-    /// This project's own release is fetched like any other agent's (OPS-releases-glibc-floor-installers): the `.tar.gz` per
-    /// platform is the package, the installers beside it are not, and the one `SHA256SUMS` the
-    /// publish job writes is what every artifact is verified against.
+    /// This project's own release is fetched like any other agent's
+    /// (OPS-releases-glibc-floor-installers): the `.tar.gz` per platform is the package, the
+    /// installers beside it are not, and the one `SHA256SUMS` the publish job writes is what every
+    /// artifact is verified against.
     #[test]
     fn the_supervisor_takes_the_archives_of_its_own_release_and_not_the_installers() {
         let assets = vec![
@@ -2082,7 +2104,8 @@ mod tests {
             );
         }
 
-        // Nothing to seed beside it: the Client's configuration is its host's (CLT-plugins-act-through-the-core).
+        // Nothing to seed beside it: the Client's configuration is its host's
+        // (CLT-plugins-act-through-the-core).
         assert!(AgentKind::Supervisor.default_configurations().is_empty());
     }
 
@@ -2672,8 +2695,9 @@ mod tests {
         );
     }
 
-    /// An upload the Server refuses before it reads the body — an assigned Set (SRV-deployments-and-pinned-rollouts), an
-    /// unknown identity, a full store — leaves the operator with a transport error and no status:
+    /// An upload the Server refuses before it reads the body — an assigned Set
+    /// (SRV-deployments-and-pinned-rollouts), an unknown identity, a full store — leaves the
+    /// operator with a transport error and no status:
     /// the refusal races a body already in flight and loses. What the operator must still be told
     /// is *why the Server said no*, never "cannot reach" about a Server that answered.
     ///
@@ -2766,9 +2790,10 @@ mod tests {
     }
 
     /// Every *supervised* agent this tool can fetch carries a default Configuration, and each one
-    /// is storable: the name follows the CLT-installed-service-and-layout grammar the Server enforces (which admits no dot,
-    /// so no file extension), the body is not empty (the Server refuses an empty one), and it is
-    /// stated for its Agent type, so a Deployment holding it fits it to that type alone (SRV-deployments-and-pinned-rollouts).
+    /// is storable: the name follows the CLT-installed-service-and-layout grammar the Server
+    /// enforces (which admits no dot, so no file extension), the body is not empty (the Server
+    /// refuses an empty one), and it is stated for its Agent type, so a Deployment holding it fits
+    /// it to that type alone (SRV-deployments-and-pinned-rollouts).
     ///
     /// This is the test that fails when a variant is added and its default is forgotten, which is
     /// the only way an agent could reach a Server with a package and nothing to run. The Client's
@@ -2780,9 +2805,10 @@ mod tests {
             let service_name = agent.source().service_name;
             if matches!(agent, AgentKind::Supervisor) {
                 // The one package nothing supervises. A Client reads `supervisor.toml` on its own
-                // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-supervisor-set-and-log-level), so
-                // there is no body this tool could put on a Server — and an offer needs none: the
-                // consent that admits this package is already in that file (CLT-self-update-one-lifecycle).
+                // host, and the fleet owns only the `[[supervisor]]` half of it
+                // (CLT-supervisor-set-and-log-level), so there is no body this tool could put on a
+                // Server — and an offer needs none: the consent that admits this package is already
+                // in that file (CLT-self-update-one-lifecycle).
                 assert!(
                     defaults.is_empty(),
                     "{service_name} is the Client itself; a Configuration for it would be a \

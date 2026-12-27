@@ -347,7 +347,8 @@ if grep -qE '\[([^]]*,)?pack(,[^]]*)?\]' <<< "$client_archive"; then
   exit 1
 fi
 # The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
-# 'client-proxy-system' of hyper-util it turns on, stay off (CLT-proxy-tunnel-in-fleet-transport §8).
+# 'client-proxy-system' of hyper-util it turns on, stay off
+# (CLT-proxy-tunnel-in-fleet-transport §8).
 if ! grep -qE '^reqwest ' <<< "$client_graph"; then
   echo "'cargo tree -p fleet-agent' printed no reqwest, so the check that the Client reads no" \
     "proxy setting of the platform (CLT-proxy-tunnel-in-fleet-transport §8) cannot run" >&2

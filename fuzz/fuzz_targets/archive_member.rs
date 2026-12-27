@@ -1,5 +1,6 @@
 //! A downloaded package artifact unpacked for its one program: `.tar.gz`, `.zip` or `.7z`
-//! (PKG-signed-packages-and-delivery). Whatever the archive holds, only the one file this Client chose is written.
+//! (PKG-signed-packages-and-delivery). Whatever the archive holds, only the one file this Client
+//! chose is written.
 //! Verifies: Q-2
 #![no_main]
 

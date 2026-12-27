@@ -1,9 +1,9 @@
 //! One Agent's state machine: builds `AgentToServer` reports and reacts to `ServerToAgent`
 //! replies.
 //!
-//! Transport-agnostic on purpose (SEC-tls13-transports-bounded): the WebSocket and plain-HTTP loops feed the same
-//! state machine, so transport is carriage, never semantics. The [`Engine`](crate::engine)
-//! carries n of these over one connection (CLT-modes-and-gateway-bounds,
+//! Transport-agnostic on purpose (SEC-tls13-transports-bounded): the WebSocket and plain-HTTP loops
+//! feed the same state machine, so transport is carriage, never semantics. The
+//! [`Engine`](crate::engine) carries n of these over one connection (CLT-modes-and-gateway-bounds,
 //! CLT-plugins-act-through-the-core) — a Supervisor-backed Agent and the self-Agent fallback are
 //! the same state machine.
 
@@ -42,10 +42,10 @@ pub const AGENT_CAPABILITIES: u64 = AgentCapabilities::ReportsStatus as u64
     | AgentCapabilities::ReportsHealth as u64
     | AgentCapabilities::AcceptsOpAmpConnectionSettings as u64
     | AgentCapabilities::ReportsConnectionSettingsStatus as u64
-    // The Agent's own telemetry (CLT-client-measures). Declared unconditionally, unlike the capabilities that
-    // describe something this end *has*: these say the Client can report to a destination the
-    // Server names, which is true before any destination exists — and declaring them only once one
-    // is in force would mean the Server could never make the first offer.
+    // The Agent's own telemetry (CLT-client-measures). Declared unconditionally, unlike the
+    // capabilities that describe something this end *has*: these say the Client can report to a
+    // destination the Server names, which is true before any destination exists — and declaring
+    // them only once one is in force would mean the Server could never make the first offer.
     | AgentCapabilities::ReportsOwnMetrics as u64
     | AgentCapabilities::ReportsOwnTraces as u64
     | AgentCapabilities::ReportsOwnLogs as u64;
@@ -64,12 +64,14 @@ pub struct Handled {
     pub send_report: bool,
     /// The Server is throttling us (`UNAVAILABLE` + retry info): back off this long first.
     pub retry_after: Option<Duration>,
-    /// A connection-settings offer to verify by actually connecting (SEC-connection-settings-never-plaintext). The state
-    /// machine has already acknowledged `APPLYING`; the transport owns the verification, the
-    /// switch, and reporting the outcome back through the [`Engine`](crate::engine).
+    /// A connection-settings offer to verify by actually connecting
+    /// (SEC-connection-settings-never-plaintext). The state machine has already acknowledged
+    /// `APPLYING`; the transport owns the verification, the switch, and reporting the outcome back
+    /// through the [`Engine`](crate::engine).
     pub connection_offer: Option<ConnectionSettingsOffers>,
-    /// A package to download, verify, and hand to the Supervisor (PKG-signed-packages-and-delivery). The state machine
-    /// has acknowledged `Installing`; the transport owns the download and verification.
+    /// A package to download, verify, and hand to the Supervisor
+    /// (PKG-signed-packages-and-delivery). The state machine has acknowledged `Installing`; the
+    /// transport owns the download and verification.
     pub package_download: Option<PackageDownload>,
     /// The package offer was refused and its aggregate echoed at once: a terminal failure, whose
     /// echo the Client Agent records for its own package (CLT-self-update-one-lifecycle
@@ -88,14 +90,15 @@ pub struct Handled {
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures,
 /// CLT-installed-service-and-layout), kept in `fleet-core` so the Server reads the same string.
 ///
-/// It is also the shipped program's name and its configuration file's (CLT-installed-service-and-layout) — see
+/// It is also the shipped program's name and its configuration file's
+/// (CLT-installed-service-and-layout) — see
 /// [`layout::COMPONENT`](crate::service::layout::COMPONENT), which holds the same string as a
 /// **separate** constant. It is *not* the service's name: CLT-service-accounts-sysusers-network §17
-/// gives the service the
-/// product's name, and CLT-service-accounts-sysusers-network §6 keeps this one off
-/// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME) deliberately — the archive member a self-update
-/// extracts is the same in every variant build, which is what lets one published package Set
-/// serve them all. Derive this from the product and the fleet carries N products where it has one.
+/// gives the service the product's name, and CLT-service-accounts-sysusers-network §6 keeps this
+/// one off [`PRODUCT_NAME`](crate::product::PRODUCT_NAME) deliberately — the archive member a
+/// self-update extracts is the same in every variant build, which is what lets one published
+/// package Set serve them all. Derive this from the product and the fleet carries N products where
+/// it has one.
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
 /// name (CLT-self-update-one-lifecycle).
@@ -121,9 +124,9 @@ pub struct AgentState {
     /// (opamp-spec v0.21.0). A repeat of its identifier restarts nothing.
     last_command: Option<CommandStatus>,
     /// The SHA-256 of each remote configuration hash ignored since start, when the operator
-    /// switched remote configuration off for this Agent (CLT-plugins-act-through-the-core); `None` when it takes
-    /// them. A digest and not the hash itself, and at most [`IGNORED_CONFIGS_CAP`] of them,
-    /// because the hash is whatever the Server sends.
+    /// switched remote configuration off for this Agent (CLT-plugins-act-through-the-core); `None`
+    /// when it takes them. A digest and not the hash itself, and at most [`IGNORED_CONFIGS_CAP`] of
+    /// them, because the hash is whatever the Server sends.
     ignored_configs: Option<std::collections::HashSet<[u8; 32]>>,
 }
 
@@ -147,9 +150,9 @@ fn logged_hash(hash: &[u8]) -> String {
 struct Local {
     /// What the host says about itself (CLT-client-measures).
     host: Box<dyn HostFacts>,
-    /// The operator's name for this Agent, reported as `service.instance.name` (CLT-client-measures): the
-    /// `[[supervisor]]` block's `name`, or the top-level one for the Client's own Agent. Never
-    /// `service.name` — that is the type below.
+    /// The operator's name for this Agent, reported as `service.instance.name`
+    /// (CLT-client-measures): the `[[supervisor]]` block's `name`, or the top-level one for the
+    /// Client's own Agent. Never `service.name` — that is the type below.
     instance_name: String,
     /// The Agent *type*, reported as `service.name`: the Supervisor's alone, which a Managed
     /// Process reporting one of its own never replaces (CLT-client-measures).
@@ -161,8 +164,8 @@ struct Local {
     /// A Managed Process stands behind this Agent: a received configuration is acknowledged
     /// `APPLYING` and handed to the process adapter; `APPLIED`/`FAILED` follow its outcome.
     managed: bool,
-    /// The Managed Process's health — derived or self-reported (CLT-plugins-act-through-the-core). Absent for the
-    /// self-Agent, whose health is being alive.
+    /// The Managed Process's health — derived or self-reported (CLT-plugins-act-through-the-core).
+    /// Absent for the self-Agent, whose health is being alive.
     process_health: Option<ComponentHealth>,
     /// The Managed Process's self-reported description, folded into ours (goal 16).
     process_description: Option<AgentDescription>,
@@ -171,15 +174,16 @@ struct Local {
     /// The Managed Process's available components, relayed from the Supervisor Endpoint.
     /// Routine reports carry only the hash; the full map goes out when the Server asks.
     available_components: Option<AvailableComponents>,
-    /// The pid of the Managed Process while it runs (CLT-client-measures) — what own metrics are sampled
-    /// from. `None` for the Client's own Agent, whose process is this one, and for a Supervisor
-    /// between restarts.
+    /// The pid of the Managed Process while it runs (CLT-client-measures) — what own metrics are
+    /// sampled from. `None` for the Client's own Agent, whose process is this one, and for a
+    /// Supervisor between restarts.
     process_pid: Option<u32>,
-    /// Whether this Agent's Managed Process is updated from Server-offered packages (PKG-signed-packages-and-delivery).
-    /// Which package that is, is the Server's choice — this side only consents.
+    /// Whether this Agent's Managed Process is updated from Server-offered packages
+    /// (PKG-signed-packages-and-delivery). Which package that is, is the Server's choice — this
+    /// side only consents.
     accepts_packages: bool,
-    /// The only package name this Agent will install (CLT-self-update-one-lifecycle); `None` takes whichever top-level
-    /// package the Server offers, which is what a Supervisor does.
+    /// The only package name this Agent will install (CLT-self-update-one-lifecycle); `None` takes
+    /// whichever top-level package the Server offers, which is what a Supervisor does.
     expected_package: Option<String>,
     /// The name of the top-level package the Server last offered. Learned from the offer, not
     /// configured: it keys the reported `PackageStatuses` map, which the Baseline requires to name
@@ -187,8 +191,9 @@ struct Local {
     offered_name: Option<String>,
     /// The package currently installed, persisted across restarts.
     installed_package: Option<InstalledPackage>,
-    /// Progress of the artifact download in flight (PKG-signed-packages-and-delivery), reported as `Downloading` with
-    /// `PackageDownloadDetails`; `None` once the bytes are on disk. `[Development]` upstream.
+    /// Progress of the artifact download in flight (PKG-signed-packages-and-delivery), reported as
+    /// `Downloading` with `PackageDownloadDetails`; `None` once the bytes are on disk.
+    /// `[Development]` upstream.
     downloading: Option<PackageDownloadDetails>,
     /// The package hash currently downloading/installing, so a repeated offer of the same hash is
     /// not re-entered while it is in flight.
@@ -214,8 +219,9 @@ struct Local {
     /// `PackageStatuses.error_message`, "set if the Agent encountered an error when processing the
     /// PackagesAvailable message and that error is not related to any particular single package".
     offer_error: String,
-    /// Operator-defined attributes from `supervisor.toml` (SRV-configurations-compose-one-map), reported as non-identifying
-    /// attributes so Selectors can target them. Reported attributes win on key collision.
+    /// Operator-defined attributes from `supervisor.toml` (SRV-configurations-compose-one-map),
+    /// reported as non-identifying attributes so Selectors can target them. Reported attributes win
+    /// on key collision.
     configured_attributes: Vec<(String, String)>,
     /// Whether this Client holds both package keys, and this Agent therefore reports
     /// `opamp_fleet.package.signature = ed25519+ml-dsa-65` (SEC-post-quantum-hybrid §22).
@@ -226,19 +232,21 @@ struct Local {
     namespace: Option<String>,
     /// Handling an offer changed the package status; the protocol is told once it is done.
     package_status_owed: bool,
-    /// The high-water marks every Supervisor of this Client shares (PKG-versions-high-water-mark-floor §8): an offer
-    /// below its Agent type's mark is refused, and an `Installed` raises it. `None` for the
-    /// Client's own Agent, which keeps no mark (PKG-versions-high-water-mark-floor §21).
+    /// The high-water marks every Supervisor of this Client shares
+    /// (PKG-versions-high-water-mark-floor §8): an offer below its Agent type's mark is refused,
+    /// and an `Installed` raises it. `None` for the Client's own Agent, which keeps no mark
+    /// (PKG-versions-high-water-mark-floor §21).
     high_water: Option<std::sync::Arc<dyn HighWaterMarks>>,
-    /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): a Supervisor refuses
-    /// an offer below its type's floor, and its health says when what it runs lies below it.
-    /// The Client's own Agent is held to its floor by the self-update (PKG-versions-high-water-mark-floor §21).
+    /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): a
+    /// Supervisor refuses an offer below its type's floor, and its health says when what it runs
+    /// lies below it. The Client's own Agent is held to its floor by the self-update
+    /// (PKG-versions-high-water-mark-floor §21).
     floors: Option<std::sync::Arc<dyn PackageFloors>>,
     /// The record this Agent's refusals go on (SEC-audit-records-chained §18); `None` until
     /// the Engine hands it over.
     audit: Option<std::sync::Arc<dyn AuditRecord>>,
-    /// What the health last said about the floor (PKG-versions-high-water-mark-floor §19): empty while the installed
-    /// version is at or above it.
+    /// What the health last said about the floor (PKG-versions-high-water-mark-floor §19): empty
+    /// while the installed version is at or above it.
     below_floor: String,
     /// What the health says about a panic of an earlier run of this version
     /// (CLT-panic-logged-ended-reported §7): empty for every Agent but the Client's own.
@@ -287,7 +295,8 @@ impl AgentState {
         Self::restore(instance_name, storage, host, true, holds)
     }
 
-    /// The Client's own Agent on a host that keeps its Supervisor set from the Server (CLT-supervisor-set-and-log-level):
+    /// The Client's own Agent on a host that keeps its Supervisor set from the Server
+    /// (CLT-supervisor-set-and-log-level):
     /// it declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`, restores no stored
     /// set, and ignores a set that arrives anyway. Every other capability is the one
     /// [`new`](Self::new) declares.
@@ -300,9 +309,9 @@ impl AgentState {
     }
 
     /// [`new`](Self::new), with `remote_config` saying whether this Agent takes remote
-    /// configuration at all (CLT-plugins-act-through-the-core): without it the Agent declares neither remote-configuration
-    /// capability, restores no stored configuration, and ignores every offer. With it, a stored
-    /// configuration is restored as applied only where `holds` says so.
+    /// configuration at all (CLT-plugins-act-through-the-core): without it the Agent declares
+    /// neither remote-configuration capability, restores no stored configuration, and ignores every
+    /// offer. With it, a stored configuration is restored as applied only where `holds` says so.
     fn restore(
         instance_name: String,
         storage: impl AgentStorage + 'static,
@@ -375,13 +384,14 @@ impl AgentState {
         })
     }
 
-    /// An Agent with a Managed Process behind it (a Supervisor-backed Agent, CLT-plugins-act-through-the-core). Only
-    /// such an Agent accepts a restart command — the self-Agent has no process to restart.
+    /// An Agent with a Managed Process behind it (a Supervisor-backed Agent,
+    /// CLT-plugins-act-through-the-core). Only such an Agent accepts a restart command — the
+    /// self-Agent has no process to restart.
     ///
     /// The type is a parameter rather than a builder default because there is no sensible default
-    /// for it (CLT-client-measures): the Client's own type would be a lie, and the instance name in that slot
-    /// is exactly the confusion this signature exists to prevent. The caller always knows one —
-    /// the block's `service_name`, or the program's file name.
+    /// for it (CLT-client-measures): the Client's own type would be a lie, and the instance name in
+    /// that slot is exactly the confusion this signature exists to prevent. The caller always knows
+    /// one — the block's `service_name`, or the program's file name.
     pub fn supervised(
         instance_name: String,
         service_name: String,
@@ -392,9 +402,10 @@ impl AgentState {
     }
 
     /// A Supervisor-backed Agent whose remote configuration the operator switched off
-    /// (CLT-supervisor-set-and-log-level): it declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`, restores
-    /// no stored configuration, and ignores an offer that arrives anyway. Built without the bits
-    /// rather than stripped of them afterwards, because a declared capability only ever grows.
+    /// (CLT-supervisor-set-and-log-level): it declares neither `AcceptsRemoteConfig` nor
+    /// `ReportsRemoteConfig`, restores no stored configuration, and ignores an offer that arrives
+    /// anyway. Built without the bits rather than stripped of them afterwards, because a declared
+    /// capability only ever grows.
     pub fn supervised_without_remote_config(
         instance_name: String,
         service_name: String,
@@ -471,9 +482,9 @@ impl AgentState {
         self.protocol.uid()
     }
 
-    /// The operator's name for this Agent (CLT-client-measures). The Supervisor's own value, never the
-    /// Managed Process's: a process reporting under that key is ignored in `describe`, so this is
-    /// the one answer to "which Agent is this" that a human can read.
+    /// The operator's name for this Agent (CLT-client-measures). The Supervisor's own value, never
+    /// the Managed Process's: a process reporting under that key is ignored in `describe`, so this
+    /// is the one answer to "which Agent is this" that a human can read.
     pub fn instance_name(&self) -> &str {
         &self.local.instance_name
     }
@@ -564,8 +575,8 @@ impl AgentState {
     }
 
     /// Says in the health whether what this Supervisor runs lies below its type's floor
-    /// (PKG-versions-high-water-mark-floor §19) — asked before every report, since a fetch raises a floor without
-    /// telling the Agent.
+    /// (PKG-versions-high-water-mark-floor §19) — asked before every report, since a fetch raises a
+    /// floor without telling the Agent.
     fn note_floor(&mut self) {
         let note = self.local.floor_note();
         if note != self.local.below_floor {
@@ -651,8 +662,10 @@ impl AgentState {
 
         if let Some(remote_config) = received.remote_config {
             if let Some(ignored) = &mut self.ignored_configs {
-                // Not declared, so not acted on and not reported (CLT-plugins-act-through-the-core §15 and CLT-supervisor-set-and-log-level §31); said once per hash, so a Server resending its offer on every exchange
-                // does not flood the log.
+                // Not declared, so not acted on and not reported
+                // (CLT-plugins-act-through-the-core §15 and CLT-supervisor-set-and-log-level §31);
+                // said once per hash, so a Server resending its offer on every exchange does not
+                // flood the log.
                 use sha2::Digest as _;
                 let seen: [u8; 32] = sha2::Sha256::digest(&remote_config.config_hash).into();
                 if ignored.len() >= IGNORED_CONFIGS_CAP && !ignored.contains(&seen) {
@@ -669,7 +682,8 @@ impl AgentState {
                              off for this supervisor in [supervisors] remote_config_disabled"
                         );
                     } else {
-                        // The Client's own Agent, offered a Supervisor set (CLT-supervisor-set-and-log-level §23).
+                        // The Client's own Agent, offered a Supervisor set
+                        // (CLT-supervisor-set-and-log-level §23).
                         warn!(
                             hash = %logged_hash(&remote_config.config_hash),
                             "ignoring a supervisor set: this Client keeps its supervisor set \
@@ -678,7 +692,8 @@ impl AgentState {
                     }
                 }
             } else {
-                // A repeat of the hash applying or applied is only reported (CLT-supervisor-set-and-log-level §15).
+                // A repeat of the hash applying or applied is only reported
+                // (CLT-supervisor-set-and-log-level §15).
                 if !self.report_a_repeated_offer(&remote_config.config_hash) {
                     self.apply(remote_config);
                 }
@@ -686,10 +701,10 @@ impl AgentState {
             }
         }
 
-        // A connection-settings offer (SEC-connection-settings-never-plaintext): acknowledge APPLYING and hand it to the
-        // transport, which alone can verify by actually connecting — the Baseline's MUST. Only
-        // an offer this Agent already runs (APPLIED, same hash) is not re-entered; a re-offer
-        // after FAILED or a lost in-flight verification retries.
+        // A connection-settings offer (SEC-connection-settings-never-plaintext): acknowledge
+        // APPLYING and hand it to the transport, which alone can verify by actually connecting —
+        // the Baseline's MUST. Only an offer this Agent already runs (APPLIED, same hash) is not
+        // re-entered; a re-offer after FAILED or a lost in-flight verification retries.
         if let Some(offers) = received.connection_settings {
             let applied = self.protocol.connection_settings_status().is_some_and(|s| {
                 s.last_connection_settings_hash == offers.hash
@@ -710,9 +725,9 @@ impl AgentState {
             }
         }
 
-        // A package offer (PKG-signed-packages-and-delivery): act only on this Agent's package. Download and verification
-        // are the transport's; the state machine acknowledges Installing and hands over the
-        // coordinates.
+        // A package offer (PKG-signed-packages-and-delivery): act only on this Agent's package.
+        // Download and verification are the transport's; the state machine acknowledges Installing
+        // and hands over the coordinates.
         if let Some(available) = received.packages_available {
             self.take_package_offer(available, &mut handled);
             if std::mem::take(&mut self.local.package_status_owed) {
@@ -754,7 +769,8 @@ impl AgentState {
         }
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
+    /// Queues a certificate signing request for the next report
+    /// (SEC-admission-bootstrap-ca-optional).
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.protocol.request_certificate(csr);
     }
@@ -797,9 +813,10 @@ impl ReportContent for Local {
 }
 
 impl Local {
-    /// The process's health, with what the floor says about it (PKG-versions-high-water-mark-floor §19)
-    /// and an earlier run's panic (CLT-panic-logged-ended-reported §7) in its `last_error`, which
-    /// the fleet view shows. The texts are joined with `; `.
+    /// The process's health, with what the floor says about it
+    /// (PKG-versions-high-water-mark-floor §19) and an earlier run's panic
+    /// (CLT-panic-logged-ended-reported §7) in its `last_error`, which the fleet view shows. The
+    /// texts are joined with `; `.
     fn health(&self) -> ComponentHealth {
         let mut health = self.process_health();
         for note in [&self.below_floor, &self.panicked] {
@@ -846,8 +863,9 @@ mod tests {
     use hivevm_opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
     use std::collections::HashMap;
 
-    /// SEC-connection-settings-never-plaintext §4: an offer that names a telemetry destination is actionable, whether or not
-    /// it carries OpAMP settings — and one that carries nothing this Client applies is not.
+    /// SEC-connection-settings-never-plaintext §4: an offer that names a telemetry destination is
+    /// actionable, whether or not it carries OpAMP settings — and one that carries nothing this
+    /// Client applies is not.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn an_offer_carries_settings_when_it_names_anything_this_client_applies() {
@@ -1008,10 +1026,11 @@ mod tests {
         }
     }
 
-    /// The defect CLT-client-measures exists for: a Collector's `opampextension` reports the type it was built
-    /// with, and folding that into the operator's name for the Supervisor would overwrite it — so
-    /// every Collector of one distribution would collapse onto one name in the fleet view. Neither
-    /// the type nor the name is the process's to state: both stay the Supervisor's (CLT-client-measures).
+    /// The defect CLT-client-measures exists for: a Collector's `opampextension` reports the type
+    /// it was built with, and folding that into the operator's name for the Supervisor would
+    /// overwrite it — so every Collector of one distribution would collapse onto one name in the
+    /// fleet view. Neither the type nor the name is the process's to state: both stay the
+    /// Supervisor's (CLT-client-measures).
     /// Verifies: CLT-client-measures
     // Verifies: CLT-client-measures
     #[test]
@@ -1108,8 +1127,9 @@ mod tests {
     }
 
     /// The Client's own Agent is one *kind* of thing across the whole fleet, so its type is the
-    /// constant `supervisor` (CLT-installed-service-and-layout) and not whatever the operator called this instance — which
-    /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-client-measures).
+    /// constant `supervisor` (CLT-installed-service-and-layout) and not whatever the operator
+    /// called this instance — which is what lets one Selector on the type aim at every Client in
+    /// the fleet at once (CLT-client-measures).
     /// Verifies: CLT-installed-service-and-layout, CLT-client-measures
     #[test]
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
@@ -1132,10 +1152,11 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-layout pins the value, not just the separation: the type is `supervisor`. CLT-installed-service-and-layout also
-    /// gives the program, its service and its configuration file the same word, so the Agent's
-    /// *role* is the one name this thing has anywhere — which is the point, and
-    /// which is why the two constants are asserted to agree rather than to differ.
+    /// CLT-installed-service-and-layout pins the value, not just the separation: the type is
+    /// `supervisor`. CLT-installed-service-and-layout also gives the program, its service and its
+    /// configuration file the same word, so the Agent's *role* is the one name this thing has
+    /// anywhere — which is the point, and which is why the two constants are asserted to agree
+    /// rather than to differ.
     /// Verifies: CLT-installed-service-and-layout, CLT-client-measures
     #[test]
     fn the_clients_own_agent_type_is_the_one_name_this_program_has() {
@@ -1180,9 +1201,9 @@ mod tests {
         );
     }
 
-    /// PKG-signed-packages-and-delivery twice offers "a Selector matching that host's `host.name`" as the way to pin one
-    /// host to one artifact. That only works if an Agent reports the attribute, which for a long
-    /// time it did not.
+    /// PKG-signed-packages-and-delivery twice offers "a Selector matching that host's `host.name`"
+    /// as the way to pin one host to one artifact. That only works if an Agent reports the
+    /// attribute, which for a long time it did not.
     /// Verifies: CLT-client-measures
     #[cfg(unix)]
     #[test]
@@ -1846,10 +1867,10 @@ mod tests {
         assert!(command_reported(&this.next_report()).is_none());
     }
 
-    /// CLT-self-update-one-lifecycle: the Client's own Agent takes one named package and refuses everything else. A
-    /// package with an empty Selector reaches every consenting Agent (PKG-signed-packages-and-delivery), so without this
-    /// the first fleet-wide Collector artifact an operator uploads would be written over the
-    /// Client and take the host out of reach.
+    /// CLT-self-update-one-lifecycle: the Client's own Agent takes one named package and refuses
+    /// everything else. A package with an empty Selector reaches every consenting Agent
+    /// (PKG-signed-packages-and-delivery), so without this the first fleet-wide Collector artifact
+    /// an operator uploads would be written over the Client and take the host out of reach.
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_self_agent_refuses_a_package_not_named_after_its_agent_type() {
@@ -2054,12 +2075,12 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts §18: for the package that carries this Client, *already installed* is what
-    /// this process runs — never a hash in a record. The same bytes can be published under a new
-    /// version, and a record about a binary that is gone must not swallow the offer that would
-    /// replace it: the Server offers because the Agent reports running something older, and a
-    /// Client that answered "in sync" from its record would strand the host on what it runs, for
-    /// good.
+    /// SRV-deployments-and-pinned-rollouts §18: for the package that carries this Client, *already
+    /// installed* is what this process runs — never a hash in a record. The same bytes can be
+    /// published under a new version, and a record about a binary that is gone must not swallow the
+    /// offer that would replace it: the Server offers because the Agent reports running something
+    /// older, and a Client that answered "in sync" from its record would strand the host on what it
+    /// runs, for good.
     // Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn the_clients_own_offer_is_settled_by_the_version_it_runs_not_by_a_recorded_hash() {
@@ -2562,7 +2583,8 @@ mod tests {
     }
 
     /// An installed record an older Client wrote under `1.19` is dropped at load: the Agent
-    /// reports no `agent_has_version`, and nothing enters the mark (PKG-versions-high-water-mark-floor §10).
+    /// reports no `agent_has_version`, and nothing enters the mark
+    /// (PKG-versions-high-water-mark-floor §10).
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn an_installed_record_whose_version_is_not_semver_is_dropped_at_load() {
@@ -2603,8 +2625,9 @@ mod tests {
         }
     }
 
-    /// SEC-connection-settings-never-plaintext §14: once the Server has declared its capabilities, package status stops
-    /// going to one that cannot take it. The Baseline makes this a MUST in both directions.
+    /// SEC-connection-settings-never-plaintext §14: once the Server has declared its capabilities,
+    /// package status stops going to one that cannot take it. The Baseline makes this a MUST in
+    /// both directions.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn package_statuses_stop_once_the_server_says_it_accepts_none() {
@@ -2639,8 +2662,9 @@ mod tests {
         assert!(agent.next_report().package_statuses.is_some());
     }
 
-    /// And the optimistic half (SEC-connection-settings-never-plaintext §12): before the Server has said anything there is nothing to
-    /// obey, so the first report — which necessarily precedes any declaration — carries everything.
+    /// And the optimistic half (SEC-connection-settings-never-plaintext §12): before the Server has
+    /// said anything there is nothing to obey, so the first report — which necessarily precedes any
+    /// declaration — carries everything.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn package_statuses_ride_until_the_server_has_spoken() {
@@ -2657,10 +2681,11 @@ mod tests {
         assert!(agent.next_report().package_statuses.is_some());
     }
 
-    /// SEC-connection-settings-never-plaintext §13, and the reason the naive gate is wrong: a Server may send an offer
-    /// *without* declaring `OffersConnectionSettings` — this project's own does exactly that for a
-    /// `[telemetry_offer]`-only or `[client_ca]`-only configuration. Withholding the acknowledgement
-    /// would leave its hash gate open and have it re-offer for ever, so the offer arms the report.
+    /// SEC-connection-settings-never-plaintext §13, and the reason the naive gate is wrong: a
+    /// Server may send an offer *without* declaring `OffersConnectionSettings` — this project's own
+    /// does exactly that for a `[telemetry_offer]`-only or `[client_ca]`-only configuration.
+    /// Withholding the acknowledgement would leave its hash gate open and have it re-offer for
+    /// ever, so the offer arms the report.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn a_connection_settings_status_is_reported_to_a_server_that_offered_without_declaring_the_bit()
@@ -2695,11 +2720,12 @@ mod tests {
         assert_eq!(status.last_connection_settings_hash, b"offer-1");
     }
 
-    /// The other side of SEC-connection-settings-never-plaintext §12, and the only shape where the gate is actually observable: a
-    /// **restarted** Client holds a status from its persisted settings (SEC-connection-settings-never-plaintext) without any offer
-    /// having arrived in this process. Sent to a Server that declares only the mandatory bit, that
-    /// status exercises a capability the Server never claimed — so it is withheld until the Server
-    /// either declares the bit or offers something.
+    /// The other side of SEC-connection-settings-never-plaintext §12, and the only shape where the
+    /// gate is actually observable: a **restarted** Client holds a status from its persisted
+    /// settings (SEC-connection-settings-never-plaintext) without any offer having arrived in this
+    /// process. Sent to a Server that declares only the mandatory bit, that status exercises a
+    /// capability the Server never claimed — so it is withheld until the Server either declares the
+    /// bit or offers something.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn a_restored_connection_settings_status_is_withheld_from_a_server_that_never_offers() {
@@ -2730,10 +2756,11 @@ mod tests {
         assert!(agent.next_report().connection_settings_status.is_some());
     }
 
-    /// SEC-connection-settings-never-plaintext §16, written as an assertion so the deliberate non-gate cannot be silently
-    /// reversed by someone applying the MUST field by field. `OffersRemoteConfig` says the Server
-    /// *can offer* configuration; what licenses this inbound status is `AcceptsStatus`, and gating
-    /// it would silence the hash the Server's re-offer decision depends on.
+    /// SEC-connection-settings-never-plaintext §16, written as an assertion so the deliberate
+    /// non-gate cannot be silently reversed by someone applying the MUST field by field.
+    /// `OffersRemoteConfig` says the Server *can offer* configuration; what licenses this inbound
+    /// status is `AcceptsStatus`, and gating it would silence the hash the Server's re-offer
+    /// decision depends on.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn a_remote_config_status_rides_to_a_server_that_offers_no_remote_config() {
@@ -2769,8 +2796,8 @@ mod tests {
     }
 
     /// The headers a `DownloadableFile` names travel to the download that has to use them — the
-    /// credential a referenced source needs (PKG-signed-packages-and-delivery), which the Server fills from the operator's
-    /// configuration.
+    /// credential a referenced source needs (PKG-signed-packages-and-delivery), which the Server
+    /// fills from the operator's configuration.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_package_offer_hands_its_download_headers_to_the_transport() {
@@ -2970,7 +2997,8 @@ mod tests {
             hivevm_opamp::proto::PackageStatusEnum::InstallFailed as i32
         );
         assert_eq!(status.error_message, "would not stay up");
-        // A failure is a report, not a loop: the aggregate is echoed so the Server stops re-offering.
+        // A failure is a report, not a loop: the aggregate is echoed so the Server stops
+        // re-offering.
         assert_eq!(statuses.server_provided_all_packages_hash, b"agg-2");
     }
 
@@ -3008,7 +3036,8 @@ mod tests {
         let mut agent = make_agent(dir.path());
         let _ = agent.next_report();
 
-        // Every Agent declares it can accept and report on connection settings (SEC-connection-settings-never-plaintext).
+        // Every Agent declares it can accept and report on connection settings
+        // (SEC-connection-settings-never-plaintext).
         let caps = agent.next_report().capabilities;
         assert_ne!(
             caps & AgentCapabilities::AcceptsOpAmpConnectionSettings as u64,
@@ -3176,8 +3205,8 @@ mod tests {
     }
 
     /// The self-Agent's offer is acknowledged `APPLYING` and left pending for the Engine's
-    /// Supervisor-set apply (CLT-supervisor-set-and-log-level); the verdict closes the lifecycle, and only then does the
-    /// configuration echo as effective.
+    /// Supervisor-set apply (CLT-supervisor-set-and-log-level); the verdict closes the lifecycle,
+    /// and only then does the configuration echo as effective.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn an_offer_is_applied_and_acknowledged() {
@@ -3206,8 +3235,8 @@ mod tests {
     }
 
     /// A restart reports `APPLIED` only for a configuration whose apply actually finished
-    /// (CLT-supervisor-set-and-log-level): the offer is persisted on the verdict, never on receipt, so a Client
-    /// restarted mid-apply reports nothing and the Server offers again.
+    /// (CLT-supervisor-set-and-log-level): the offer is persisted on the verdict, never on receipt,
+    /// so a Client restarted mid-apply reports nothing and the Server offers again.
     #[test]
     fn the_applied_config_survives_a_restart() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3580,7 +3609,9 @@ mod tests {
         assert!(agent.next_report().remote_config_status.is_none());
     }
 
-    /// The warning about an ignored offer is said once per hash seen since start (CLT-supervisor-set-and-log-level §10), so a Server resending the same offer does not flood the log.
+    /// The warning about an ignored offer is said once per hash seen since start
+    /// (CLT-supervisor-set-and-log-level §10), so a Server resending the same offer does not flood
+    /// the log.
     /// Verifies: CLT-supervisor-set-and-log-level
     #[test]
     fn an_ignored_remote_config_is_logged_once_per_hash() {

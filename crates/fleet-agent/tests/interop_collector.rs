@@ -4,8 +4,8 @@
 //!
 //! `collector_extension_e2e.rs` holds the same path with the test in the extension's place, on
 //! every run. This test puts the extension itself there: its own reading of the protocol, its
-//! configuration as `docs/manual/client-supervisors.md` shows it, read from the manual, and the token
-//! expanded from its environment. The test needs the pinned `otelcol-contrib`
+//! configuration as `docs/manual/client-supervisors.md` shows it, read from the manual, and the
+//! token expanded from its environment. The test needs the pinned `otelcol-contrib`
 //! (`scripts/lib/otelcol.sh`), so it is `#[ignore]`d and runs in the interop job:
 //!
 //! ```text
@@ -16,8 +16,8 @@
 //! Without `OTELCOL_CONTRIB` it looks for `otelcol-contrib` on the `PATH`.
 //!
 //! Not structural: it reads the manual's extension block to run the Collector on it, and decides
-//! what the Collector reports, a behaviour; scripts/check-interop.sh runs it, in the interop job and
-//! wherever `otelcol-contrib` is at hand.
+//! what the Collector reports, a behaviour; scripts/check-interop.sh runs it, in the interop job
+//! and wherever `otelcol-contrib` is at hand.
 
 mod common;
 

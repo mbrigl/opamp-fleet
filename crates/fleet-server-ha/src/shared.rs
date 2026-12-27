@@ -18,9 +18,9 @@ use fleet_server::{FileRecords, RecordStores};
 
 use crate::stores::{postgres, s3};
 
-/// Where the Server keeps its records (SRV-state-stores-contract-pair §1): files under `data_dir`, or one
-/// PostgreSQL database. The composition root asks it for each port's adapter, so the rest of the
-/// Server names the ports alone.
+/// Where the Server keeps its records (SRV-state-stores-contract-pair §1): files under `data_dir`,
+/// or one PostgreSQL database. The composition root asks it for each port's adapter, so the rest of
+/// the Server names the ports alone.
 pub enum Records {
     /// One file per record under `data_dir` (SRV-state-stores-contract-pair).
     Files(FileRecords),

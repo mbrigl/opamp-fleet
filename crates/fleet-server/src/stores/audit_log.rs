@@ -4,14 +4,14 @@
 //! together is written and synced together, up to [`WRITE_BATCH`] lines, so how fast the channel
 //! empties is not bound by how often the disk syncs.
 //!
-//! A decision is recorded through [`AuditLog::record`], which never waits on the disk: the entry goes
-//! through a bounded channel to the writer task. When the channel is full, or the last write failed,
-//! the call answers [`Unavailable`], and the caller refuses what it was about to allow — a security
-//! decision is never taken without its record (SEC-audit-records-chained §5). Refusals are aggregated per
-//! event and peer past ten a second, never dropped (SEC-audit-records-chained §4), and counted before they
-//! reach the channel, where they may take no more than [`REFUSAL_SHARE`] of it: a flood of refusals
-//! from however many peers cannot leave an admission or an operator act without room for its
-//! record. The store behind the writer is a port; the filesystem adapter is
+//! A decision is recorded through [`AuditLog::record`], which never waits on the disk: the entry
+//! goes through a bounded channel to the writer task. When the channel is full, or the last write
+//! failed, the call answers [`Unavailable`], and the caller refuses what it was about to allow — a
+//! security decision is never taken without its record (SEC-audit-records-chained §5). Refusals are
+//! aggregated per event and peer past ten a second, never dropped (SEC-audit-records-chained §4),
+//! and counted before they reach the channel, where they may take no more than [`REFUSAL_SHARE`] of
+//! it: a flood of refusals from however many peers cannot leave an admission or an operator act
+//! without room for its record. The store behind the writer is a port; the filesystem adapter is
 //! [`crate::stores::fs::FsAuditStore`], one chain in files that rotate by size.
 //!
 //! On PostgreSQL the record is one chain per lease (SEC-audit-records-chained), the adapter
@@ -241,8 +241,9 @@ impl AuditLog {
     }
 
     /// Waits until every entry queued so far is written, for at most `timeout`; `false` when it
-    /// was not, in time or at all because the record is failing. The process exits after this at shutdown, and the writer thread with it, so what
-    /// is still queued would otherwise be lost without a trace (SEC-audit-records-chained).
+    /// was not, in time or at all because the record is failing. The process exits after this at
+    /// shutdown, and the writer thread with it, so what is still queued would otherwise be lost
+    /// without a trace (SEC-audit-records-chained).
     #[must_use]
     pub fn drain(&self, timeout: Duration) -> bool {
         self.ask(timeout, Message::Drain)
@@ -493,7 +494,8 @@ impl Audit for AuditLog {
     }
 }
 
-/// Emits a line written to the record as the `tracing` event every entry is also (SEC-audit-records-chained §6).
+/// Emits a line written to the record as the `tracing` event every entry is also
+/// (SEC-audit-records-chained §6).
 pub fn emit(seq: u64, event: &str, outcome: &str, text: &str) {
     info!(target: "audit", seq, event = %event, outcome = %outcome, "{}", text);
 }

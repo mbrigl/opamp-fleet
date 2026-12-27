@@ -304,8 +304,8 @@ pub(crate) struct Written {
 }
 
 impl Written {
-    /// Emits the `tracing` copy of the line (SEC-audit-records-chained §6), and hands it to `export` where
-    /// `[audit.export]` names a receiver
+    /// Emits the `tracing` copy of the line (SEC-audit-records-chained §6), and hands it to
+    /// `export` where `[audit.export]` names a receiver
     /// (SEC-audit-records-chained §15).
     pub(crate) fn emit(&self, export: Option<&fleet_server::stores::audit_export::Sink>) {
         fleet_server::stores::audit_log::emit(self.seq, self.event, "recorded", &self.line);
@@ -506,12 +506,12 @@ struct Snapshot {
 }
 
 /// Walks every chain of the record on `database` without changing anything
-/// (SEC-audit-records-chained §8 and §9); with `archive`, checks that the file record there ends on the entry
-/// the first chain names as its predecessor; and with `check`, checks every chain against the
-/// checkpoints (SEC-audit-records-chained §13). The chain records and every entry are read in one read-only
-/// snapshot, so a chain an instance closes meanwhile is seen either open or closed, never half of
-/// each. `server audit-verify` opens the database with the Server's own credentials, touching
-/// nothing ([`Opening::migrations`](super::Opening::migrations)).
+/// (SEC-audit-records-chained §8 and §9); with `archive`, checks that the file record there ends on
+/// the entry the first chain names as its predecessor; and with `check`, checks every chain against
+/// the checkpoints (SEC-audit-records-chained §13). The chain records and every entry are read in
+/// one read-only snapshot, so a chain an instance closes meanwhile is seen either open or closed,
+/// never half of each. `server audit-verify` opens the database with the Server's own credentials,
+/// touching nothing ([`Opening::migrations`](super::Opening::migrations)).
 ///
 /// # Errors
 /// Returns an error when the database cannot be read.
@@ -836,8 +836,8 @@ async fn walk(
 
 /// The end of the file record in `dir`, a Server's `data_dir/audit/` from before its record moved
 /// into the database, as the archive the first chain names
-/// ([`Terms::archive`](super::lease::Terms::archive), SEC-audit-records-chained §9), while the database holds
-/// no chain; once it holds one, the archive would be moot, and `dir` is not read.
+/// ([`Terms::archive`](super::lease::Terms::archive), SEC-audit-records-chained §9), while the
+/// database holds no chain; once it holds one, the archive would be moot, and `dir` is not read.
 ///
 /// # Errors
 /// As [`archive_end`], and when the database cannot be asked whether it holds a chain.
@@ -1784,8 +1784,8 @@ mod tests {
     }
 
     /// Refusals that passed the checks just before the shutdown's close and were counted for their
-    /// aggregate are counted as unrecorded when the aggregate falls due, and the count of a decision
-    /// refused after the close stays: no line is written past the closing entry.
+    /// aggregate are counted as unrecorded when the aggregate falls due, and the count of a
+    /// decision refused after the close stays: no line is written past the closing entry.
     /// Verifies: SEC-audit-records-chained
     #[test]
     fn an_aggregate_past_the_shutdowns_close_is_counted_and_keeps_the_count() {

@@ -561,9 +561,10 @@ impl AgentStore for PgAgentStore {
     /// One statement that locks the row the triggers on `agents` keep the count in and inserts
     /// only while the count is below `max_records`, so creations on every instance count each
     /// other's rows one after another, the ceiling is decided without reading every row, and no
-    /// creation waits for a client round trip of another (SRV-state-stores-contract-pair §22). Its transaction
-    /// commits without waiting for the flush, so neither does any for a flush of another
-    /// (SRV-state-stores-contract-pair §21). A report's write of a record that exists waits for none of it.
+    /// creation waits for a client round trip of another (SRV-state-stores-contract-pair §22). Its
+    /// transaction commits without waiting for the flush, so neither does any for a flush of
+    /// another (SRV-state-stores-contract-pair §21). A report's write of a record that exists waits
+    /// for none of it.
     fn create_within(
         &self,
         uid: &InstanceUid,
@@ -575,12 +576,13 @@ impl AgentStore for PgAgentStore {
         let max = i64::try_from(max_records).unwrap_or(i64::MAX);
         let creating = self.creating.enter();
         let creation = self.database.run(move |pool| async move {
-            // A creation waits for a connection up to its call's bound (SRV-state-stores-contract-pair §24).
+            // A creation waits for a connection up to its call's bound
+            // (SRV-state-stores-contract-pair §24).
             let mut client = creating_client(&pool).await?;
             let key = uid.to_string();
             // One transaction that commits without waiting for its flush, so the count's row is
-            // let go at once (SRV-state-stores-contract-pair §21); the record's Configurations, where it names
-            // any, are written in it.
+            // let go at once (SRV-state-stores-contract-pair §21); the record's Configurations,
+            // where it names any, are written in it.
             let transaction = client.transaction().await.map_err(sql)?;
             transaction
                 .batch_execute(ASYNCHRONOUS_COMMIT)
@@ -1033,11 +1035,11 @@ impl AgentStore for PgAgentStore {
     }
 
     /// One transaction: the revisions and the assignments that pin them commit together or not at
-    /// all (SRV-state-stores-contract-pair §21). Each record's assignment is written alone, in the order of the
-    /// `instance_uid`, so two releases over the same Agents lock their rows in one order; a record
-    /// forgotten meanwhile is written nothing. The row of each Package an assignment pins is held
-    /// `FOR KEY SHARE` until the commit, as each pinned Configuration's is, so a write to the
-    /// Package that counts the assignments pinning it waits for these.
+    /// all (SRV-state-stores-contract-pair §21). Each record's assignment is written alone, in the
+    /// order of the `instance_uid`, so two releases over the same Agents lock their rows in one
+    /// order; a record forgotten meanwhile is written nothing. The row of each Package an
+    /// assignment pins is held `FOR KEY SHARE` until the commit, as each pinned Configuration's is,
+    /// so a write to the Package that counts the assignments pinning it waits for these.
     fn release(
         &self,
         revisions: &[Pinned],
@@ -3345,7 +3347,8 @@ mod tests {
     }
 
     /// A rollout whose last record cannot be written leaves none of its assignments behind, on
-    /// either store, and what the store answers about pins stays as it was (SRV-state-stores-contract-pair §21):
+    /// either store, and what the store answers about pins stays as it was
+    /// (SRV-state-stores-contract-pair §21):
     /// the records already written are put back, or never committed. `refuse(uid)` makes the
     /// write of that Agent's record fail; `mend` takes that away. Answers the retained revisions
     /// the store holds afterwards, which the caller judges: none with PostgreSQL, at most one
@@ -3525,9 +3528,10 @@ mod tests {
     /// A presence batch writes where each Agent is connected and by whom: a connected Agent names
     /// the holder, which counts as a take whose count the batch answers, `last_seen_ms` never moves
     /// back, a disconnect written by an instance that is not the holder leaves the holder's
-    /// presence, and one under an earlier take leaves the presence a take wrote since. Forgetting decides from it: an Agent a live
-    /// lease holds and that was heard from recently is kept; one whose holder holds no live lease
-    /// reads as disconnected and goes, announced; one silent past the bound goes too.
+    /// presence, and one under an earlier take leaves the presence a take wrote since. Forgetting
+    /// decides from it: an Agent a live lease holds and that was heard from recently is kept; one
+    /// whose holder holds no live lease reads as disconnected and goes, announced; one silent past
+    /// the bound goes too.
     /// Verifies: SRV-fleet-record-agents-hosts, SRV-instances-share-one-database
     #[test]
     fn a_presence_batch_names_the_holder_and_forgetting_decides_from_it() {

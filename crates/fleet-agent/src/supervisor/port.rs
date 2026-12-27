@@ -148,7 +148,8 @@ pub enum Value {
 pub struct Spec {
     pub args: Vec<Value>,
     pub env: Vec<(String, Value)>,
-    /// `None` starts the program in the directory it lives in (CLT-plugins-act-through-the-core §6).
+    /// `None` starts the program in the directory it lives in
+    /// (CLT-plugins-act-through-the-core §6).
     pub working_dir: Option<RootPath>,
 }
 
@@ -416,7 +417,8 @@ fn refused<'a, T: Send + 'a>(function: &'static str) -> Call<'a, T> {
     })
 }
 
-/// A Supervisor Plugin: the kind, as compiled into the Client (CLT-plugins-act-through-the-core §1).
+/// A Supervisor Plugin: the kind, as compiled into the Client
+/// (CLT-plugins-act-through-the-core §1).
 pub trait Plugin: Send + Sync {
     /// What the kind states about itself.
     fn manifest(&self) -> Manifest;
@@ -545,7 +547,8 @@ pub(crate) mod recorded {
     }
 }
 
-/// What a kind knows about its own agent, so a block does not have to say it (CLT-plugins-act-through-the-core).
+/// What a kind knows about its own agent, so a block does not have to say it
+/// (CLT-plugins-act-through-the-core).
 ///
 /// Every field is a `&'static str` resolved **per platform** at compile time, which is the point:
 /// a constant can be asserted against the artifact this project packs, where a path written in a
@@ -557,11 +560,11 @@ pub(crate) mod recorded {
 /// quietly differs from what the fleet believes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KindDefaults {
-    /// The program's file name in this Supervisor's own `program/` directory (CLT-plugins-act-through-the-core).
-    /// `None` leaves it to the block's program key.
+    /// The program's file name in this Supervisor's own `program/` directory
+    /// (CLT-plugins-act-through-the-core). `None` leaves it to the block's program key.
     pub program: Option<&'static str>,
-    /// Where the program sits inside an unpacked package tree (PKG-signed-packages-and-delivery); `None` is a single-file
-    /// package, or a kind that leaves the question to the block.
+    /// Where the program sits inside an unpacked package tree (PKG-signed-packages-and-delivery);
+    /// `None` is a single-file package, or a kind that leaves the question to the block.
     pub program_path: Option<&'static str>,
     /// Where a single-file package's archive holds the program, as trailing path components
     /// (`usr/bin/agent`), for an archive that carries more than one file of the program's name.
@@ -572,13 +575,14 @@ pub struct KindDefaults {
     /// links leading out that `opamp-fleetctl` packs
     /// (PKG-signed-packages-and-delivery §57). Empty for nearly every kind.
     pub tree_links: &'static [hivevm_archive::tree::KeptLink],
-    /// The Agent *type* this kind presents (CLT-client-measures). `None` falls back to the program's file
-    /// name, which is what the block already said.
+    /// The Agent *type* this kind presents (CLT-client-measures). `None` falls back to the
+    /// program's file name, which is what the block already said.
     pub service_name: Option<&'static str>,
     /// What this kind corrects about the fleet's timing policy, and whether its block may state
-    /// any of it at all (CLT-plugins-act-through-the-core). `None` — an unwrapped kind — leaves the three keys in the
-    /// block, because no kind exists there to hold a value; `Some` takes them out of the block and
-    /// states the kind's own corrections, each `None` meaning "the fleet's number is right".
+    /// any of it at all (CLT-plugins-act-through-the-core). `None` — an unwrapped kind — leaves the
+    /// three keys in the block, because no kind exists there to hold a value; `Some` takes them out
+    /// of the block and states the kind's own corrections, each `None` meaning "the fleet's number
+    /// is right".
     pub timing: Option<KindTiming>,
     /// Whether a block of this kind may pin the Supervisor Endpoint's port. The Endpoint is bound
     /// for every Supervisor (CLT-modes-and-gateway-bounds); pinning it only means something where a
@@ -587,7 +591,8 @@ pub struct KindDefaults {
     pub endpoint_port: bool,
 }
 
-/// What a wrapped kind says about timing, over the fleet's own policy (CLT-plugins-act-through-the-core).
+/// What a wrapped kind says about timing, over the fleet's own policy
+/// (CLT-plugins-act-through-the-core).
 ///
 /// Every field is an *agent's* property rather than a host's: how long it needs to shut down, how
 /// long a restart of it has to hold before the fleet may believe it, how long its superseded
@@ -621,7 +626,8 @@ impl KindDefaults {
 }
 
 /// The strict second-stage parse of a block's plugin settings, shared by every plugin's
-/// instance and its [`check`](Plugin::check) so the two cannot disagree (CLT-plugins-act-through-the-core).
+/// instance and its [`check`](Plugin::check) so the two cannot disagree
+/// (CLT-plugins-act-through-the-core).
 ///
 /// A key the kind has `retired` is refused by name first, with what answers it now — a block
 /// carrying one was written against a Client that needed it, and the operator deleting the line

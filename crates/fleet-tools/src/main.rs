@@ -1,7 +1,8 @@
-//! `opamp-fleetctl` — the operator tool (OPS-operator-program-fleetctl): what an operator makes before a fleet does
-//! anything useful, on the operator's own machine. `package` fetches, packs, hashes and signs
-//! package artifacts and makes the signing key; `pki` makes the fleet's certificates and says when
-//! they end. Neither the Server nor a Client depends on it, and a managed host never runs it.
+//! `opamp-fleetctl` — the operator tool (OPS-operator-program-fleetctl): what an operator makes
+//! before a fleet does anything useful, on the operator's own machine. `package` fetches, packs,
+//! hashes and signs package artifacts and makes the signing key; `pki` makes the fleet's
+//! certificates and says when they end. Neither the Server nor a Client depends on it, and a
+//! managed host never runs it.
 //!
 //! Status goes to stderr and results to stdout, so a hash, a key or a signature composes into a
 //! shell variable while the commentary stays on the terminal.
@@ -24,8 +25,8 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "opamp-fleetctl",
     about = "The OpAMP Fleet operator tool: package artifacts and the fleet's certificates",
-    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never clap's default, which
-    // would report the static crate version.
+    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never
+    // clap's default, which would report the static crate version.
     version = fleet_core::version::current()
 )]
 struct Cli {

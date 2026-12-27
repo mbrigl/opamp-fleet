@@ -1,6 +1,6 @@
-//! Regression test for CLT-installed-service-and-layout's graceful shutdown: a service manager stops the Client with
-//! `SIGTERM` (systemd, launchd) — the process must exit cleanly (code 0, goodbye path) instead of
-//! dying on the default signal disposition.
+//! Regression test for CLT-installed-service-and-layout's graceful shutdown: a service manager
+//! stops the Client with `SIGTERM` (systemd, launchd) — the process must exit cleanly (code 0,
+//! goodbye path) instead of dying on the default signal disposition.
 
 #![cfg(unix)]
 
@@ -84,9 +84,10 @@ fn sigterm_shuts_the_client_down_cleanly() {
     }
 }
 
-/// The second service is a daemon too: `SIGHUP` leaves it serving (CLT-installed-service-and-layout §18), where the
-/// default disposition would end it and leave every program it started running without it.
-/// `SIGTERM` still stops it, and it removes its socket on the way out.
+/// The second service is a daemon too: `SIGHUP` leaves it serving
+/// (CLT-installed-service-and-layout §18), where the default disposition would end it and leave
+/// every program it started running without it. `SIGTERM` still stops it, and it removes its socket
+/// on the way out.
 /// Verifies: CLT-service-accounts-sysusers-network
 #[test]
 fn sighup_leaves_the_agents_service_running() {

@@ -230,14 +230,15 @@ impl AgentProtocol {
             msg.health = Some(content.health());
         }
         if self.send_full || self.send_config_status {
-            // Deliberately **not** gated on `OffersRemoteConfig` (SEC-connection-settings-never-plaintext §16), and this is a
-            // decision rather than an oversight — do not "fix" it. That bit says the Server *can
-            // offer* configuration; what licenses an inbound status report is `AcceptsStatus`, which
-            // every Server MUST set, and no `AcceptsRemoteConfigStatus` exists. Gating here would
-            // also be dangerous where it bit: `last_remote_config_hash` is the sole input to the
-            // Server's re-offer decision, so a Server that stopped declaring the bit would silence
-            // the hash and put the fleet in a permanent re-offer loop. And where it would not bite
-            // it does nothing — the status is unset until a configuration has actually been offered.
+            // Deliberately **not** gated on `OffersRemoteConfig`
+            // (SEC-connection-settings-never-plaintext §16), and this is a decision rather than an
+            // oversight — do not "fix" it. That bit says the Server *can offer* configuration; what
+            // licenses an inbound status report is `AcceptsStatus`, which every Server MUST set,
+            // and no `AcceptsRemoteConfigStatus` exists. Gating here would also be dangerous where
+            // it bit: `last_remote_config_hash` is the sole input to the Server's re-offer
+            // decision, so a Server that stopped declaring the bit would silence the hash and put
+            // the fleet in a permanent re-offer loop. And where it would not bite it does nothing —
+            // the status is unset until a configuration has actually been offered.
             msg.remote_config_status = self.remote_config_status.clone();
             if self.server_accepts(ServerCapabilities::AcceptsEffectiveConfig) {
                 msg.effective_config = Some(content.effective_config());
@@ -373,8 +374,9 @@ impl AgentProtocol {
         received.remote_config = reply.remote_config.as_ref();
         if let Some(offers) = &reply.connection_settings {
             // A Server that has sent an offer accepts the status for it, whatever its capability
-            // bitmask says (SEC-connection-settings-never-plaintext §13) — latched even for an offer the application cannot
-            // act on, because a Server that offers and then learns nothing can never stop offering.
+            // bitmask says (SEC-connection-settings-never-plaintext §13) — latched even for an
+            // offer the application cannot act on, because a Server that offers and then learns
+            // nothing can never stop offering.
             self.settings_offered = true;
             received.connection_settings = Some(offers);
         }

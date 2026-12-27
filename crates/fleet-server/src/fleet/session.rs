@@ -3,8 +3,8 @@
 //! taken or settled, the reply it is answered with, the connection settings it is offered, a
 //! goodbye and a forget. Its entry points are methods of `AppState`.
 //!
-//! `approval`, which issues a certificate within the round, ranks below `session` and shares some of
-//! the round's parts (SRV-groups-ranked-stores-behind-ports): the persist path that writes what
+//! `approval`, which issues a certificate within the round, ranks below `session` and shares some
+//! of the round's parts (SRV-groups-ranked-stores-behind-ports): the persist path that writes what
 //! changed stands in `ownership`, the answers every refused report gets in `approval`, and the end
 //! a report answers with (`Ending`) and `compose_settings_offer`, which composes one offer message
 //! with its hash, in the module root. `settings_offer`, which builds the offer, stays here.
@@ -48,13 +48,14 @@ impl AppState {
         self.push.subscribe()
     }
 
-    /// Forgets everything this Server knows about one Agent (SRV-fleet-record-agents-hosts): the record is dropped and
-    /// the row leaves the fleet view. Nothing reaches the host — no process is stopped and no
-    /// certificate revoked, since a certificate here proves fleet membership and its host, never
-    /// which Agent is speaking (SEC-enrolment-bootstrap-or-token §17). A Client still running therefore reappears on its next
-    /// report, which this Server answers with `ReportFullState` as it does for any unknown Agent.
-    /// The `instance_uid` is released from the Host it was bound to, so that report binds it to
-    /// the host whose certificate carries it (SRV-fleet-record-agents-hosts §10).
+    /// Forgets everything this Server knows about one Agent (SRV-fleet-record-agents-hosts): the
+    /// record is dropped and the row leaves the fleet view. Nothing reaches the host — no process
+    /// is stopped and no certificate revoked, since a certificate here proves fleet membership and
+    /// its host, never which Agent is speaking (SEC-enrolment-bootstrap-or-token §17). A Client
+    /// still running therefore reappears on its next report, which this Server answers with
+    /// `ReportFullState` as it does for any unknown Agent. The `instance_uid` is released from the
+    /// Host it was bound to, so that report binds it to the host whose certificate carries it
+    /// (SRV-fleet-record-agents-hosts §10).
     ///
     /// Refused while the Agent is still reporting: the record holds the hashes that gate
     /// re-offering, so forgetting a live Agent has it offered its configuration again — and the
@@ -78,10 +79,10 @@ impl AppState {
             }
         }
         // Forgetting that left a stored record behind would be the "remembering under another
-        // name" SRV-fleet-record-agents-hosts rejected: the record leaves the store with the row, its labels with it
-        // (SRV-fleet-record-agents-hosts §21). On a shared store the instance that carries the Agent may be
-        // another, so what decides is the presence stored, read and removed in one step
-        // (SRV-fleet-record-agents-hosts §11).
+        // name" SRV-fleet-record-agents-hosts rejected: the record leaves the store with the row,
+        // its labels with it (SRV-fleet-record-agents-hosts §21). On a shared store the instance
+        // that carries the Agent may be another, so what decides is the presence stored, read and
+        // removed in one step (SRV-fleet-record-agents-hosts §11).
         // On a shared store the record's removal answers what its stored assignment named, read
         // under the row's lock in the same step, so the revisions only it pinned are collected
         // whatever another instance released meanwhile.
@@ -129,9 +130,10 @@ impl AppState {
                 record.placement.group.clone(),
                 &mut Elsewhere::Now,
             );
-            // A pinned revision only this Agent referenced is unreferenced now (SRV-deployments-and-pinned-rollouts): what
-            // it held, and what the store named, which a release through another instance may
-            // have changed before its notification arrived here.
+            // A pinned revision only this Agent referenced is unreferenced now
+            // (SRV-deployments-and-pinned-rollouts): what it held, and what the store named, which
+            // a release through another instance may have changed before its notification arrived
+            // here.
             let mut configurations: BTreeSet<String> =
                 record.assigned_configurations().keys().cloned().collect();
             configurations.extend(stored_configurations);
@@ -155,10 +157,10 @@ impl AppState {
     }
 
     /// Writes every record's current state, timestamps and sequence numbers included — the
-    /// graceful-shutdown flush (SRV-fleet-record-agents-hosts) that lets the ordinary restart restore a fleet whose
-    /// `last_seen` is current and whose next compressed report is accepted without a gap. On a
-    /// shared store only the records of the Agents this instance heard from are written: of the
-    /// others it holds what it loaded, and another instance carries them
+    /// graceful-shutdown flush (SRV-fleet-record-agents-hosts) that lets the ordinary restart
+    /// restore a fleet whose `last_seen` is current and whose next compressed report is accepted
+    /// without a gap. On a shared store only the records of the Agents this instance heard from are
+    /// written: of the others it holds what it loaded, and another instance carries them
     /// (SRV-fleet-record-agents-hosts §2). Of those, only the ones no other
     /// instance holds the connection of: an Agent heard here that moved to another instance keeps
     /// what that instance wrote of it. Whether one moved is told by the count of takes this
@@ -196,15 +198,16 @@ impl AppState {
         }
     }
 
-    /// The control loop for one report, shared by both transports (SEC-tls13-transports-bounded): update what we know,
-    /// then answer with what the Agent still lacks — the config offer gated by the hash comparison.
-    /// `conn` identifies the WebSocket connection that carried the report; `None` for plain HTTP.
+    /// The control loop for one report, shared by both transports (SEC-tls13-transports-bounded):
+    /// update what we know, then answer with what the Agent still lacks — the config offer gated by
+    /// the hash comparison. `conn` identifies the WebSocket connection that carried the report;
+    /// `None` for plain HTTP.
     ///
     /// The reported `instance_uid` is taken at face value: admission proved fleet membership, not
-    /// which Agent is speaking, so within an admitted fleet a report's identity is self-asserted and
-    /// not authorized against any other Agent (SEC-admission-bootstrap-ca-optional). The plain-HTTP path in particular offers
-    /// nothing to tell two pollers apart; the WebSocket duplicate-`instance_uid` rekey below is
-    /// collision handling, not authorization.
+    /// which Agent is speaking, so within an admitted fleet a report's identity is self-asserted
+    /// and not authorized against any other Agent (SEC-admission-bootstrap-ca-optional). The
+    /// plain-HTTP path in particular offers nothing to tell two pollers apart; the WebSocket
+    /// duplicate-`instance_uid` rekey below is collision handling, not authorization.
     pub fn process(
         &self,
         msg: AgentToServer,
@@ -216,7 +219,8 @@ impl AppState {
 
     /// [`process`](Self::process) for a connection that presented a certificate: the host it was
     /// issued to binds the Agents it reports for, and a CSR without a renewal proof renews it
-    /// unless its host is a Gateway's (SEC-enrolment-bootstrap-or-token §17, CLT-modes-and-gateway-bounds).
+    /// unless its host is a Gateway's (SEC-enrolment-bootstrap-or-token §17,
+    /// CLT-modes-and-gateway-bounds).
     pub fn process_presented(
         &self,
         msg: AgentToServer,
@@ -287,7 +291,8 @@ impl AppState {
         let mut reply_flags = 0u64;
         let mut identification = None;
 
-        // An instance_uid belongs to the host whose certificate first reported it (SEC-enrolment-bootstrap-or-token §17):
+        // An instance_uid belongs to the host whose certificate first reported it
+        // (SEC-enrolment-bootstrap-or-token §17):
         // a certificate of another host does not speak for it, nor re-keys it. Such a
         // reporter is re-keyed — it gets an identity of its own, never the one it claimed. The
         // binding is made only once the report is admitted below.
@@ -323,7 +328,8 @@ impl AppState {
             binding = Some((host, uid));
         }
 
-        // The Agent asked the Server to assign its identity (AgentToServerFlags_RequestInstanceUid):
+        // The Agent asked the Server to assign its identity
+        // (AgentToServerFlags_RequestInstanceUid):
         // mint a UUID v7 and re-key the record; the reply tells the Agent to adopt it. A re-key
         // whose answer was lost and could not be read back is read back first, whether the Agent
         // asks again or not: moved, the identity it moved to is assigned now.
@@ -357,12 +363,13 @@ impl AppState {
             });
         }
         if moves {
-            // The stored record follows the identity in one step (SRV-fleet-record-agents-hosts §14), before what
-            // is held does; what this report changes is written by the dirty check at this
-            // exchange's end. A move that fails leaves the Agent under the identity it has, and
-            // the reply assigns none, so the Agent asks again with its next report. Until what is
-            // held follows, the move is kept as pending, so a read again that finds the old row
-            // gone meanwhile reads it back rather than drop the Agent.
+            // The stored record follows the identity in one step
+            // (SRV-fleet-record-agents-hosts §14), before what is held does; what this report
+            // changes is written by the dirty check at this exchange's end. A move that fails
+            // leaves the Agent under the identity it has, and the reply assigns none, so the Agent
+            // asks again with its next report. Until what is held follows, the move is kept as
+            // pending, so a read again that finds the old row gone meanwhile reads it back rather
+            // than drop the Agent.
             let (new_uid, moved) = match unsure {
                 UnsureRekey::Moved(new_uid) => (new_uid, Ok(())),
                 _ => {
@@ -483,16 +490,16 @@ impl AppState {
         };
 
         // Admitting a genuinely new Agent past the ceiling would let a peer cycling self-asserted
-        // UIDs (SEC-admission-bootstrap-ca-optional) grow the in-memory map and its per-Agent disk mirror without bound. Known
-        // Agents keep reporting; only a *new* UID at capacity is refused, `Unavailable` so a Client
-        // that legitimately raced in retries rather than gives up. The real gate is admission
-        // (SEC-admission-bootstrap-ca-optional); this bounds the damage while the endpoint is open. On a shared store the
-        // ceiling bounds the records stored, counted by the store as it creates this one, so it
-        // holds for the fleet and not for one instance. A record stored already passes none: it
-        // is another instance's, which the read before the lock missed, and this report goes on
-        // from it as from one read then. On a store this Server alone writes, the new Agent is
-        // counted against what memory holds and what other reports counted and have not yet
-        // taken into it.
+        // UIDs (SEC-admission-bootstrap-ca-optional) grow the in-memory map and its per-Agent disk
+        // mirror without bound. Known Agents keep reporting; only a *new* UID at capacity is
+        // refused, `Unavailable` so a Client that legitimately raced in retries rather than gives
+        // up. The real gate is admission (SEC-admission-bootstrap-ca-optional); this bounds the
+        // damage while the endpoint is open. On a shared store the ceiling bounds the records
+        // stored, counted by the store as it creates this one, so it holds for the fleet and not
+        // for one instance. A record stored already passes none: it is another instance's, which
+        // the read before the lock missed, and this report goes on from it as from one read then.
+        // On a store this Server alone writes, the new Agent is counted against what memory holds
+        // and what other reports counted and have not yet taken into it.
         let mut created = false;
         let mut reserved = Reservation::none(&self.reserved_new);
         if !seen.known {
@@ -629,11 +636,11 @@ impl AppState {
             Took::Nothing
         };
 
-        // What places it in its Client and under its Host may have changed (SRV-fleet-record-agents-hosts): a new
-        // record, a new Host, a new description, or a new identity — a re-key took the old one
-        // out of its group, and a compressed message carries no description to place it by. The
-        // Client Agents of the groups it leaves and joins that another instance carries are read
-        // now.
+        // What places it in its Client and under its Host may have changed
+        // (SRV-fleet-record-agents-hosts): a new record, a new Host, a new description, or a new
+        // identity — a re-key took the old one out of its group, and a compressed message carries
+        // no description to place it by. The Client Agents of the groups it leaves and joins that
+        // another instance carries are read now.
         let moved = seen.host != arrived_over;
         let places = !seen.known || moved || described || rekeyed.is_some() || loaded;
         let joined = if described || !seen.known {
@@ -704,7 +711,8 @@ impl AppState {
             reply_flags |= ServerToAgentFlags::ReportFullState as u64;
         }
 
-        // The Host it arrived over (SRV-fleet-record-agents-hosts §16) — none without a host register.
+        // The Host it arrived over (SRV-fleet-record-agents-hosts §16) — none without a host
+        // register.
         let moved = record.host != arrived_over;
         record.host = arrived_over;
         record.certificate = certificate;
@@ -795,8 +803,8 @@ impl AppState {
         }
         let record = fleet.get_mut(&uid).expect("the record was just written");
 
-        // The Agent asked to be issued a client certificate (SEC-admission-bootstrap-ca-optional); it is signed once the
-        // fleet lock is let go.
+        // The Agent asked to be issued a client certificate (SEC-admission-bootstrap-ca-optional);
+        // it is signed once the fleet lock is let go.
         let request = msg
             .connection_settings_request
             .as_ref()
@@ -1020,10 +1028,11 @@ impl AppState {
         ending: &Ending,
         issued: Option<TlsCertificate>,
     ) -> Processed {
-        // The config offer — composed from this Agent's assignments (SRV-deployments-and-pinned-rollouts), gated by the
-        // hash comparison, and only toward an Agent that both said goodbye ≠ true and declared
-        // AcceptsRemoteConfig (capability negotiation is binding). Matching proposes; only an
-        // operator's rollout act made anything an assignment.
+        // The config offer — composed from this Agent's assignments
+        // (SRV-deployments-and-pinned-rollouts), gated by the hash comparison, and only toward an
+        // Agent that both said goodbye ≠ true and declared AcceptsRemoteConfig (capability
+        // negotiation is binding). Matching proposes; only an operator's rollout act made anything
+        // an assignment.
         let remote_config = if ending.disconnected {
             None
         } else {
@@ -1031,16 +1040,18 @@ impl AppState {
             offer(record, desired.as_ref())
         };
 
-        // The connection-settings offer (SEC-connection-settings-never-plaintext), gated the same way: by capability and by
-        // the hash the Agent last reported — the Baseline's own "compare and include" MUST.
+        // The connection-settings offer (SEC-connection-settings-never-plaintext), gated the same
+        // way: by capability and by the hash the Agent last reported — the Baseline's own "compare
+        // and include" MUST.
         let connection_settings = if ending.disconnected {
             None
         } else {
             self.settings_offer(record, issued)
         };
 
-        // The package offer (PKG-signed-packages-and-delivery), gated by capability and the reported
-        // server_provided_all_packages_hash — the Baseline's "compare and include" for packages.
+        // The package offer (PKG-signed-packages-and-delivery), gated by capability and the
+        // reported server_provided_all_packages_hash — the Baseline's "compare and include" for
+        // packages.
         let packages_available = if ending.disconnected {
             None
         } else {
@@ -1065,8 +1076,9 @@ impl AppState {
 
     /// The end of a report once its record is taken into memory, with the fleet lock let go: a
     /// certificate it asked for is signed and recorded, a queued restart cleared, and everything
-    /// the report changed is persisted if it moved the durable state (SRV-fleet-record-agents-hosts) — a heartbeat did
-    /// not, and writes nothing — before the Agent is answered.
+    /// the report changed is persisted if it moved the durable state
+    /// (SRV-fleet-record-agents-hosts) — a heartbeat did not, and writes nothing — before the Agent
+    /// is answered.
     fn finish(
         &self,
         pending: Pending,
@@ -1159,8 +1171,8 @@ impl AppState {
             owner: conn,
             carried_ms: self.clock.now_ms(),
             heard: true,
-            // A new Agent waits (SRV-deployments-and-pinned-rollouts §10): it is assigned nothing until an operator's
-            // rollout act says so, and the fleet view shows what it could get.
+            // A new Agent waits (SRV-deployments-and-pinned-rollouts §10): it is assigned nothing
+            // until an operator's rollout act says so, and the fleet view shows what it could get.
             assignment: None,
         }
     }
@@ -1201,18 +1213,18 @@ impl AppState {
     /// The connection-settings offer for one Agent, or `None` when it cannot accept one or its
     /// reported hash says it already runs (or refused) exactly this offer.
     ///
-    /// `issued` is a certificate just signed for this Agent (SEC-admission-bootstrap-ca-optional). It overrides the hash gate
-    /// — the Agent asked for it in this very exchange — and rides whatever else the standing offer
-    /// carries, so one message can hand over a certificate and the endpoint or heartbeat that go
-    /// with it, exactly as the Baseline describes.
+    /// `issued` is a certificate just signed for this Agent (SEC-admission-bootstrap-ca-optional).
+    /// It overrides the hash gate — the Agent asked for it in this very exchange — and rides
+    /// whatever else the standing offer carries, so one message can hand over a certificate and the
+    /// endpoint or heartbeat that go with it, exactly as the Baseline describes.
     fn settings_offer(
         &self,
         record: &AgentRecord,
         issued: Option<TlsCertificate>,
     ) -> Option<ConnectionSettingsOffers> {
-        // The own-telemetry destinations (CLT-client-measures), offered only for the signals this Agent says
-        // it can report — the protocol's negotiation rule, and an offer for a capability the peer
-        // lacks is one nobody will ever act on.
+        // The own-telemetry destinations (CLT-client-measures), offered only for the signals this
+        // Agent says it can report — the protocol's negotiation rule, and an offer for a capability
+        // the peer lacks is one nobody will ever act on.
         let telemetry = TelemetryOffer {
             own_metrics: self.telemetry_offer.own_metrics.clone().filter(|_| {
                 record.capabilities
@@ -1555,7 +1567,8 @@ mod tests {
         }
     }
 
-    /// SRV-fleet-record-agents-hosts. The tidy-up case: a host that was decommissioned, its Agent gone with it.
+    /// SRV-fleet-record-agents-hosts. The tidy-up case: a host that was decommissioned, its Agent
+    /// gone with it.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_disconnected_agent_is_forgotten() {
@@ -1596,9 +1609,10 @@ mod tests {
         assert!(state.forget_agent(&uid).is_ok());
     }
 
-    /// The case that made the rule test silence rather than staleness (SRV-fleet-record-agents-hosts): an Agent that
-    /// promised no heartbeat is never *stale*, and plain-HTTP polling never clears `connected` —
-    /// so gating on the flag would have left this row on a dead host permanently unremovable.
+    /// The case that made the rule test silence rather than staleness
+    /// (SRV-fleet-record-agents-hosts): an Agent that promised no heartbeat is never *stale*, and
+    /// plain-HTTP polling never clears `connected` — so gating on the flag would have left this row
+    /// on a dead host permanently unremovable.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_silent_agent_is_forgotten_although_it_can_never_be_stale() {
@@ -1644,8 +1658,9 @@ mod tests {
         record
     }
 
-    /// SRV-fleet-record-agents-hosts: the fleet survives a restart — the record is restored with everything the Agent
-    /// reported, shown honestly as disconnected until live evidence says otherwise.
+    /// SRV-fleet-record-agents-hosts: the fleet survives a restart — the record is restored with
+    /// everything the Agent reported, shown honestly as disconnected until live evidence says
+    /// otherwise.
     // Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn the_fleet_is_restored_disconnected_after_a_restart() {
@@ -1665,10 +1680,11 @@ mod tests {
         );
     }
 
-    /// Every `Unavailable` — a full enrolment queue, the record ceiling, an audit record that cannot
-    /// be written — tells the Agent when to ask again, so it retries instead of giving up or
+    /// Every `Unavailable` — a full enrolment queue, the record ceiling, an audit record that
+    /// cannot be written — tells the Agent when to ask again, so it retries instead of giving up or
     /// hammering (SEC-enrolment-bootstrap-or-token §14, SEC-audit-records-chained §5).
-    /// Verifies: SEC-enrolment-bootstrap-or-token, SEC-audit-records-chained, SEC-tls13-transports-bounded
+    /// Verifies: SEC-enrolment-bootstrap-or-token, SEC-audit-records-chained
+    /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn unavailable_tells_the_agent_when_to_retry() {
         let reply = unavailable(&[7; 16], "busy");
@@ -1684,8 +1700,9 @@ mod tests {
     }
 
     /// A new `instance_uid` past the record ceiling is refused `Unavailable` and leaves no record,
-    /// so a peer minting fresh self-asserted UIDs (SEC-admission-bootstrap-ca-optional) cannot grow the fleet — and its
-    /// in-memory map and per-Agent disk mirror — without bound. Agents already known keep reporting.
+    /// so a peer minting fresh self-asserted UIDs (SEC-admission-bootstrap-ca-optional) cannot grow
+    /// the fleet — and its in-memory map and per-Agent disk mirror — without bound. Agents already
+    /// known keep reporting.
     /// Verifies: SRV-fleet-record-agents-hosts, Q-2
     #[test]
     fn a_new_agent_past_the_ceiling_is_refused() {
@@ -1726,8 +1743,8 @@ mod tests {
         assert_eq!(state.snapshot().len(), 2);
     }
 
-    /// SRV-fleet-record-agents-hosts: a restored sequence number means the next compressed heartbeat is accepted in
-    /// place of a fleet-wide ReportFullState stampede.
+    /// SRV-fleet-record-agents-hosts: a restored sequence number means the next compressed
+    /// heartbeat is accepted in place of a fleet-wide ReportFullState stampede.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_restored_agent_is_not_demanded_a_full_report() {
@@ -1752,8 +1769,9 @@ mod tests {
         );
     }
 
-    /// SRV-fleet-record-agents-hosts: a heartbeat exists to change nothing, and it reaches no storage backend — the
-    /// stored record still carries the durable state's write, not the heartbeat's.
+    /// SRV-fleet-record-agents-hosts: a heartbeat exists to change nothing, and it reaches no
+    /// storage backend — the stored record still carries the durable state's write, not the
+    /// heartbeat's.
     // Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_heartbeat_writes_nothing() {
@@ -1795,7 +1813,8 @@ mod tests {
         assert!(!path.exists(), "forgetting frees the store too");
     }
 
-    /// SRV-fleet-record-agents-hosts: the persisted record follows a reassigned identity — one record, one file.
+    /// SRV-fleet-record-agents-hosts: the persisted record follows a reassigned identity — one
+    /// record, one file.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_rekeyed_agent_moves_its_stored_record() {

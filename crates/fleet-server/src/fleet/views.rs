@@ -1,7 +1,7 @@
-//! The views of the fleet: the Agents each Host carries (SRV-fleet-record-agents-hosts §24), the views of an
-//! Agent and of the whole fleet, the list of Agents a page at a time (API-lists-paged-by-cursor §3–§8), and
-//! the version a reader of the fleet table is shown (OPS-cargo-decides-product-version). Its entry points are methods of
-//! `AppState`.
+//! The views of the fleet: the Agents each Host carries (SRV-fleet-record-agents-hosts §24), the
+//! views of an Agent and of the whole fleet, the list of Agents a page at a time
+//! (API-lists-paged-by-cursor §3–§8), and the version a reader of the fleet table is shown
+//! (OPS-cargo-decides-product-version). Its entry points are methods of `AppState`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -18,9 +18,10 @@ use super::rollout::{waiting, PendingConfigurationView, PendingPackageView, Wait
 use super::{is_stale, AgentRecord, AppState, Group, Placement};
 
 impl AppState {
-    /// The Agents each Host carries (SRV-fleet-record-agents-hosts §24) — those whose record names it as the Host
-    /// they last arrived over — and the name it is displayed by: the `host.name` its Client Agent
-    /// reports, when it has exactly one on a direct connection. Shown only; it decides nothing.
+    /// The Agents each Host carries (SRV-fleet-record-agents-hosts §24) — those whose record names
+    /// it as the Host they last arrived over — and the name it is displayed by: the `host.name` its
+    /// Client Agent reports, when it has exactly one on a direct connection. Shown only; it decides
+    /// nothing.
     ///
     /// # Errors
     /// Returns an error when the shared store cannot be read.
@@ -293,11 +294,12 @@ impl AppState {
         let package_conflict = Self::package_conflict(&claim);
         let claimed = claim.ok().flatten();
         // Which channel claims it *now* — the other half of the answer, so "no channel" and
-        // "a channel with nothing for me" are not the same empty row (PKG-signed-packages-and-delivery §27).
+        // "a channel with nothing for me" are not the same empty row
+        // (PKG-signed-packages-and-delivery §27).
         let claiming_deployment = claimed.map(|d| d.name.clone()).unwrap_or_default();
 
-        // What a press would release to it now (SRV-deployments-and-pinned-rollouts §9). A conflict, or no
-        // channel at all, proposes nothing — `package_conflict` says why.
+        // What a press would release to it now (SRV-deployments-and-pinned-rollouts §9). A
+        // conflict, or no channel at all, proposes nothing — `package_conflict` says why.
         let proposed = self
             .packages()
             .zip(claimed)
@@ -366,8 +368,8 @@ pub struct HostAgents {
     pub agents: Vec<HostAgentView>,
 }
 
-/// One Agent under the Host it arrived over (SRV-fleet-record-agents-hosts §24): enough to group it by its
-/// Client Agent.
+/// One Agent under the Host it arrived over (SRV-fleet-record-agents-hosts §24): enough to group it
+/// by its Client Agent.
 pub struct HostAgentView {
     pub instance_uid: String,
     pub service_name: String,
@@ -391,23 +393,25 @@ pub struct HostAgentView {
 pub struct AgentView {
     pub instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
-    /// its Managed Process reports, so every Agent of one configured type reports the same value.
-    /// It answers "what is this", never "which one is this": that is
+    /// (CLT-client-measures). For a Supervisor-backed Agent this is the type its Supervisor states,
+    /// never one its Managed Process reports, so every Agent of one configured type reports the
+    /// same value. It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     pub service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-client-measures). Empty
-    /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
-    /// falls back through the type to the UID rather than showing a blank row.
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name`
+    /// (CLT-client-measures). Empty for a foreign OpAMP client that reports no
+    /// `service.instance.name`, which is why the UI falls back through the type to the UID rather
+    /// than showing a blank row.
     pub service_instance_name: String,
     /// The release the Agent reports — `MAJOR.MINOR.PATCH`, with the pre-release when it is not a
-    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed "Version"; the commit the
-    /// build came from is [`service_build`](Self::service_build). A reported value that is not a
-    /// version at all is passed through unchanged, since a Foreign Agent numbers itself however it
-    /// likes.
+    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed
+    /// "Version"; the commit the build came from is [`service_build`](Self::service_build). A
+    /// reported value that is not a version at all is passed through unchanged, since a Foreign
+    /// Agent numbers itself however it likes.
     pub service_version: String,
     /// Exactly what the Agent reported, commit metadata and all — the answer to "which build is on
-    /// that host", which is a question a fleet exists to answer (OPS-cargo-decides-product-version).
+    /// that host", which is a question a fleet exists to answer
+    /// (OPS-cargo-decides-product-version).
     pub service_build: String,
     /// The reported `os.description` (e.g. "Ubuntu 24.04.2 LTS"), falling back to `os.type`.
     pub os: String,
@@ -416,39 +420,43 @@ pub struct AgentView {
     /// empty when it reports neither, so it is offered no package. The fleet search finds the
     /// Agent by this value.
     pub platform: String,
-    /// Every reported identifying attribute — what a Selector can match on (SRV-configurations-compose-one-map).
+    /// Every reported identifying attribute — what a Selector can match on
+    /// (SRV-configurations-compose-one-map).
     pub identifying_attributes: BTreeMap<String, String>,
     /// Every reported non-identifying attribute — Selectors match these too.
     pub non_identifying_attributes: BTreeMap<String, String>,
     /// The Configurations a press of the Deployment claiming this Agent would release to it — the
-    /// ones it holds that fit this Agent's type (SRV-deployments-and-pinned-rollouts), in name order. Never what it runs;
-    /// that is [`assigned_configurations`](Self::assigned_configurations).
+    /// ones it holds that fit this Agent's type (SRV-deployments-and-pinned-rollouts), in name
+    /// order. Never what it runs; that is
+    /// [`assigned_configurations`](Self::assigned_configurations).
     pub matched_configurations: Vec<String>,
-    /// The Configurations rolled out to this Agent (SRV-deployments-and-pinned-rollouts §6), in name order — what its
-    /// offer is composed from.
+    /// The Configurations rolled out to this Agent (SRV-deployments-and-pinned-rollouts §6), in
+    /// name order — what its offer is composed from.
     pub assigned_configurations: Vec<String>,
     /// The Deployment that claims this Agent **now** — whose Selector matches it — or empty when
     /// none does.
     ///
     /// This is not [`assigned_deployment`](Self::assigned_deployment), and the difference is what
-    /// tells four states apart that would otherwise look alike (PKG-signed-packages-and-delivery §27). Empty here
-    /// with no conflict means the host is in **no channel**: label it, or give it a `channel`
-    /// attribute. Set here with nothing assigned and nothing pending means the channel holds
-    /// nothing this Agent can take — no Package for its type, or none for its platform. The
-    /// operator's next move differs in each case, which is why the Server says which one it is
-    /// rather than showing an empty row three ways.
+    /// tells four states apart that would otherwise look alike
+    /// (PKG-signed-packages-and-delivery §27). Empty here with no conflict means the host is in
+    /// **no channel**: label it, or give it a `channel` attribute. Set here with nothing assigned
+    /// and nothing pending means the channel holds nothing this Agent can take — no Package for its
+    /// type, or none for its platform. The operator's next move differs in each case, which is why
+    /// the Server says which one it is rather than showing an empty row three ways.
     pub deployment: String,
-    /// The Deployment this Agent's release went **through** (SRV-deployments-and-pinned-rollouts §6), or empty when
-    /// nothing has been rolled out to it. Pinned as of that act, so it may name a channel that no
-    /// longer claims this Agent.
+    /// The Deployment this Agent's release went **through**
+    /// (SRV-deployments-and-pinned-rollouts §6), or empty when nothing has been rolled out to it.
+    /// Pinned as of that act, so it may name a channel that no longer claims this Agent.
     pub assigned_deployment: String,
-    /// The Package rolled out to this Agent (SRV-deployments-and-pinned-rollouts), as `<agent type>@<version>`, or empty.
+    /// The Package rolled out to this Agent (SRV-deployments-and-pinned-rollouts), as
+    /// `<agent type>@<version>`, or empty.
     ///
     /// It is pinned as of the act that released it: re-aiming its Deployment afterwards, or
-    /// putting a newer Package in that channel, changes what is *proposed* and never what this Agent
-    /// was already given.
+    /// putting a newer Package in that channel, changes what is *proposed* and never what this
+    /// Agent was already given.
     pub assigned_package: String,
-    /// The Configurations waiting for a rollout act toward this Agent (SRV-deployments-and-pinned-rollouts §8):
+    /// The Configurations waiting for a rollout act toward this Agent
+    /// (SRV-deployments-and-pinned-rollouts §8):
     /// one its Deployment holds and it is not assigned (`change: "new"`), one whose
     /// saved revision differs from the assigned one (`change: "update"`), one assigned that the
     /// next press drops from a release that keeps something else (`change: "remove"`), or one
@@ -456,14 +464,15 @@ pub struct AgentView {
     /// assignment and it keeps running what it runs (`change: "kept"`). The Server never acts on
     /// this by itself.
     pub pending_configurations: Vec<PendingConfigurationView>,
-    /// The Package waiting for a rollout act toward this Agent (SRV-deployments-and-pinned-rollouts §8) — at most one:
+    /// The Package waiting for a rollout act toward this Agent
+    /// (SRV-deployments-and-pinned-rollouts §8) — at most one:
     /// the candidate of the Deployment that claims it, when that is not what it is assigned, or
     /// the assigned one the next press drops (`change: "remove"`, or `"kept"` as for a
     /// Configuration).
     pub pending_packages: Vec<PendingPackageView>,
     /// The Deployment the next press releases through, when the assignment names another one or
-    /// none (SRV-deployments-and-pinned-rollouts §9); empty otherwise. A release whose content is unchanged still moves
-    /// the assignment to the claiming Deployment.
+    /// none (SRV-deployments-and-pinned-rollouts §9); empty otherwise. A release whose content is
+    /// unchanged still moves the assignment to the claiming Deployment.
     pub pending_deployment: String,
     /// Hex hash of the composed configuration this Agent should run; empty when it is assigned
     /// nothing.
@@ -473,14 +482,15 @@ pub struct AgentView {
     pub capabilities: Vec<String>,
     /// The Agent's available components (top-level names, sorted); empty until reported.
     pub available_components: Vec<String>,
-    /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty until reported.
+    /// The Agent's package installations (PKG-signed-packages-and-delivery), in name order; empty
+    /// until reported.
     pub packages: Vec<PackageStatusView>,
     /// The last command an operator gave the Agent and where it stands (opamp-spec v0.21.0);
     /// `None` when there was none.
     pub last_command: Option<CommandView>,
     /// Why this Agent is proposed nothing — more than one Deployment claims it, and an Agent
-    /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every Deployment in the way.
-    /// Absent when at most one claims it.
+    /// belongs to at most one (PKG-signed-packages-and-delivery §28). The message names every
+    /// Deployment in the way. Absent when at most one claims it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_conflict: Option<String>,
     /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
@@ -490,8 +500,8 @@ pub struct AgentView {
     pub package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
-    /// when the Agent has nothing to complain about.
+    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly
+    /// that case. Empty when the Agent has nothing to complain about.
     pub package_error: String,
     pub transport: String,
     pub connected: bool,
@@ -506,7 +516,8 @@ pub struct AgentView {
     pub in_sync: bool,
     pub sequence_num: u64,
     pub last_seen_ms: u64,
-    /// Nothing has been heard from this Agent for longer than its staleness budget (SRV-fleet-record-agents-hosts).
+    /// Nothing has been heard from this Agent for longer than its staleness budget
+    /// (SRV-fleet-record-agents-hosts).
     ///
     /// Beside [`connected`](Self::connected), never instead of it: that one says a connection
     /// carrying this Agent is open — behind a Gateway, the *Gateway's* — and this one says whether
@@ -516,15 +527,17 @@ pub struct AgentView {
     /// Only an Agent declaring `ReportsHeartbeat` can be stale: that capability is the promise that
     /// makes silence mean something. Derived on read, never stored.
     pub stale: bool,
-    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts) — matched by Selectors exactly like a
-    /// reported attribute, but set here rather than in `supervisor.toml` on the host, so moving a host
-    /// between rollout channels is an API call instead of an edit and a restart.
+    /// The operator's labels on this Agent (SRV-fleet-record-agents-hosts) — matched by Selectors
+    /// exactly like a reported attribute, but set here rather than in `supervisor.toml` on the
+    /// host, so moving a host between rollout channels is an API call instead of an edit and a
+    /// restart.
     pub labels: BTreeMap<String, String>,
     /// Labels this Agent's own reports shadow: set, matching nothing, and therefore doing nothing.
     ///
-    /// Reported attributes always win (SRV-fleet-record-agents-hosts) — they decide which artifact fits this machine.
-    /// A collision is refused when the label is set, so this fills only when an Agent *starts*
-    /// reporting a key that was labelled earlier. Shown rather than dropped in silence.
+    /// Reported attributes always win (SRV-fleet-record-agents-hosts) — they decide which artifact
+    /// fits this machine. A collision is refused when the label is set, so this fills only when an
+    /// Agent *starts* reporting a key that was labelled earlier. Shown rather than dropped in
+    /// silence.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shadowed_labels: Vec<String>,
     /// Labels stored with a key in `fleet.` or `supervisor.`, which no label may speak in
@@ -533,9 +546,9 @@ pub struct AgentView {
     /// label set put without them removes them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored_labels: Vec<String>,
-    /// The labels of this Agent's Client Agent, which hold for it below its own (SRV-fleet-record-agents-hosts §19);
-    /// empty for the Client Agent itself, for an Agent whose Client the Server cannot
-    /// tell, and for an ambiguous one.
+    /// The labels of this Agent's Client Agent, which hold for it below its own
+    /// (SRV-fleet-record-agents-hosts §19); empty for the Client Agent itself, for an Agent whose
+    /// Client the Server cannot tell, and for an ambiguous one.
     pub inherited_labels: BTreeMap<String, String>,
     /// The Instance UID of this Agent's Client Agent — its own, for the Client Agent — or empty
     /// when the Server cannot tell.
@@ -543,8 +556,8 @@ pub struct AgentView {
     /// The group this Agent's Client is recognised in holds more than one Client Agent, so it
     /// inherits nothing (SRV-fleet-record-agents-hosts §19).
     pub ambiguous: bool,
-    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16), or empty. Behind a Gateway, the
-    /// Gateway's.
+    /// The Host this Agent last arrived over (SRV-fleet-record-agents-hosts §16), or empty. Behind
+    /// a Gateway, the Gateway's.
     pub host: String,
     /// The instance id of the instance that holds it under a live lease
     /// (SRV-instances-share-one-database §13);
@@ -552,8 +565,8 @@ pub struct AgentView {
     pub holder: String,
     /// The host name that instance's lease records; empty when `holder` is.
     pub holder_host: String,
-    /// The `fleet.host.*` values its effective description takes from that Host (SRV-fleet-record-agents-hosts §18);
-    /// empty behind a Gateway.
+    /// The `fleet.host.*` values its effective description takes from that Host
+    /// (SRV-fleet-record-agents-hosts §18); empty behind a Gateway.
     pub host_attributes: BTreeMap<String, String>,
     /// Reported attributes in the Server's `fleet.` space, left out of what Selectors match
     /// (SRV-fleet-record-agents-hosts §20).
@@ -588,7 +601,8 @@ impl CommandView {
     }
 }
 
-/// One package's installation state as the REST API and UI see it (PKG-signed-packages-and-delivery).
+/// One package's installation state as the REST API and UI see it
+/// (PKG-signed-packages-and-delivery).
 #[derive(Serialize)]
 pub struct PackageStatusView {
     pub name: String,
@@ -656,7 +670,8 @@ impl AgentView {
             instance_uid: uid.to_string(),
             service_name: shown.service_name,
             service_instance_name: shown.instance_name,
-            // What the Agent said, and what a reader of a table wants out of it (OPS-cargo-decides-product-version).
+            // What the Agent said, and what a reader of a table wants out of it
+            // (OPS-cargo-decides-product-version).
             service_version: shown.version,
             service_build: shown.build,
             os: shown.os,
@@ -900,7 +915,8 @@ mod tests {
 
     /// The view names the platform an Agent is offered packages for as the offer reads it: folded
     /// to the canonical tokens, an identifying copy standing in, empty when it reports neither. The
-    /// Agents tab shows it and the fleet search finds the Agent by it (API-lists-paged-by-cursor, PKG-signed-packages-and-delivery).
+    /// Agents tab shows it and the fleet search finds the Agent by it (API-lists-paged-by-cursor,
+    /// PKG-signed-packages-and-delivery).
     /// Verifies: API-lists-paged-by-cursor, PKG-signed-packages-and-delivery
     #[test]
     fn the_view_names_the_platform_the_offer_reads() {
@@ -946,8 +962,8 @@ mod tests {
 
     /// What an Agent's listed record is sorted, filtered and searched by and what its view shows
     /// are one derivation: the service name, the instance name, the version, the OS (its
-    /// description, else its type), the platform and the configuration status agree (API-lists-paged-by-cursor,
-    /// OPS-cargo-decides-product-version).
+    /// description, else its type), the platform and the configuration status agree
+    /// (API-lists-paged-by-cursor, OPS-cargo-decides-product-version).
     /// Verifies: API-lists-paged-by-cursor, OPS-cargo-decides-product-version
     #[test]
     fn an_agents_listed_record_and_its_view_show_the_same_values() {

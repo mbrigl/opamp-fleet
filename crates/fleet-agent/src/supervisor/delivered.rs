@@ -1,6 +1,6 @@
 //! What a Server-delivered `[[supervisor]]` block may bring, checked against the configuration
-//! in force (CLT-supervisor-set-and-log-level §5, §7 and §34). The rules are the core's; the plugin registry
-//! that names the kinds stays with the composition root, which hands the plugins in.
+//! in force (CLT-supervisor-set-and-log-level §5, §7 and §34). The rules are the core's; the plugin
+//! registry that names the kinds stays with the composition root, which hands the plugins in.
 
 use crate::config::{ClientConfig, SupervisorBlock};
 
@@ -55,9 +55,9 @@ pub fn check(
 
 /// A delivered block for a Supervisor whose remote configuration is switched off configures
 /// nothing, whatever `delivered_args` and `delivered_env` allow: any key it may change would be a
-/// configuration by another route (CLT-supervisor-set-and-log-level §34). With a block of that name running, the
-/// delivered one equals it whole; added, it carries `type`, `name` and — where the kind does not
-/// name its own program — the kind's program key, and nothing else.
+/// configuration by another route (CLT-supervisor-set-and-log-level §34). With a block of that name
+/// running, the delivered one equals it whole; added, it carries `type`, `name` and — where the
+/// kind does not name its own program — the kind's program key, and nothing else.
 fn check_listed_block(
     block: &SupervisorBlock,
     current: Option<&SupervisorBlock>,
@@ -136,8 +136,8 @@ fn check_listed_block(
 
 /// Variables that steer which code a program loads — the dynamic loader's, `PATH` and Windows'
 /// `PATHEXT` and `COMSPEC`, the hooks and search paths of common runtimes — refused in a delivered
-/// block whatever `delivered_env` allows (CLT-supervisor-set-and-log-level §5). Compared without regard to case, as
-/// Windows compares environment names.
+/// block whatever `delivered_env` allows (CLT-supervisor-set-and-log-level §5). Compared without
+/// regard to case, as Windows compares environment names.
 const LOADING_NAMES: &[&str] = &[
     "PATH",
     "PATHEXT",
@@ -179,9 +179,9 @@ fn steers_loading(name: &str) -> bool {
 /// Whether `value` names `root` or a path under it: each piece between the separators of a path
 /// list, an option and its value, or words is compared from its start after lexically resolving
 /// `.`, `..` and repeated separators, so `-javaagent:<root>/x.jar` and `<root>/a/../b` are caught
-/// alike, and the same directory names further down another path are not. With `windows`, `/` and `\` are one separator and case is ignored, as Windows
-/// resolves paths. A false match refuses a value the operator can still write; a missed one would
-/// load a file no one signed.
+/// alike, and the same directory names further down another path are not. With `windows`, `/` and
+/// `\` are one separator and case is ignored, as Windows resolves paths. A false match refuses a
+/// value the operator can still write; a missed one would load a file no one signed.
 fn names_path_under(value: &str, root: &str, windows: bool) -> bool {
     let separator = if windows { '\\' } else { '/' };
     let fold = |text: &str| {

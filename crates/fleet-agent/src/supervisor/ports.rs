@@ -32,8 +32,8 @@ pub const REFUSED: &str =
 
 /// Why `health` says that the second service is not reached — [`UNREACHABLE`] or [`REFUSED`] —
 /// or `None` where it says nothing of the kind. While it says so, a configuration that is
-/// `APPLYING` and a package that is `Installing` wait for the service, and the Agent names it as the
-/// reason (CLT-service-accounts-sysusers-network §17).
+/// `APPLYING` and a package that is `Installing` wait for the service, and the Agent names it as
+/// the reason (CLT-service-accounts-sysusers-network §17).
 #[must_use]
 pub fn waiting_reason(health: &ComponentHealth) -> Option<&str> {
     let waits = !health.healthy && (health.status == UNREACHABLE || health.status == REFUSED);
@@ -50,28 +50,28 @@ pub enum ProcessCommand {
     /// a start does (CLT-service-accounts-sysusers-network §17).
     ApplyConfig {
         config: AgentRemoteConfig,
-        /// The span of the apply this command is one half of (CLT-client-measures). The core opens it when the
-        /// configuration is handed over and the adapter's phases hang off it, so one trace covers
-        /// the restart and its health gate rather than ending where the message does.
+        /// The span of the apply this command is one half of (CLT-client-measures). The core opens
+        /// it when the configuration is handed over and the adapter's phases hang off it, so one
+        /// trace covers the restart and its health gate rather than ending where the message does.
         span: tracing::Span,
     },
-    /// A package was downloaded and verified (content hash and signature; PKG-signed-packages-and-delivery): swap its
-    /// bytes over the Managed Process's binary, restart, and health-gate exactly as `ApplyConfig`
-    /// does — a binary that will not stay up is rolled back to the previous one. Answered with
-    /// [`ProcessEvent::PackageApplied`]. `staged` is the path of the verified artifact — a file,
-    /// not its bytes, since a program is too big to carry through the core; `hash` is the package
-    /// hash the status refers to; `version` is what the Agent then reports it has. While the
-    /// second service cannot be reached, the package is staged and kept, never swapped in, and
-    /// the answer follows its swap once a start reaches the service; a newer package replaces it
-    /// unanswered (CLT-service-accounts-sysusers-network §17).
+    /// A package was downloaded and verified (content hash and signature;
+    /// PKG-signed-packages-and-delivery): swap its bytes over the Managed Process's binary,
+    /// restart, and health-gate exactly as `ApplyConfig` does — a binary that will not stay up is
+    /// rolled back to the previous one. Answered with [`ProcessEvent::PackageApplied`]. `staged` is
+    /// the path of the verified artifact — a file, not its bytes, since a program is too big to
+    /// carry through the core; `hash` is the package hash the status refers to; `version` is what
+    /// the Agent then reports it has. While the second service cannot be reached, the package is
+    /// staged and kept, never swapped in, and the answer follows its swap once a start reaches the
+    /// service; a newer package replaces it unanswered (CLT-service-accounts-sysusers-network §17).
     ApplyPackage {
         staged: PathBuf,
         version: String,
         hash: Vec<u8>,
-        /// The span of the install (CLT-client-measures), opened where the download started. Carried rather
-        /// than reopened here: staging, preflight, swap, gate and rollback happen in the adapter's
-        /// task, and a trace that ended at the hand-over would stop one phase before the failures
-        /// worth tracing.
+        /// The span of the install (CLT-client-measures), opened where the download started.
+        /// Carried rather than reopened here: staging, preflight, swap, gate and rollback happen in
+        /// the adapter's task, and a trace that ended at the hand-over would stop one phase before
+        /// the failures worth tracing.
         span: tracing::Span,
     },
     /// The Server commanded a restart (`AcceptsRestartCommand`): stop and respawn on the
@@ -100,10 +100,10 @@ pub enum ProcessEvent {
     /// The process's own description (reported through the Supervisor Endpoint), folded into
     /// the Agent's — its identity (`service.instance.id`) stays the Supervisor's.
     Description(AgentDescription),
-    /// The pid of the running Managed Process, or `None` once it is gone (CLT-client-measures). It is what
-    /// lets this Client sample the process's own CPU and memory from the outside, which is the
-    /// only honest reading of "own telemetry" for a process whose configuration it must not touch
-    /// (CLT-plugins-act-through-the-core).
+    /// The pid of the running Managed Process, or `None` once it is gone (CLT-client-measures). It
+    /// is what lets this Client sample the process's own CPU and memory from the outside, which is
+    /// the only honest reading of "own telemetry" for a process whose configuration it must not
+    /// touch (CLT-plugins-act-through-the-core).
     Pid(Option<u32>),
     /// Health — derived from the outside (spawned, exited, spawn failed) or self-reported.
     Health(ComponentHealth),
@@ -119,7 +119,8 @@ pub enum ProcessEvent {
         result: Result<(), String>,
     },
     /// Outcome of an [`ProcessCommand::ApplyPackage`]: `Ok(version)` reports `Installed` at that
-    /// version, `Err` reports `InstallFailed` with the error after rolling back (PKG-signed-packages-and-delivery).
+    /// version, `Err` reports `InstallFailed` with the error after rolling back
+    /// (PKG-signed-packages-and-delivery).
     PackageApplied {
         hash: Vec<u8>,
         result: Result<String, String>,
@@ -131,9 +132,10 @@ pub enum ProcessEvent {
     /// Outcome of a [`ProcessCommand::Restart`]: `Ok` once the Managed Process runs again, `Err`
     /// with the reason it could not be started (opamp-spec v0.21.0, command status).
     Restarted { result: Result<(), String> },
-    /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-plugins-act-through-the-core), the adapter's last event. The
-    /// Agent's goodbye carries no status, so the outcome is a log line — but an `Err` names what
-    /// the retired kind could not undo, which the operator otherwise learns from nothing.
+    /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-plugins-act-through-the-core), the adapter's
+    /// last event. The Agent's goodbye carries no status, so the outcome is a log line — but an
+    /// `Err` names what the retired kind could not undo, which the operator otherwise learns from
+    /// nothing.
     Uninstalled { result: Result<(), String> },
     /// What the adapter measured of its Managed Process, for the Client's own metrics
     /// (CLT-client-measures §15). The core hands it on with the Agent's names; it changes
@@ -229,8 +231,9 @@ impl EventSender {
 /// The two shapes share their whole lifecycle — set the old one aside, install the new one, prove
 /// it starts, put the old one back if it does not — and differ only in what "it" is. Keeping that
 /// difference in this type rather than inside the process adapter's swap is what lets the health
-/// gate and the rollback stay one piece of code for both (PKG-signed-packages-and-delivery). How each shape is set aside,
-/// installed and put back is the adapter's, in [`process`](super::process).
+/// gate and the rollback stay one piece of code for both (PKG-signed-packages-and-delivery). How
+/// each shape is set aside, installed and put back is the adapter's, in
+/// [`process`](super::process).
 #[derive(Debug, Clone)]
 pub enum InstallTarget {
     /// One file: the artifact is the program, or an archive holding it as one member.
@@ -286,8 +289,8 @@ pub struct ProcessAccountGroup(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessAccountGroup(pub &'static str);
 
-/// The package this Supervisor's Managed Process currently runs (PKG-signed-packages-and-delivery), persisted so a
-/// restarted Client reports the version it has and is not re-offered it.
+/// The package this Supervisor's Managed Process currently runs (PKG-signed-packages-and-delivery),
+/// persisted so a restarted Client reports the version it has and is not re-offered it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct InstalledPackage {
     pub name: String,
@@ -318,8 +321,8 @@ pub struct PackageEcho {
 }
 
 /// The highest package version this Client has installed for each Agent type — its **high-water
-/// mark** (PKG-versions-high-water-mark-floor §8). Shared by every Supervisor of the Client and kept where no purge of
-/// a Supervisor's directory reaches it. The filesystem adapter is
+/// mark** (PKG-versions-high-water-mark-floor §8). Shared by every Supervisor of the Client and
+/// kept where no purge of a Supervisor's directory reaches it. The filesystem adapter is
 /// [`HighWaterFile`](crate::platform::storage::HighWaterFile).
 pub trait HighWaterMarks: Send + Sync {
     /// The mark of `agent_type`: `Ok(None)` when this Client has installed nothing of the type,
@@ -355,10 +358,10 @@ pub trait AuditRecord: Send + Sync {
     fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str);
 }
 
-/// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the highest version below
-/// which the operator signed that nothing of the type is taken. Shared by every Agent of the
-/// Client and kept where no purge reaches it. The filesystem adapter, which also fetches them, is
-/// [`FloorFile`](crate::packages::floors::FloorFile).
+/// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the
+/// highest version below which the operator signed that nothing of the type is taken. Shared by
+/// every Agent of the Client and kept where no purge reaches it. The filesystem adapter, which also
+/// fetches them, is [`FloorFile`](crate::packages::floors::FloorFile).
 pub trait PackageFloors: Send + Sync {
     /// The floor of `agent_type`: `Ok(None)` when none is kept, and `Err` with a reason naming the
     /// file when the floors cannot be read — which refuses every package offer, the Client's own
@@ -369,8 +372,9 @@ pub trait PackageFloors: Send + Sync {
     fn floor(&self, agent_type: &str) -> Result<Option<String>, String>;
 }
 
-/// What an Agent persists across restarts (DEV-ports-and-adapters): its identity, the remote configuration it
-/// last applied, and the package its Managed Process runs (PKG-signed-packages-and-delivery). The filesystem adapter is
+/// What an Agent persists across restarts (DEV-ports-and-adapters): its identity, the remote
+/// configuration it last applied, and the package its Managed Process runs
+/// (PKG-signed-packages-and-delivery). The filesystem adapter is
 /// [`Storage`](crate::platform::storage::Storage).
 pub trait AgentStorage: Send + Sync {
     /// The persisted `instance_uid`, or a new one, persisted, when there is none.
@@ -485,7 +489,8 @@ pub struct SupervisorContext {
     /// and wiped when it is dropped (SEC-client-secrets-kept-close).
     pub endpoint_token: crate::platform::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
-    /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
+    /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where
+    /// it is.
     pub supervisor_dir: PathBuf,
     /// Where the received remote configuration's entry files are written — what the Managed
     /// Process is pointed at.
@@ -494,21 +499,22 @@ pub struct SupervisorContext {
     /// directory (CLT-plugins-act-through-the-core §27). The core starts this rather than a
     /// Plugin reading its own `binary`/`command` key, so the path rule lives in one place.
     pub program: PathBuf,
-    /// What an offered package replaces (PKG-signed-packages-and-delivery) — resolved beside `program` and for
-    /// the same reason: a plugin that decided this for itself could disagree with where the core
-    /// put the program.
+    /// What an offered package replaces (PKG-signed-packages-and-delivery) — resolved beside
+    /// `program` and for the same reason: a plugin that decided this for itself could disagree with
+    /// where the core put the program.
     pub install: InstallTarget,
     /// Graceful-stop budget before the Managed Process is killed.
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
-    /// `Ok` — the health-gated acknowledgement (CLT-plugins-act-through-the-core). Zero acknowledges on start.
+    /// `Ok` — the health-gated acknowledgement (CLT-plugins-act-through-the-core). Zero
+    /// acknowledges on start.
     pub apply_grace: Duration,
-    /// How long the version a successful update supersedes is kept before deletion (PKG-signed-packages-and-delivery),
-    /// resolved from the per-Supervisor override or the global `[updates]` default. Zero deletes on
-    /// success.
+    /// How long the version a successful update supersedes is kept before deletion
+    /// (PKG-signed-packages-and-delivery), resolved from the per-Supervisor override or the global
+    /// `[updates]` default. Zero deletes on success.
     pub retain_previous: Duration,
-    /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery); `None` when none is
-    /// configured. Client-wide, like the package verification key.
+    /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery);
+    /// `None` when none is configured. Client-wide, like the package verification key.
     pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// The process account's primary group, where a process account is registered: what the
     /// Supervisor shares with its Managed Process belongs to it
@@ -526,8 +532,8 @@ pub struct SupervisorContext {
 pub type Purged<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Result<(), String>>> + Send + 'a>>;
 
-/// The plugins a run starts its Supervisors with (CLT-plugins-act-through-the-core §14), as the composition root
-/// made them: every one starts its Managed Process the way the run does
+/// The plugins a run starts its Supervisors with (CLT-plugins-act-through-the-core §14), as the
+/// composition root made them: every one starts its Managed Process the way the run does
 /// (CLT-service-accounts-sysusers-network §18). The
 /// Engine keeps it, so a Supervisor that a Supervisor-set apply starts later is started the same
 /// way as those started with the Client.

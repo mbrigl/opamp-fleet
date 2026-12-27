@@ -1,4 +1,5 @@
-//! The Client updating itself (CLT-self-update-one-lifecycle): the decisions, apart from the host that carries them out.
+//! The Client updating itself (CLT-self-update-one-lifecycle): the decisions, apart from the host
+//! that carries them out.
 //!
 //! The Client's own Agent accepts a package like any Supervisor's, but nothing outlives the
 //! process that installs it. So the install is split across a restart. Before it, the
@@ -19,7 +20,8 @@ use std::sync::{Arc, Mutex};
 /// be some other program; this is what only this program answers.
 pub const SELF_CHECK_TOKEN: &str = "supervisor self-check ok version=";
 
-/// The exit code that asks the service manager for a restart (CLT-self-update-one-lifecycle). Non-zero on purpose:
+/// The exit code that asks the service manager for a restart (CLT-self-update-one-lifecycle).
+/// Non-zero on purpose:
 /// "restart on failure" is what all three managers offer, and there is no "restart on success".
 pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 
@@ -100,8 +102,8 @@ pub enum SelfInstall {
     AlreadyRunning,
 }
 
-/// The self-update state of one run: the armed [`SelfUpdater`], if `[packages] self_update` consents,
-/// and the facts that decide what it does next.
+/// The self-update state of one run: the armed [`SelfUpdater`], if `[packages] self_update`
+/// consents, and the facts that decide what it does next.
 #[derive(Default)]
 pub struct SelfUpdate {
     updater: Option<Box<dyn SelfUpdater>>,
@@ -442,8 +444,9 @@ impl SelfUpdate {
         all_packages_hash: &[u8],
         healthy: &[String],
     ) -> Result<SelfInstall, String> {
-        // Unreachable while the capability is only declared with the consent of `[packages] self_update`, but a refusal
-        // that says so beats an install that should not have been offered.
+        // Unreachable while the capability is only declared with the consent of
+        // `[packages] self_update`, but a refusal that says so beats an install that should not
+        // have been offered.
         let updater = self
             .updater
             .as_ref()

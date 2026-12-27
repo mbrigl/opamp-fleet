@@ -86,7 +86,8 @@ struct Forwarding {
     /// (CLT-modes-and-gateway-bounds §17), so an unchanged list is not asked about every host
     /// again.
     list_checked: std::sync::atomic::AtomicU64,
-    /// The downstream hosts' buckets, which the download route counts in too (CLT-modes-and-gateway-bounds).
+    /// The downstream hosts' buckets, which the download route counts in too
+    /// (CLT-modes-and-gateway-bounds).
     rate: Arc<rate::HostRate>,
     /// Where this Gateway counts its connections and refusals
     /// (CLT-client-measures): the process's totals, or a test's own.
@@ -218,7 +219,8 @@ impl Default for Timings {
 ///
 /// # Errors
 /// Returns an error when the configured address cannot be bound — at startup, so a taken port is
-/// loud rather than a Gateway that quietly carries nobody — or when the TLS material cannot be read.
+/// loud rather than a Gateway that quietly carries nobody — or when the TLS material cannot be
+/// read.
 pub async fn run(config: Arc<ClientConfig>, shutdown: Shutdown) -> Result<(), String> {
     let Some(gateway) = &config.gateway else {
         return Ok(());
@@ -528,8 +530,8 @@ struct Downstream {
     /// The certificate chains to the bootstrap CA alone (CLT-modes-and-gateway-bounds §11): this
     /// peer may relay one enrolment request and nothing else, and binds nothing.
     enrolling: bool,
-    /// The bucket every message of this connection takes its token from (CLT-modes-and-gateway-bounds §27): the
-    /// host it speaks as, or an enrolling peer's address.
+    /// The bucket every message of this connection takes its token from
+    /// (CLT-modes-and-gateway-bounds §27): the host it speaks as, or an enrolling peer's address.
     bucket: rate::Key,
     /// Counts this connection as open until it drops, whichever side ends it
     /// (CLT-client-measures §17). `None` only for a connection a test builds by
@@ -739,8 +741,8 @@ impl Handler for Forwarding {
 
     async fn on_message(&self, downstream: &mut Downstream, report: AgentToServer) -> Reply {
         // Before anything else — before a CSR is read, an `instance_uid` bound, the package cache
-        // touched or anything forwarded — the host's token (CLT-modes-and-gateway-bounds §28). Past the limit it
-        // is answered as the Server answers, and a WebSocket stays open (clause 30).
+        // touched or anything forwarded — the host's token (CLT-modes-and-gateway-bounds §28). Past
+        // the limit it is answered as the Server answers, and a WebSocket stays open (clause 30).
         if !self.rate.admit(&downstream.bucket) {
             self.counts.refused(Refusal::RateLimit);
             return Reply::Send(rate::unavailable(&report.instance_uid));

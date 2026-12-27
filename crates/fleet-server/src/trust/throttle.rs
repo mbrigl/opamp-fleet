@@ -1,4 +1,5 @@
-//! Repeated admission failures from one peer address are throttled (SEC-admission-bootstrap-ca-optional §19).
+//! Repeated admission failures from one peer address are throttled
+//! (SEC-admission-bootstrap-ca-optional §19).
 //!
 //! Every `401` counts as a failure of the peer's IP address. A peer with `max_failures` failures
 //! within `window_secs` is in back-off for `backoff_secs`, and is answered before anything else is
@@ -98,9 +99,9 @@ impl Throttle {
         (until > now).then(|| (until - now).div_ceil(1000).max(1))
     }
 
-    /// Starts an attempt of `peer` before an operator's credential is verified; `None` when its failures and
-    /// the attempts already under way reach `max_failures`. Without this, every attempt sent at
-    /// once would pass the back-off check before the first of them had failed.
+    /// Starts an attempt of `peer` before an operator's credential is verified; `None` when its
+    /// failures and the attempts already under way reach `max_failures`. Without this, every
+    /// attempt sent at once would pass the back-off check before the first of them had failed.
     #[must_use]
     pub fn begin(self: &Arc<Self>, peer: IpAddr) -> Option<Attempt> {
         let key = peer_key(peer);

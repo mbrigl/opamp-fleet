@@ -19,8 +19,8 @@ pub struct FsAuditStore {
 }
 
 impl FsAuditStore {
-    /// Opens the store in the data directory `root`, creating `audit/` owner-only (SRV-state-stores-contract-pair). The
-    /// newest file is continued.
+    /// Opens the store in the data directory `root`, creating `audit/` owner-only
+    /// (SRV-state-stores-contract-pair). The newest file is continued.
     ///
     /// # Errors
     /// Returns an error when the directory cannot be created or read, or holds anything but audit
@@ -28,7 +28,8 @@ impl FsAuditStore {
     pub fn open(root: &Path) -> Result<Self, String> {
         let dir = root.join(super::AUDIT);
         super::private_dir(&dir)?;
-        // The directory's own name, durable before the first file in it is (SEC-audit-records-chained).
+        // The directory's own name, durable before the first file in it is
+        // (SEC-audit-records-chained).
         super::sync_dir_of(&dir)?;
         for (name, path) in super::entries(&dir)? {
             if !path.is_file() || seq_in(&name).is_none() {

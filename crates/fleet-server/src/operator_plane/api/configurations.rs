@@ -4,8 +4,9 @@
 use super::*;
 
 /// The writable part of a [`Configuration`] — the `PUT` request body; the name comes from the
-/// URL. Writes the saved revision (SRV-deployments-and-pinned-rollouts): saving only saves. A Configuration is content only
-/// (SRV-deployments-and-pinned-rollouts): what aims it is the Selector of a Deployment that holds it.
+/// URL. Writes the saved revision (SRV-deployments-and-pinned-rollouts): saving only saves. A
+/// Configuration is content only (SRV-deployments-and-pinned-rollouts): what aims it is the
+/// Selector of a Deployment that holds it.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ConfigurationSpec {
@@ -14,29 +15,32 @@ pub(super) struct ConfigurationSpec {
     #[serde(default)]
     role: String,
     /// The Agent type this Configuration is written for, compared raw against the `service.name`
-    /// an Agent reports (SRV-deployments-and-pinned-rollouts §2 and §4). Required: absent or empty is refused `400`.
-    /// Read as empty when absent, so the refusal names it.
+    /// an Agent reports (SRV-deployments-and-pinned-rollouts §2 and §4). Required: absent or empty
+    /// is refused `400`. Read as empty when absent, so the refusal names it.
     #[serde(default)]
     #[schema(required = true)]
     service_name: String,
-    /// Read only to refuse it by name: a Configuration has no Selector (SRV-deployments-and-pinned-rollouts §2 and §23).
+    /// Read only to refuse it by name: a Configuration has no Selector
+    /// (SRV-deployments-and-pinned-rollouts §2 and §23).
     #[serde(default)]
     #[schema(ignore)]
     selector: Option<serde_json::Value>,
 }
 
-/// One Configuration as the API shows it (SRV-deployments-and-pinned-rollouts): the **saved** revision — what
-/// editing operates on and what a rollout act releases — and the Deployments holding it. Which
-/// Agents run which pinned revision is a fact about the Agents, answered per Agent by
-/// `GET /api/v1/agents`.
+/// One Configuration as the API shows it (SRV-deployments-and-pinned-rollouts): the **saved**
+/// revision — what editing operates on and what a rollout act releases — and the Deployments
+/// holding it. Which Agents run which pinned revision is a fact about the Agents, answered per
+/// Agent by `GET /api/v1/agents`.
 #[derive(Serialize, ToSchema)]
 pub(super) struct ConfigurationView {
     name: String,
     body: String,
-    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map); absent means top-level configuration.
+    /// The Baseline's `AgentConfigObject.role` (SRV-configurations-compose-one-map); absent means
+    /// top-level configuration.
     #[serde(skip_serializing_if = "String::is_empty")]
     role: String,
-    /// The Agent type this Configuration is written for (SRV-deployments-and-pinned-rollouts §2 and §4).
+    /// The Agent type this Configuration is written for (SRV-deployments-and-pinned-rollouts §2
+    /// and §4).
     service_name: String,
     /// The Deployments that hold this Configuration, in name order — where "whom does it reach"
     /// is answered. Empty means it is saved and no rollout act can release it.
@@ -116,12 +120,13 @@ pub(super) async fn get_configuration(
     }
 }
 
-/// Creates a Configuration or replaces its saved revision. **Saving only saves** (SRV-deployments-and-pinned-rollouts):
+/// Creates a Configuration or replaces its saved revision. **Saving only saves**
+/// (SRV-deployments-and-pinned-rollouts):
 /// nothing reaches any Agent — every Agent keeps the revision its assignment pins — until a
 /// rollout act of a Deployment holding it releases the saved revision as one snapshot.
 ///
-/// A Configuration has no Selector (SRV-deployments-and-pinned-rollouts): a body naming one is refused, and the Deployment
-/// that holds the Configuration is where it is aimed.
+/// A Configuration has no Selector (SRV-deployments-and-pinned-rollouts): a body naming one is
+/// refused, and the Deployment that holds the Configuration is where it is aimed.
 #[utoipa::path(
     put,
     path = "/api/v1/configurations/{name}",
@@ -165,11 +170,13 @@ pub(super) async fn put_configuration(
     }
     let revision = Revision {
         body,
-        // Carried verbatim (SRV-configurations-compose-one-map): the values are Agent-type-specific, so the Server never
-        // validates one against a vocabulary of its own. Empty is top-level configuration.
+        // Carried verbatim (SRV-configurations-compose-one-map): the values are
+        // Agent-type-specific, so the Server never validates one against a vocabulary of its own.
+        // Empty is top-level configuration.
         role: spec.role,
-        // Compared raw against the reported `service.name` (SRV-deployments-and-pinned-rollouts §4). Required, and not
-        // validated against the fleet, because a Configuration may precede its first Agent.
+        // Compared raw against the reported `service.name`
+        // (SRV-deployments-and-pinned-rollouts §4). Required, and not validated against the fleet,
+        // because a Configuration may precede its first Agent.
         service_name: spec.service_name,
     };
     if let Err(e) = configs::check_type(&revision) {
@@ -185,8 +192,9 @@ pub(super) async fn put_configuration(
 }
 
 /// Deletes a Configuration — refused with `409` while an Agent's assignment pins it, saying how
-/// many (SRV-deployments-and-pinned-rollouts §12). Rolling those Agents out through a Deployment without it, or
-/// forgetting them, comes first. A deleted Configuration leaves every Deployment that held it.
+/// many (SRV-deployments-and-pinned-rollouts §12). Rolling those Agents out through a Deployment
+/// without it, or forgetting them, comes first. A deleted Configuration leaves every Deployment
+/// that held it.
 #[utoipa::path(
     delete,
     path = "/api/v1/configurations/{name}",

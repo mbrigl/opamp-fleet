@@ -1974,8 +1974,8 @@ impl Instance {
 }
 
 impl Pki {
-    /// A certificate and key naming `host` the way the Server's own signer does (SEC-enrolment-bootstrap-or-token §17),
-    /// and no other name.
+    /// A certificate and key naming `host` the way the Server's own signer does
+    /// (SEC-enrolment-bootstrap-or-token §17), and no other name.
     fn issue_to_host(&self, host: &str) -> (String, String) {
         let ca_key = KeyPair::from_pem(&self.ca_key_pem).expect("ca key");
         let issuer = Issuer::from_ca_cert_pem(&self.ca_pem, ca_key).expect("issuer");
@@ -3597,8 +3597,8 @@ async fn a_binding_whose_notice_after_its_commit_is_lost_is_taken_up_at_the_next
 
 /// A renewal registered by another writer, whose notification never arrives while the listening
 /// connection stays up, is taken up by the next lease renewal: so a revocation of the certificate
-/// it renewed, committed by this instance afterwards, refuses the renewal too (SEC-admission-bootstrap-ca-optional §28,
-/// SRV-state-stores-contract-pair §10).
+/// it renewed, committed by this instance afterwards, refuses the renewal too
+/// (SEC-admission-bootstrap-ca-optional §28, SRV-state-stores-contract-pair §10).
 /// Verifies: SRV-instances-share-one-database, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_is_revoked() {

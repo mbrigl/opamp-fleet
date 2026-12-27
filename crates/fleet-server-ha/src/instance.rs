@@ -170,8 +170,8 @@ impl Lease {
 
     /// Runs `cleanup` each time [`takeovers`](Self::takeovers) changes, off the async threads, as a
     /// cleanup's calls block: on the bucket, the deletion of the staging objects the removed
-    /// leases left (SRV-state-stores-contract-pair §16). A cleanup that fails is logged; the next takeover, or the
-    /// next start, tries again.
+    /// leases left (SRV-state-stores-contract-pair §16). A cleanup that fails is logged; the next
+    /// takeover, or the next start, tries again.
     pub fn on_each_takeover(
         &self,
         cleanup: impl Fn() -> Result<usize, String> + Clone + Send + 'static,
@@ -540,24 +540,24 @@ fn lock_lost(lease: &Renewing, instance_id: &str) {
 /// (SRV-instances-share-one-database §9 and §10):
 /// for each one announced, what its kind concerns is read again. A revocation, a
 /// Host or a register entry has the ledger read again, and the sessions check themselves against it
-/// (SEC-admission-bootstrap-ca-optional §32), and a binding of a Host that changed has the groups of that Host placed
-/// again; a Client Agent first arrived over a Gateway's Host has the Gateway's groups placed again
-/// (SRV-instances-share-one-database §8);
+/// (SEC-admission-bootstrap-ca-optional §32), and a binding of a Host that changed has the groups
+/// of that Host placed again; a Client Agent first arrived over a Gateway's Host has the Gateway's
+/// groups placed again (SRV-instances-share-one-database §8);
 /// a floor has the floors read again; an enrolment request or the window has the window
 /// and its queue read again, and the connections waiting on them answered; a Configuration, a
 /// Deployment or a Package has its store read again
 /// (clause 12); an Agent's assignment, labels, restart request or forgetting has its record read
 /// again, its connection offered what it was released or sent the restart, its group placed again,
 /// or the Agent dropped; an Agent taken by another instance has its holder read again, and is no
-/// longer carried here where the row names this instance no more. Every time the listening connection is made, since what
-/// was committed before it was not heard, and for a kind this instance does not know, everything is
-/// read again, the Agents it holds caught up from one read of their records and one of their
-/// holders. What this instance announced itself is never heard: it holds what it committed.
-/// What is heard while a read runs is taken up by one read after it, and a read that fails is tried
-/// again until one holds. With `renewals`, the ledger is read again at each lease renewal, so a
-/// notification that was missed without the connection ending, and a notice that was to follow a
-/// commit but was never sent, as when its instance ended between the two, are caught within one
-/// renewal
+/// longer carried here where the row names this instance no more. Every time the listening
+/// connection is made, since what was committed before it was not heard, and for a kind this
+/// instance does not know, everything is read again, the Agents it holds caught up from one read of
+/// their records and one of their holders. What this instance announced itself is never heard: it
+/// holds what it committed. What is heard while a read runs is taken up by one read after it, and a
+/// read that fails is tried again until one holds. With `renewals`, the ledger is read again at
+/// each lease renewal, so a notification that was missed without the connection ending, and a
+/// notice that was to follow a commit but was never sent, as when its instance ended between the
+/// two, are caught within one renewal
 /// (SRV-instances-share-one-database §9 and §10).
 /// The revocation list's version the renewal read is compared with the one
 /// held, and a version that moved is logged.
@@ -712,8 +712,8 @@ pub fn write_presence(state: Arc<AppState>, held: Held, interval: Duration) -> P
 
 /// Every `interval`, the lease renewal interval, tries again to take away the marks of the sweeps
 /// of this instance that could not take them away when they were done: they refuse uploads of
-/// their blobs on every instance until they are gone (SRV-state-stores-contract-pair §14). Runs until the runtime
-/// ends.
+/// their blobs on every instance until they are gone (SRV-state-stores-contract-pair §14). Runs
+/// until the runtime ends.
 pub fn retry_unmarks(state: Arc<AppState>, interval: Duration) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(interval);

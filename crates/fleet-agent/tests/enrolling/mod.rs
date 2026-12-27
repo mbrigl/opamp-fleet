@@ -95,7 +95,8 @@ pub struct Served {
         Arc<fleet_server::trust::enrolment_token::EnrolmentTokens>,
         u16,
     )>,
-    /// The runtime it is served on, when it owns one ([`start_on_its_own`](Self::start_on_its_own)).
+    /// The runtime it is served on, when it owns one
+    /// ([`start_on_its_own`](Self::start_on_its_own)).
     _runtime: Option<tokio::runtime::Runtime>,
 }
 

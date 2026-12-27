@@ -1,8 +1,8 @@
-//! Configurations, Deployments and rollouts (SRV-configurations-compose-one-map, SRV-deployments-and-pinned-rollouts): the catalogue of
-//! Configurations, the Configurations and Packages a Deployment releases, the rollout acts that
-//! assign them to an Agent, what waits for an Agent's next press, the offer of a remote
-//! configuration, labels, and the restart an operator requests. Its entry points are methods of
-//! `AppState`.
+//! Configurations, Deployments and rollouts (SRV-configurations-compose-one-map,
+//! SRV-deployments-and-pinned-rollouts): the catalogue of Configurations, the Configurations and
+//! Packages a Deployment releases, the rollout acts that assign them to an Agent, what waits for an
+//! Agent's next press, the offer of a remote configuration, labels, and the restart an operator
+//! requests. Its entry points are methods of `AppState`.
 //!
 //! It also holds the types of what waits for an Agent and of a Deployment's reach, which `views`
 //! shows: `rollout` computes them and ranks below `views` (SRV-groups-ranked-stores-behind-ports).
@@ -61,8 +61,9 @@ impl AppState {
     }
 
     /// Creates a Configuration or replaces its saved revision, and persists it. **Saving only
-    /// saves** (SRV-deployments-and-pinned-rollouts): nothing is offered and no WebSocket loop wakes — every Agent keeps
-    /// the revision its assignment pins, and the fleet view shows the newer save waiting.
+    /// saves** (SRV-deployments-and-pinned-rollouts): nothing is offered and no WebSocket loop
+    /// wakes — every Agent keeps the revision its assignment pins, and the fleet view shows the
+    /// newer save waiting.
     pub fn save_configuration(
         &self,
         name: &str,
@@ -73,7 +74,8 @@ impl AppState {
         Ok(config)
     }
 
-    /// The Deployment claiming one Agent (PKG-signed-packages-and-delivery), or the conflict that says why none does.
+    /// The Deployment claiming one Agent (PKG-signed-packages-and-delivery), or the conflict that
+    /// says why none does.
     fn deployment_of(&self, record: &AgentRecord) -> Result<Option<Deployment>, String> {
         let Some(store) = self.deployment_store() else {
             return Ok(None);
@@ -82,17 +84,19 @@ impl AppState {
         deployment_for(&all, record.effective_description().as_deref()).map(|found| found.cloned())
     }
 
-    /// What a press of `deployment` would release to this Agent (SRV-deployments-and-pinned-rollouts §9) — the
-    /// assignment it would write, or `None` when it has nothing for the Agent.
+    /// What a press of `deployment` would release to this Agent
+    /// (SRV-deployments-and-pinned-rollouts §9) — the assignment it would write, or `None` when it
+    /// has nothing for the Agent.
     ///
     /// Two parts, each as of now: the Package the Deployment holds for the Agent's type when it is
-    /// a candidate (PKG-versions-high-water-mark-floor §5 and SRV-deployments-and-pinned-rollouts §14, §15, §16 and §17), and every Configuration it holds that fits the Agent's
-    /// type, at its saved revision. Where the Deployment holds a Package for the Agent's type that
-    /// is no candidate — the Agent already runs it, or it would move the Agent backwards — the
-    /// press cannot move the package part, so the Package the assignment pins stays pinned: the
-    /// release is replaced whole, and a part the press does not move must not fall out of it
-    /// (SRV-deployments-and-pinned-rollouts §20). A Package or Configuration the Deployment no longer holds leaves the
-    /// release.
+    /// a candidate (PKG-versions-high-water-mark-floor §5 and
+    /// SRV-deployments-and-pinned-rollouts §14, §15, §16 and §17), and every Configuration it holds
+    /// that fits the Agent's type, at its saved revision. Where the Deployment holds a Package for
+    /// the Agent's type that is no candidate — the Agent already runs it, or it would move the
+    /// Agent backwards — the press cannot move the package part, so the Package the assignment pins
+    /// stays pinned: the release is replaced whole, and a part the press does not move must not
+    /// fall out of it (SRV-deployments-and-pinned-rollouts §20). A Package or Configuration the
+    /// Deployment no longer holds leaves the release.
     ///
     /// The rollout acts, the reach counts and the fleet view's waiting changes all ask this one
     /// question, so the count beside a press, the press and the view cannot disagree.
@@ -134,15 +138,16 @@ impl AppState {
         })
     }
 
-    /// Writes releases (SRV-deployments-and-pinned-rollouts §6, SRV-state-stores-contract-pair §2): each Configuration's saved revision
-    /// is pinned — copied into the store's retained revisions, its hash the one the assignment
-    /// keeps — and the revisions and the records carrying the new assignments go to the store as
-    /// one operation. Only once it succeeded are they the fleet's. A failure leaves the fleet's
-    /// assignments as they were, the store puts back the records it wrote, and the revisions the
-    /// stored assignments do not reference are collected. An Agent whose record the store no
-    /// longer holds, forgotten through another instance, is released nothing: it is dropped here
-    /// too and its session ended. Answers how many Agents were released to, and the Configurations
-    /// the old and new assignments name, whose unreferenced revisions the caller collects.
+    /// Writes releases (SRV-deployments-and-pinned-rollouts §6, SRV-state-stores-contract-pair §2):
+    /// each Configuration's saved revision is pinned — copied into the store's retained revisions,
+    /// its hash the one the assignment keeps — and the revisions and the records carrying the new
+    /// assignments go to the store as one operation. Only once it succeeded are they the fleet's. A
+    /// failure leaves the fleet's assignments as they were, the store puts back the records it
+    /// wrote, and the revisions the stored assignments do not reference are collected. An Agent
+    /// whose record the store no longer holds, forgotten through another instance, is released
+    /// nothing: it is dropped here too and its session ended. Answers how many Agents were released
+    /// to, and the Configurations the old and new assignments name, whose unreferenced revisions
+    /// the caller collects.
     ///
     /// Each release comes with the record it is written to, as held or as read from a shared
     /// store, which writes its assignment alone; one this Server holds takes the new assignment
@@ -218,9 +223,9 @@ impl AppState {
         }
     }
 
-    /// The per-Agent rollout act (SRV-deployments-and-pinned-rollouts §9): releases the Deployment that claims this
-    /// Agent to it, replacing its assignment, and wakes the WebSocket loops so a connected Agent
-    /// hears it now.
+    /// The per-Agent rollout act (SRV-deployments-and-pinned-rollouts §9): releases the Deployment
+    /// that claims this Agent to it, replacing its assignment, and wakes the WebSocket loops so a
+    /// connected Agent hears it now.
     ///
     /// `named` is what the request body said: nothing, or the Deployment the operator means. Naming
     /// another one is refused, and so is an Agent no Deployment claims or two claim. Naming one is
@@ -297,8 +302,9 @@ impl AppState {
         Ok((deployment.name, release))
     }
 
-    /// The rollout act for a Deployment (SRV-deployments-and-pinned-rollouts §9): releases it to every Agent it claims
-    /// and would move, replacing each one's assignment, and returns how many Agents that was.
+    /// The rollout act for a Deployment (SRV-deployments-and-pinned-rollouts §9): releases it to
+    /// every Agent it claims and would move, replacing each one's assignment, and returns how many
+    /// Agents that was.
     ///
     /// An Agent some *other* Deployment also claims is skipped rather than counted — the conflict
     /// is reported on that Agent, and a press that quietly resolved it here would be the ranking
@@ -432,20 +438,24 @@ impl AppState {
         (restart_command(uid, self.capabilities(), id), sent)
     }
 
-    /// Replaces an Agent's labels (SRV-fleet-record-agents-hosts), which changes what Selectors match it.
+    /// Replaces an Agent's labels (SRV-fleet-record-agents-hosts), which changes what Selectors
+    /// match it.
     ///
     /// A key the Agent already reports is **refused**, not applied: `os.type` and `host.arch`
-    /// choose which artifact it is offered (PKG-signed-packages-and-delivery) and `service.name` decides which packages fit
-    /// it at all (PKG-signed-packages-and-delivery), so a label that outranked them would let a slip here offer this Agent
-    /// an artifact built for another machine. Labels annotate; they do not correct.
+    /// choose which artifact it is offered (PKG-signed-packages-and-delivery) and `service.name`
+    /// decides which packages fit it at all (PKG-signed-packages-and-delivery), so a label that
+    /// outranked them would let a slip here offer this Agent an artifact built for another machine.
+    /// Labels annotate; they do not correct.
     ///
-    /// A label move changes only what the fleet view **proposes** (SRV-deployments-and-pinned-rollouts): the Agent's
-    /// candidates follow its new channel, and nothing is distributed until a rollout act says so.
+    /// A label move changes only what the fleet view **proposes**
+    /// (SRV-deployments-and-pinned-rollouts): the Agent's candidates follow its new channel, and
+    /// nothing is distributed until a rollout act says so.
     ///
-    /// The labels are part of the Agent's record (SRV-fleet-record-agents-hosts §21) and are written to their own
-    /// column of it before this answers; on a shared store the Agent is read from the store, and
-    /// the change announced to the instance that carries it. A Client Agent's labels hold for its
-    /// Client's other Agents (SRV-fleet-record-agents-hosts §19), so its group is placed again.
+    /// The labels are part of the Agent's record (SRV-fleet-record-agents-hosts §21) and are
+    /// written to their own column of it before this answers; on a shared store the Agent is read
+    /// from the store, and the change announced to the instance that carries it. A Client Agent's
+    /// labels hold for its Client's other Agents (SRV-fleet-record-agents-hosts §19), so its group
+    /// is placed again.
     pub fn set_labels(
         &self,
         uid: &InstanceUid,
@@ -486,7 +496,8 @@ impl AppState {
     }
 
     /// Which Deployments hold each Package, keyed by `<agent type>@<version>` — how a Package
-    /// answers "whom would this reach", since it does not aim by itself (PKG-signed-packages-and-delivery).
+    /// answers "whom would this reach", since it does not aim by itself
+    /// (PKG-signed-packages-and-delivery).
     pub fn deployments_holding(&self) -> BTreeMap<String, Vec<String>> {
         let mut holding: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let Some(store) = self.deployment_store() else {
@@ -504,8 +515,8 @@ impl AppState {
         holding
     }
 
-    /// Which Deployments hold each Configuration, by name (SRV-deployments-and-pinned-rollouts §23) — how a
-    /// Configuration answers "whom would this reach", since it does not aim by itself.
+    /// Which Deployments hold each Configuration, by name (SRV-deployments-and-pinned-rollouts §23)
+    /// — how a Configuration answers "whom would this reach", since it does not aim by itself.
     pub fn deployments_holding_configurations(&self) -> BTreeMap<String, Vec<String>> {
         let mut holding: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let Some(store) = self.deployment_store() else {
@@ -527,8 +538,9 @@ impl AppState {
     /// Zero has three meanings now, and only the first is a mistake to go hunting for:
     /// `claiming` is zero when the channel aims at nobody (a misspelled label, a Selector nothing
     /// matches); `targeted` is zero when a press would move none of the Agents it claims — each
-    /// already holds what it would release — which is nothing to fix; and `conflicting` counts the Agents another Deployment also claims,
-    /// which is the one an operator has to resolve before this channel can reach them.
+    /// already holds what it would release — which is nothing to fix; and `conflicting` counts the
+    /// Agents another Deployment also claims, which is the one an operator has to resolve before
+    /// this channel can reach them.
     ///
     /// It answers for the fleet *as reported so far*: a channel aimed at hosts that have not
     /// connected yet legitimately reaches nobody, which is why these are counts to be read rather
@@ -658,11 +670,11 @@ impl AppState {
         self.agent_store.set_restart_pending(uid, false)
     }
 
-    /// Deletes a Configuration (SRV-deployments-and-pinned-rollouts §12); `false` when none of that name exists.
-    /// **Refused while any Agent's assignment pins it** — the message says how many — because a
-    /// deletion must not change what a running Agent receives: those Agents are rolled out through
-    /// a Deployment without it first, or forgotten. A deleted Configuration leaves every Deployment
-    /// that held it.
+    /// Deletes a Configuration (SRV-deployments-and-pinned-rollouts §12); `false` when none of that
+    /// name exists. **Refused while any Agent's assignment pins it** — the message says how many —
+    /// because a deletion must not change what a running Agent receives: those Agents are rolled
+    /// out through a Deployment without it first, or forgotten. A deleted Configuration leaves
+    /// every Deployment that held it.
     ///
     /// The fleet lock is held across the check and the delete, so a rollout of this Server cannot
     /// pin it in between. A store that other Servers write too counts the stored assignments again
@@ -702,11 +714,11 @@ impl AppState {
         Ok(deleted)
     }
 
-    /// Puts a Configuration into a Deployment (SRV-deployments-and-pinned-rollouts §5); a Configuration the Server
-    /// does not hold is `Missing`. Distributes nothing. Under the fleet lock, so a Configuration
-    /// cannot be deleted between the check and the write. A store that other Servers write too
-    /// reads the Configuration again in the act that adds it, so one deleted through another
-    /// instance is `Missing` as well.
+    /// Puts a Configuration into a Deployment (SRV-deployments-and-pinned-rollouts §5); a
+    /// Configuration the Server does not hold is `Missing`. Distributes nothing. Under the fleet
+    /// lock, so a Configuration cannot be deleted between the check and the write. A store that
+    /// other Servers write too reads the Configuration again in the act that adds it, so one
+    /// deleted through another instance is `Missing` as well.
     pub fn put_deployment_configuration(
         &self,
         name: &str,
@@ -721,8 +733,8 @@ impl AppState {
     }
 
     /// Takes a Configuration out of a Deployment. Not gated: nothing a Deployment holds is frozen
-    /// (SRV-deployments-and-pinned-rollouts §11), and an Agent already released keeps its pinned revision until the next
-    /// press, which drops it from the Agent's map.
+    /// (SRV-deployments-and-pinned-rollouts §11), and an Agent already released keeps its pinned
+    /// revision until the next press, which drops it from the Agent's map.
     pub fn remove_deployment_configuration(
         &self,
         name: &str,
@@ -754,7 +766,8 @@ impl AppState {
         })
     }
 
-    /// Deletes a Deployment — **refused while an Agent's assignment names it** (SRV-deployments-and-pinned-rollouts §12).
+    /// Deletes a Deployment — **refused while an Agent's assignment names it**
+    /// (SRV-deployments-and-pinned-rollouts §12).
     ///
     /// An assignment points at the channel it was released through, and the fleet view names it.
     /// So the operator ends that first, by an act that says so: rolling those Agents out through
@@ -781,26 +794,28 @@ impl AppState {
     }
 }
 
-/// One Configuration waiting for a rollout act toward one Agent (SRV-deployments-and-pinned-rollouts).
+/// One Configuration waiting for a rollout act toward one Agent
+/// (SRV-deployments-and-pinned-rollouts).
 #[derive(Serialize)]
 pub struct PendingConfigurationView {
     pub name: String,
     /// `new` — held by the claiming Deployment and not yet assigned; `update` — the saved
     /// revision differs from the assigned one; `remove` — assigned, and dropped by the next press,
-    /// which applies the smaller map; `kept` — assigned, and the next press leaves the Agent with no
-    /// assignment, so it keeps running it.
+    /// which applies the smaller map; `kept` — assigned, and the next press leaves the Agent with
+    /// no assignment, so it keeps running it.
     pub change: String,
 }
 
-/// Whom one Deployment reaches in the fleet as reported so far (PKG-signed-packages-and-delivery): the Agents it claims,
-/// the subset a rollout act would actually change, and those another Deployment also claims.
+/// Whom one Deployment reaches in the fleet as reported so far (PKG-signed-packages-and-delivery):
+/// the Agents it claims, the subset a rollout act would actually change, and those another
+/// Deployment also claims.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct DeploymentReach {
     /// Agents this Deployment claims — and no other does. Zero is the aim mistake worth hunting.
     pub claiming: usize,
     /// Of those, the Agents a press would actually move — what it would release differs from what
-    /// their assignment pins (SRV-deployments-and-pinned-rollouts §9). Zero with a non-zero `claiming` means everyone is
-    /// up to date.
+    /// their assignment pins (SRV-deployments-and-pinned-rollouts §9). Zero with a non-zero
+    /// `claiming` means everyone is up to date.
     pub targeted: usize,
     /// Agents this Deployment matches that **another one matches too**. They are offered nothing
     /// new until an operator narrows a Selector (PKG-signed-packages-and-delivery §28).
@@ -845,7 +860,8 @@ pub(super) struct Waiting {
 /// pinned and leaves the release — the Deployment no longer holds it, or no longer fits it to this
 /// Agent — while the release keeps something else, so the smaller assignment is applied. `kept` is
 /// pinned while the release holds nothing for the Agent at all: the press leaves it with no
-/// assignment, it is offered nothing, and it keeps running what it runs (SRV-deployments-and-pinned-rollouts §9).
+/// assignment, it is offered nothing, and it keeps running what it runs
+/// (SRV-deployments-and-pinned-rollouts §9).
 pub(super) fn waiting(
     assigned: Option<&Assignment>,
     release: Option<&Assignment>,
@@ -962,9 +978,10 @@ pub(super) fn offer(
                         AgentConfigObject {
                             body: entry.body.clone().into_bytes(),
                             content_type: String::new(),
-                            // The operator's role, verbatim (SRV-configurations-compose-one-map). Empty — the default —
-                            // leaves the field unset, which is top-level configuration and what
-                            // every Configuration predating that decision carries.
+                            // The operator's role, verbatim (SRV-configurations-compose-one-map).
+                            // Empty — the default — leaves the field unset, which is top-level
+                            // configuration and what every Configuration predating that decision
+                            // carries.
                             role: entry.role.clone(),
                         },
                     )
@@ -991,8 +1008,8 @@ pub(super) fn restart_command(uid: &InstanceUid, capabilities: u64, id: Vec<u8>)
 
 /// Refuses a per-Agent press that would move nothing because the Package the Deployment holds for
 /// the Agent's type is not released to it — no upgrade, no entry for its platform — and says why,
-/// naming the version it compared against (SRV-deployments-and-pinned-rollouts §19). A press that moves nothing for any
-/// other reason is not refused: it is the same request arriving twice.
+/// naming the version it compared against (SRV-deployments-and-pinned-rollouts §19). A press that
+/// moves nothing for any other reason is not refused: it is the same request arriving twice.
 fn refuse_a_package_left_out(
     store: &crate::domain::packages::PackageStore,
     deployment: &Deployment,
@@ -1015,7 +1032,8 @@ fn refuse_a_package_left_out(
 }
 
 /// Refuses a rollout of a Deployment that holds nothing, or a Package with an unsigned entry —
-/// naming each such Package and its platforms; nothing is released (SRV-deployments-and-pinned-rollouts §9, PKG-signed-packages-and-delivery).
+/// naming each such Package and its platforms; nothing is released
+/// (SRV-deployments-and-pinned-rollouts §9, PKG-signed-packages-and-delivery).
 fn refuse_unreleasable(
     store: &crate::domain::packages::PackageStore,
     deployment: &Deployment,
@@ -1117,8 +1135,8 @@ mod tests {
         );
     }
 
-    /// SRV-deployments-and-pinned-rollouts: saving proposes, the acts assign — and an Agent that appears after the
-    /// Deployment's act waits for one of its own (point 6).
+    /// SRV-deployments-and-pinned-rollouts: saving proposes, the acts assign — and an Agent that
+    /// appears after the Deployment's act waits for one of its own (point 6).
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn rollout_acts_assign_and_a_late_agent_waits() {
@@ -1231,7 +1249,8 @@ mod tests {
         assert_eq!(state.rollout_deployment("stable").expect("rollout"), 2);
     }
 
-    /// SRV-fleet-record-agents-hosts: a queued restart is operator intent and survives the Server restarting.
+    /// SRV-fleet-record-agents-hosts: a queued restart is operator intent and survives the Server
+    /// restarting.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_queued_restart_survives_a_restart() {
@@ -1286,7 +1305,8 @@ mod tests {
         assert!(state.restart_command_for(&uid, 1).is_none(), "once");
     }
 
-    // ---- A Deployment carries Configurations beside its Packages (SRV-deployments-and-pinned-rollouts) ----
+    // ---- A Deployment carries Configurations beside its Packages
+    // (SRV-deployments-and-pinned-rollouts) ----
 
     /// One report of an `otelcol` Agent on linux/amd64 over a certificate naming `h1` that takes
     /// both remote configuration and packages, echoing the hashes it holds.

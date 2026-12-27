@@ -227,8 +227,9 @@ fn register_service_survives_the_crt() {
     assert_eq!(args.endpoint, None);
 }
 
-/// CLT-installed-service-and-layout §12: the MSI names neither root, so the install takes the platform defaults —
-/// `%ProgramData%\opamp-fleet` for both halves — and `Program Files` holds only the payload.
+/// CLT-installed-service-and-layout §12: the MSI names neither root, so the install takes the
+/// platform defaults — `%ProgramData%\opamp-fleet` for both halves — and `Program Files` holds only
+/// the payload.
 ///
 /// This is also what keeps error 1722 out. A directory property resolves with a trailing backslash,
 /// and there is no command line for one to reach.
@@ -252,11 +253,11 @@ fn the_msi_names_no_root_so_no_directory_property_reaches_a_command_line() {
     assert_eq!(args.data_root, None);
 }
 
-/// The endpoint prefill (CLT-installed-service-and-layout): the development Server over TLS on the loopback literal, held
-/// to the loader's own endpoint rule so the dialog can never offer a value that `service install
-/// --endpoint` would then reject. And it must stay confined to the UI sequence: leaking it into a
-/// silent install would write the development default on every unattended host, the state
-/// CLT-installed-service-and-layout refuses to manufacture.
+/// The endpoint prefill (CLT-installed-service-and-layout): the development Server over TLS on the
+/// loopback literal, held to the loader's own endpoint rule so the dialog can never offer a value
+/// that `service install --endpoint` would then reject. And it must stay confined to the UI
+/// sequence: leaking it into a silent install would write the development default on every
+/// unattended host, the state CLT-installed-service-and-layout refuses to manufacture.
 /// Verifies: CLT-installed-service-and-layout
 #[test]
 fn endpoint_prefill_is_the_development_server_and_interactive_only() {
@@ -273,11 +274,12 @@ fn endpoint_prefill_is_the_development_server_and_interactive_only() {
     assert_eq!(attribute(element, "Sequence").as_deref(), Some("ui"));
 }
 
-/// CLT-self-update-one-lifecycle: the consent stands unless the install was told otherwise, and the MSI's answer travels
-/// as a flag appended to the same command line. Two things have to hold, and the second is the one
-/// that would break silently: the withdrawing line must parse to `--no-self-update`, and the
-/// *consenting* line must be character for character what this package sent before the flag
-/// existed — an unset formatted property resolves to nothing, so no `--` argument may appear.
+/// CLT-self-update-one-lifecycle: the consent stands unless the install was told otherwise, and the
+/// MSI's answer travels as a flag appended to the same command line. Two things have to hold, and
+/// the second is the one that would break silently: the withdrawing line must parse to
+/// `--no-self-update`, and the *consenting* line must be character for character what this package
+/// sent before the flag existed — an unset formatted property resolves to nothing, so no `--`
+/// argument may appear.
 /// Verifies: CLT-self-update-one-lifecycle
 #[test]
 fn the_self_update_answer_rides_both_register_actions() {
@@ -306,7 +308,8 @@ fn the_self_update_answer_rides_both_register_actions() {
         assert!(withdrawn.no_self_update, "{id} did not pass the withdrawal");
     }
 
-    // The endpoint answer is untouched by either, which is what appending rather than branching buys.
+    // The endpoint answer is untouched by either, which is what appending rather than branching
+    // buys.
     assert_eq!(
         install_args(parse_with(&commands["RegisterServiceWithEndpoint"], &flag))
             .endpoint
@@ -335,10 +338,10 @@ fn the_withdrawal_condition_reads_both_spellings_of_off() {
 
     // Default-on for every install path — unlike the endpoint prefill, whose UI-only scope is the
     // point of `endpoint_prefill_is_the_development_server_and_interactive_only`. A silent install
-    // that names nothing must still get a fleet-updatable Client (CLT-self-update-one-lifecycle). The default lives on
-    // the `Property` element, which both sequences see; the flag it feeds is computed in the
-    // execute sequence alone, because `InstallInitialize` — the place a SetProperty feeding a
-    // deferred action belongs before — exists only there.
+    // that names nothing must still get a fleet-updatable Client (CLT-self-update-one-lifecycle).
+    // The default lives on the `Property` element, which both sequences see; the flag it feeds is
+    // computed in the execute sequence alone, because `InstallInitialize` — the place a SetProperty
+    // feeding a deferred action belongs before — exists only there.
     let source = package_source();
     let property = source
         .split("<Property")

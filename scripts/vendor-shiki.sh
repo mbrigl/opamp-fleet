@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Rebuilds crates/fleet-server/static/shiki.js, the vendored Shiki bundle the bundled UI colours an
-# Agent's effective configuration with (SRV-ui-colours-with-shiki), and pins its SHA-256 in scripts/vendor-shiki.lock.
+# Agent's effective configuration with (SRV-ui-colours-with-shiki), and pins its SHA-256 in
+# scripts/vendor-shiki.lock.
 #
 # Dev-only: run it when the version is to change, on a developer's machine. CI and the Dev
 # Container never run it and need no node (DEV-programs-run-on-tokio-axum §3). The bundle is built
@@ -121,8 +122,8 @@ EOF
     --banner:js="$header" --outfile="$WORK/shiki.js"
 )
 
-# The page's policy admits no eval and no WebAssembly (SRV-ui-colours-with-shiki §1): a bundle that needs
-# either is refused here rather than shipped.
+# The page's policy admits no eval and no WebAssembly (SRV-ui-colours-with-shiki §1): a bundle that
+# needs either is refused here rather than shipped.
 if grep -qE '\beval\(|new Function\b|WebAssembly' "$WORK/shiki.js"; then
   echo "the bundle uses eval, new Function or WebAssembly, which the UI's policy forbids" >&2
   exit 1

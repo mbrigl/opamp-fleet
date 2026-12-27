@@ -12,7 +12,8 @@ use crate::domain::deployments::{
 };
 use crate::domain::packages::PackageId;
 
-/// One JSON file per Deployment under `<data_dir>/deployments/`, owner-only (SRV-state-stores-contract-pair).
+/// One JSON file per Deployment under `<data_dir>/deployments/`, owner-only
+/// (SRV-state-stores-contract-pair).
 pub struct FsDeploymentBackend {
     dir: PathBuf,
 }
@@ -120,8 +121,8 @@ impl DeploymentBackend for FsDeploymentBackend {
     }
 }
 
-/// A Deployment as persisted: `<data_dir>/deployments/<name>.json`. Unknown fields are refused, so a
-/// file an older Server wrote — with `signatures` beside its Packages — is named rather than read
+/// A Deployment as persisted: `<data_dir>/deployments/<name>.json`. Unknown fields are refused, so
+/// a file an older Server wrote — with `signatures` beside its Packages — is named rather than read
 /// as something it is not: `server migrate` moves it (SRV-state-stores-contract-pair).
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -130,7 +131,8 @@ struct DeploymentMeta {
     selector: BTreeMap<String, String>,
     #[serde(default)]
     packages: Vec<PackageRefMeta>,
-    /// The Configurations it holds, by name (SRV-deployments-and-pinned-rollouts). Absent in a file that holds none.
+    /// The Configurations it holds, by name (SRV-deployments-and-pinned-rollouts). Absent in a file
+    /// that holds none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     configurations: Vec<String>,
     /// The Agent types marked for removal (PKG-uninstall-explicit-until-put-back §3). Absent in a

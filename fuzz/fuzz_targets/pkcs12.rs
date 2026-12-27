@@ -1,4 +1,5 @@
-//! A `bootstrap.p12` as the Client opens it (SEC-enrolment-bootstrap-or-token §26): a file an operator downloaded
+//! A `bootstrap.p12` as the Client opens it (SEC-enrolment-bootstrap-or-token §26): a file an
+//! operator downloaded
 //! from the Server and carried to the host. Verifies: Q-2
 #![no_main]
 

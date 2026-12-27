@@ -3,8 +3,9 @@
 //! `server pki status` says when each certificate the Server host depends on ends, and the running
 //! Server reads the same ends and warns before one of them does. The Server makes no certificate
 //! authority, no server certificate and no bootstrap certificate: those are made by the operator
-//! tool's `pki` commands, on the operator's machine (OPS-operator-program-fleetctl). When a certificate counts as ending,
-//! and how its end is read and said, is [`fleet_core::ending`], so both programs judge alike.
+//! tool's `pki` commands, on the operator's machine (OPS-operator-program-fleetctl). When a
+//! certificate counts as ending, and how its end is read and said, is [`fleet_core::ending`], so
+//! both programs judge alike.
 
 use std::path::{Path, PathBuf};
 
@@ -52,8 +53,8 @@ fn endings_of(file: &Path, bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
     }
 }
 
-/// `server pki status` (OPS-operator-program-fleetctl §22): every certificate the configuration depends on, with
-/// its end.
+/// `server pki status` (OPS-operator-program-fleetctl §22): every certificate the configuration
+/// depends on, with its end.
 ///
 /// # Errors
 /// Returns the message to print when a named file cannot be read.
@@ -127,9 +128,9 @@ pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> i32 {
     fleet_core::ending::exit_code(endings.iter().map(|ending| ending.standing(now)))
 }
 
-/// The running Server's look at what it depends on (OPS-operator-program-fleetctl §21): a certificate that is
-/// ending is a warning and `pki.expiring`, one that has ended an error and `pki.expired`.
-/// Nothing stops: the hosts decide for themselves.
+/// The running Server's look at what it depends on (OPS-operator-program-fleetctl §21): a
+/// certificate that is ending is a warning and `pki.expiring`, one that has ended an error and
+/// `pki.expired`. Nothing stops: the hosts decide for themselves.
 ///
 /// It judges the certificates as [`loaded_of`] read them, since those are what the Server serves
 /// until it restarts. A file that now holds another certificate is said too, as one a restart

@@ -4,8 +4,8 @@
 //! session are both legitimate. What is not is a body or a message that has begun and then stalls
 //! or trickles, holding its connection for as long as the peer likes. So once one has begun it must
 //! deliver [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or it is cut off: a body is answered
-//! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in flight
-//! is left alone.
+//! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in
+//! flight is left alone.
 //!
 //! A message is judged by its data frames, read as they arrive: a Ping between two fragments of a
 //! message is not progress on it, and a peer that only pings has no message in flight.
@@ -105,8 +105,8 @@ fn paced(body: Body, pace: Pace, stalled: Arc<AtomicBool>) -> Body {
             if state.done {
                 return None;
             }
-            // A handler that took longer than a window before this read is not the peer's delay: the
-            // peer is judged from here.
+            // A handler that took longer than a window before this read is not the peer's delay:
+            // the peer is judged from here.
             let now = tokio::time::Instant::now();
             if now >= state.window_end {
                 state.window_end = now + state.pace.window;
@@ -313,8 +313,8 @@ impl Messages {
         behind
     }
 
-    /// The loop was busy past a check and read nothing meanwhile, so the peer's bytes waited on this
-    /// side: the next window is the peer's to make, from here.
+    /// The loop was busy past a check and read nothing meanwhile, so the peer's bytes waited on
+    /// this side: the next window is the peer's to make, from here.
     pub(crate) fn rebase(&mut self, now: Progress) {
         self.at_check = Progress {
             in_flight: false,

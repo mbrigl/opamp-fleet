@@ -1,7 +1,8 @@
-//! Connection-settings rotation end to end (SEC-connection-settings-never-plaintext): the real Server armed with an offer, the
-//! real Client binary as a single self-Agent. The Client verifies the offer by actually
-//! connecting, persists it, reconnects, and reports `APPLIED`; the Server, seeing the reported
-//! hash match, stops offering. A restarted Client is not re-offered what it already runs.
+//! Connection-settings rotation end to end (SEC-connection-settings-never-plaintext): the real
+//! Server armed with an offer, the real Client binary as a single self-Agent. The Client verifies
+//! the offer by actually connecting, persists it, reconnects, and reports `APPLIED`; the Server,
+//! seeing the reported hash match, stops offering. A restarted Client is not re-offered what it
+//! already runs.
 
 mod common;
 

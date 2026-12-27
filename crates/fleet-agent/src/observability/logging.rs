@@ -5,13 +5,13 @@
 //! "where are the logs" has one answer everywhere — including in a container, where neither is
 //! present. In the foreground nothing is written: somebody is reading stderr there.
 //!
-//! This is not the OTLP own-logs bridge (CLT-client-measures) under another name. That one needs a Server that
-//! is already reachable, which is exactly what a bad `supervisor.toml`, an unusable certificate, or a
-//! refused endpoint is not.
+//! This is not the OTLP own-logs bridge (CLT-client-measures) under another name. That one needs a
+//! Server that is already reachable, which is exactly what a bad `supervisor.toml`, an unusable
+//! certificate, or a refused endpoint is not.
 //!
 //! **The destination is not known when logging starts.** `tracing` takes one subscriber per process
-//! and `main` installs it before the command line is parsed, so the instance — and with it the state
-//! directory — does not exist yet. Rather than a second reloadable layer, the file layer is
+//! and `main` installs it before the command line is parsed, so the instance — and with it the
+//! state directory — does not exist yet. Rather than a second reloadable layer, the file layer is
 //! installed from the start with [`LogFile`] as its writer, which discards everything until
 //! [`open`] hands it somewhere to write. Events logged before that still reach stderr.
 //!
@@ -613,7 +613,8 @@ fn panic_line(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// Where the log goes for a given state directory, unless `[logging] dir` names somewhere else.
 ///
 /// The state directory is the right home: it survives a self-update and `uninstall` deliberately
-/// does not delete it (CLT-installed-service-and-layout), so a log explaining a failed install is still there afterwards.
+/// does not delete it (CLT-installed-service-and-layout), so a log explaining a failed install is
+/// still there afterwards.
 pub fn default_dir(state_dir: &Path) -> PathBuf {
     state_dir.join(DIR_NAME)
 }

@@ -1,6 +1,7 @@
-//! Entry point: parse the CLI (CLT-installed-service-and-layout) and hand off — `run` to the daemon runtime, the
-//! `service` verbs to the cross-platform lifecycle. The daemon loads `supervisor.toml`, restores the
-//! Agent's identity, and runs the transport the endpoint selects (SEC-tls13-transports-bounded) until stopped.
+//! Entry point: parse the CLI (CLT-installed-service-and-layout) and hand off — `run` to the daemon
+//! runtime, the `service` verbs to the cross-platform lifecycle. The daemon loads
+//! `supervisor.toml`, restores the Agent's identity, and runs the transport the endpoint selects
+//! (SEC-tls13-transports-bounded) until stopped.
 
 use std::path::{Path, PathBuf};
 
@@ -22,8 +23,9 @@ fn main() {
     // (CLT-service-accounts-sysusers-network §19). What fails is logged once the log is up, below.
     fleet_agent::platform::process_marks::mark();
     // On Windows the second service closes its process and its threads to the process account
-    // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask about it and wait for it
-    // (CLT-service-accounts-sysusers-network). `run` does not listen where one differs.
+    // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask
+    // about it and wait for it (CLT-service-accounts-sysusers-network). `run` does not listen where
+    // one differs.
     #[cfg(windows)]
     if fleet_agent::supervisor::channel::runs_the_second_service(std::env::args_os().skip(1)) {
         fleet_agent::supervisor::channel::windows::close_this_process(
@@ -32,9 +34,9 @@ fn main() {
         );
     }
     // stderr as always, plus two empty slots the OTLP exporters are dropped into once the Server
-    // names a destination: the log bridge for events (CLT-client-measures) and the span layer for traces
-    // (CLT-client-measures). Both have to exist from the start: `tracing` takes one subscriber for the
-    // process, and it is installed long before any destination is known.
+    // names a destination: the log bridge for events (CLT-client-measures) and the span layer for
+    // traces (CLT-client-measures). Both have to exist from the start: `tracing` takes one
+    // subscriber for the process, and it is installed long before any destination is known.
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
     let (spans, span_handle) = tracing_subscriber::reload::Layer::new(None);
@@ -59,9 +61,9 @@ fn main() {
             tracing_subscriber::fmt::layer()
                 .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())),
         )
-        // The log file (CLT-installed-service-and-layout), which discards everything until a service run opens it — the
-        // state directory is not known until the command line is parsed, a few lines below. No
-        // colour: this one is read with a pager, not a terminal.
+        // The log file (CLT-installed-service-and-layout), which discards everything until a
+        // service run opens it — the state directory is not known until the command line is parsed,
+        // a few lines below. No colour: this one is read with a pager, not a terminal.
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
@@ -70,13 +72,15 @@ fn main() {
         .init();
     fleet_agent::platform::process_marks::log_failures();
 
-    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system library.
+    // One TLS provider for the whole process (SEC-tls13-transports-bounded): ring, never a system
+    // library.
     hivevm_tls::install_ring_provider();
 
     let cli::Parsed { cli, config_named } = cli::parse();
     let result = match cli.command {
         // A bare invocation defaults to `run`, preserving the pre-subcommand contract.
-        // A bare invocation is a person at a terminal, so it writes no log file (CLT-installed-service-and-layout).
+        // A bare invocation is a person at a terminal, so it writes no log file
+        // (CLT-installed-service-and-layout).
         None => runtime::run_foreground(RunSpec {
             config_path: cli.config,
             state_dir: cli.state_dir,
@@ -101,8 +105,8 @@ fn main() {
             action: cli::AuditAction::Verify,
         }) => audit_verify(&cli.config, cli.state_dir.as_deref()),
         // Answer for this executable so a self-update can prove it before pointing at it
-        // (CLT-self-update-one-lifecycle). Deliberately does nothing else: it must work on a binary that has no
-        // configuration, no state directory, and no Server.
+        // (CLT-self-update-one-lifecycle). Deliberately does nothing else: it must work on a binary
+        // that has no configuration, no state directory, and no Server.
         Some(Command::SelfCheck) => {
             println!(
                 "{}{}",
@@ -142,8 +146,9 @@ fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), Stri
 }
 
 /// `run`: the foreground daemon — except under the Windows SCM, where the hidden `--service`
-/// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-and-layout). The runtime (or
-/// the shim) owns the tokio runtime; `main` stays synchronous.
+/// marker set by `service install` routes into the dispatcher shim
+/// (CLT-installed-service-and-layout). The runtime (or the shim) owns the tokio runtime; `main`
+/// stays synchronous.
 fn run_command(spec: RunSpec, args: cli::RunArgs) -> Result<(), String> {
     // The second service (CLT-service-accounts-sysusers-network): it reads neither the
     // configuration nor the state directory.
@@ -413,9 +418,9 @@ fn uninstall(level: ServiceLevel) -> Result<(), String> {
     manager::uninstall(level)
 }
 
-/// `service install`: write the configuration if asked to (CLT-installed-service-and-layout), validate it, lay out the
-/// versioned install at the chosen root, and register the service against the `current` pointer
-/// (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network).
+/// `service install`: write the configuration if asked to (CLT-installed-service-and-layout),
+/// validate it, lay out the versioned install at the chosen root, and register the service against
+/// the `current` pointer (CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network).
 fn install(
     config_path: &Path,
     config_named: bool,
@@ -427,18 +432,20 @@ fn install(
     // Ask whether this process may register a service at all, before the first thing is written.
     // On Windows the SCM refuses a non-elevated process and nothing here can raise its own rights,
     // while `%ProgramData%` happily takes the layout — so without this the install staged a version
-    // and swung `current` at it and only then failed (CLT-installed-service-and-layout: fail with a clear message).
+    // and swung `current` at it and only then failed (CLT-installed-service-and-layout: fail with a
+    // clear message).
     windows_rights::ensure_can_register(level)?;
     // One install at a time: two would rewrite the record of what is left to finish over each
     // other.
     #[cfg(windows)]
     let _held = hold_install_lock()?;
 
-    // Two roots and two flags (CLT-installed-service-and-layout §12). The executable layout and the data default to
-    // different places on Linux at system scope — and only there — because systemd may not execute
-    // from `/var/lib` under SELinux. `--root` alone keeps CLT-installed-service-and-layout's meaning and collapses both
-    // halves into the one directory the operator named, whose labeling and permissions are then
-    // the operator's business; `--data-root` names the other half when they must stay apart.
+    // Two roots and two flags (CLT-installed-service-and-layout §12). The executable layout and the
+    // data default to different places on Linux at system scope — and only there — because systemd
+    // may not execute from `/var/lib` under SELinux. `--root` alone keeps
+    // CLT-installed-service-and-layout's meaning and collapses both halves into the one directory
+    // the operator named, whose labeling and permissions are then the operator's business;
+    // `--data-root` names the other half when they must stay apart.
     let (layout_root, data_root) = match (&args.root, &args.data_root) {
         (Some(root), Some(data)) => (absolute(root)?, absolute(data)?),
         (Some(root), None) => {
@@ -451,9 +458,10 @@ fn install(
             manager::default_root(level)?,
         ),
     };
-    // Where the state directory comes from (CLT-installed-service-and-layout §14): `--state-dir`, else the existing
-    // registration — so an upgrade keeps it (CLT-installed-service-and-layout §13) — and only then the configuration,
-    // which the service's account may rewrite, and from that only beneath these roots.
+    // Where the state directory comes from (CLT-installed-service-and-layout §14): `--state-dir`,
+    // else the existing registration — so an upgrade keeps it
+    // (CLT-installed-service-and-layout §13) — and only then the configuration, which the service's
+    // account may rewrite, and from that only beneath these roots.
     let roots = layout::Roots {
         named: state_dir_named.map(absolute).transpose()?,
         registered: manager::registered_state_dir(level)?,
@@ -560,8 +568,8 @@ fn install(
         })
         .transpose()?;
     // Not asked, the bootstrap identity found enrols a Client that holds no issued certificate,
-    // over TLS (SEC-enrolment-bootstrap-or-token §29) — decided, and a `bootstrap.p12` opened, before anything is
-    // written, against the file this install is about to write or keep.
+    // over TLS (SEC-enrolment-bootstrap-or-token §29) — decided, and a `bootstrap.p12` opened,
+    // before anything is written, against the file this install is about to write or keep.
     let unasked = if args.interactive {
         None
     } else {
@@ -603,10 +611,11 @@ fn install(
             password.as_deref().map(String::as_str),
         )?;
     } else if let Some(endpoint) = &args.endpoint {
-        // The same file, from an answer given rather than asked for (SEC-enrolment-bootstrap-or-token): this is the branch
-        // the MSI's custom action and a `%post` script take. The self-update consent travels with
-        // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
-        // and the verification key beside the program (SEC-enrolment-bootstrap-or-token §28).
+        // The same file, from an answer given rather than asked for
+        // (SEC-enrolment-bootstrap-or-token): this is the branch the MSI's custom action and a
+        // `%post` script take. The self-update consent travels with it — standing unless this
+        // install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA and
+        // the verification key beside the program (SEC-enrolment-bootstrap-or-token §28).
         let self_update = !args.no_self_update;
         // The proxy rides along, into a file this install creates, and its password file is
         // copied beside it (CLT-proxy-tunnel-in-fleet-transport §10).
@@ -677,9 +686,10 @@ fn install(
     let state_dir = config.service_state_dir(&roots)?;
     let state_dir_source = config.service_state_dir_source(&roots);
     config.state_dir.clone_from(&state_dir);
-    // A registration an earlier install wrote is kept wherever it points (CLT-installed-service-and-layout §14), and
-    // that install may have taken it from a file the service's account had rewritten. Said, so an
-    // operator who did not choose it sees it on every upgrade.
+    // A registration an earlier install wrote is kept wherever it points
+    // (CLT-installed-service-and-layout §14), and that install may have taken it from a file the
+    // service's account had rewritten. Said, so an operator who did not choose it sees it on every
+    // upgrade.
     if roots.named.is_none()
         && roots.registered.is_some()
         && layout::beneath(&state_dir, &[&data_root, &layout_root]).is_err()
@@ -710,8 +720,8 @@ fn install(
     // On Windows every local user inherits read access under %ProgramData%; the data root, a state
     // directory placed elsewhere, and a Supervisors' root this install creates outside both are cut
     // off from it before anyone is granted anything (H8) — and before an enrolment writes its
-    // private key there. Decided before anything is created. Unix needs nothing here: the Client writes its
-    // secrets owner-only itself.
+    // private key there. Decided before anything is created. Unix needs nothing here: the Client
+    // writes its secrets owner-only itself.
     let restrictions = windows_rights::plan(
         &data_root,
         args.root.is_some() || args.data_root.is_some(),
@@ -822,9 +832,9 @@ fn install(
             }
             written.bootstrap = Some(bootstrap);
         }
-        // Before anything is staged or registered (CLT-installed-service-and-layout §26): an enrolment that is stopped
-        // leaves the answered file and nothing else. With `--no-wait` the identity opened is left in
-        // the state directory instead, and the service enrols with it
+        // Before anything is staged or registered (CLT-installed-service-and-layout §26): an
+        // enrolment that is stopped leaves the answered file and nothing else. With `--no-wait` the
+        // identity opened is left in the state directory instead, and the service enrols with it
         // (CLT-install-uninstall-scripts §13).
         let left = if args.no_wait {
             enrol::leave(&config, &written, &[&data_root, &layout_root])?
@@ -899,11 +909,11 @@ fn install(
         // The handover (CLT-service-accounts-sysusers-network §1), on every registration that runs
         // under an account — a
         // kept one and root included: both roots belong to it — config and state because the
-        // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout because the
-        // self-update that stages into it *is* the service (CLT-self-update-one-lifecycle). The state directory is
-        // created first: the daemon must not need rights on its parent to begin. Where a process
-        // account is registered, what it keeps there stays its own
-        // (CLT-service-accounts-sysusers-network §1): every
+        // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout
+        // because the self-update that stages into it *is* the service
+        // (CLT-self-update-one-lifecycle). The state directory is created first: the daemon must
+        // not need rights on its parent to begin. Where a process account is registered, what it
+        // keeps there stays its own (CLT-service-accounts-sysusers-network §1): every
         // package upgrade re-registers.
         if let Some(run_as) = &run_as {
             layout::create_state_dir(&state_dir, &[&data_root, &layout_root])?;
@@ -1073,7 +1083,8 @@ fn agents_spec(
 }
 
 /// `service config`: the questionnaire of `install --interactive` against an installed Client, and
-/// its enrolment when it holds no certificate yet — registering nothing (CLT-installed-service-and-layout §23).
+/// its enrolment when it holds no certificate yet — registering nothing
+/// (CLT-installed-service-and-layout §23).
 fn configure(
     config_path: &Path,
     config_named: bool,
@@ -1105,7 +1116,8 @@ fn configure(
     // beneath it is written (CLT-installed-service-and-layout).
     let _held_root = hold_data_root(&data_root)?;
     let _held_layout = hold_layout(&roots.layout)?;
-    // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-and-layout, out of scope).
+    // The installed copy runs from the layout, where no fleet files lie
+    // (CLT-installed-service-and-layout, out of scope).
     let written = ask(&config_path, &roots, &config::init::Beside::default(), None)?;
 
     let mut config = ClientConfig::load_held(&config_path)?;
@@ -1149,7 +1161,8 @@ fn configure(
 
 /// The questionnaire against the file at `config_path`, offering what it holds and asking for the
 /// bootstrap identity only while the service's state directory holds no issued certificate
-/// (CLT-installed-service-and-layout §24 and SEC-enrolment-bootstrap-or-token §27). That directory is decided, and refused, before anything is asked.
+/// (CLT-installed-service-and-layout §24 and SEC-enrolment-bootstrap-or-token §27). That directory
+/// is decided, and refused, before anything is asked.
 fn ask(
     config_path: &Path,
     roots: &layout::Roots,

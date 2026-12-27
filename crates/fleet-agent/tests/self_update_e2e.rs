@@ -12,7 +12,8 @@
 //!
 //! The contract under test is the fleet's, not the mechanism's: whatever number of restarts it
 //! takes, the Server must end up being told the new version is `Installed`. Asserting the step
-//! count instead would freeze an implementation detail that CLT-self-update-one-lifecycle deliberately leaves open.
+//! count instead would freeze an implementation detail that CLT-self-update-one-lifecycle
+//! deliberately leaves open.
 //!
 //! Runs on all three platforms, because the pointer is the part of
 //! CLT-service-accounts-sysusers-network that differs between
@@ -199,10 +200,10 @@ impl Supervised {
     }
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures). The Client's
-/// configured `name` is its *instance* name; its `service.name` is the constant type `supervisor`
-/// (CLT-installed-service-and-layout), the same on every host in the fleet, which is what a Selector aiming the Client's own
-/// package matches on.
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-client-measures).
+/// The Client's configured `name` is its *instance* name; its `service.name` is the constant type
+/// `supervisor` (CLT-installed-service-and-layout), the same on every host in the fleet, which is
+/// what a Selector aiming the Client's own package matches on.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
@@ -244,18 +245,20 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     // The artifact is a Client built as a greater version — the only thing that will pass the
     // staged binary's own self-check, which requires it to *be* an OpAMP Fleet Client at the
-    // offered version, and the only thing the fleet will offer a Client at all (SRV-deployments-and-pinned-rollouts).
+    // offered version, and the only thing the fleet will offer a Client at all
+    // (SRV-deployments-and-pinned-rollouts).
     //
     // Offered the way an operator uploads a release: the number on the archive, without the commit
-    // the build carries (OPS-cargo-decides-product-version). The staged binary reports the full string and must still be
-    // recognised as this release — the failure that ADR exists for.
+    // the build carries (OPS-cargo-decides-product-version). The staged binary reports the full
+    // string and must still be recognised as this release — the failure that ADR exists for.
     let (newer, version) = newer_client();
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    // The Client's own Agent reports the constant type `supervisor` (CLT-client-measures, CLT-installed-service-and-layout), and a Set
-    // reaches only Agents of its type — the type is part of its identity (PKG-signed-packages-and-delivery). Its name is
-    // the same string, which is what the consent below is narrowed to.
+    // The Client's own Agent reports the constant type `supervisor` (CLT-client-measures,
+    // CLT-installed-service-and-layout), and a Set reaches only Agents of its type — the type is
+    // part of its identity (PKG-signed-packages-and-delivery). Its name is the same string, which
+    // is what the consent below is narrowed to.
     let set =
         fleet_server::domain::packages::PackageId::new("supervisor", version).expect("package id");
     store.create(&set).expect("create package");
@@ -276,8 +279,9 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 
     let mut service = Supervised::start(&program, &config);
 
-    // A saved Package reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act releases it, and it needs the
-    // Client's Agent to be known and fitted — so it is retried until the first report arrived.
+    // A saved Package reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act
+    // releases it, and it needs the Client's Agent to be known and fitted — so it is retried until
+    // the first report arrived.
     common::wait_until_within(SLOW_DEADLINE, "the rollout act to reach the agent", || {
         service.tend();
         state
@@ -586,11 +590,12 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
     assert!(!on_probation(&state_dir), "no longer on probation");
 }
 
-/// CLT-self-update-one-lifecycle: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
-/// are stopped, not abandoned. Before the fix the restart path returned before that shutdown, so on
-/// a service manager that does not reap the process group the Collector was orphaned and the next
-/// Client spawned a duplicate. Here every managed process that ran before a restart is dead
-/// afterwards. Linux-only: it reads `/proc/<pid>` to tell a process apart from its successor.
+/// CLT-self-update-one-lifecycle: exiting for the self-update restart is a *graceful* shutdown —
+/// the Managed Processes are stopped, not abandoned. Before the fix the restart path returned
+/// before that shutdown, so on a service manager that does not reap the process group the Collector
+/// was orphaned and the next Client spawned a duplicate. Here every managed process that ran before
+/// a restart is dead afterwards. Linux-only: it reads `/proc/<pid>` to tell a process apart from
+/// its successor.
 /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -619,8 +624,8 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
 
     // A supervised Managed Process that stays up and records its pid — rewritten with a fresh one
     // every time it is (re)started. Placed in the Supervisor's own `program/` directory and named
-    // by a bare file name, the only shape a block may carry (CLT-plugins-act-through-the-core): a Managed Process is always
-    // one this Client installed.
+    // by a bare file name, the only shape a block may carry (CLT-plugins-act-through-the-core): a
+    // Managed Process is always one this Client installed.
     let stub = {
         let program_dir = state_dir.join("supervisors/managed/program");
         std::fs::create_dir_all(&program_dir).expect("create the supervisor's program directory");
@@ -659,8 +664,9 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
 
     let mut service = Supervised::start(&program, &config);
 
-    // A saved Set reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act releases it, and it needs the
-    // Client's Agent to be known and fitted — so it is retried until the first report arrived.
+    // A saved Set reaches nobody (SRV-deployments-and-pinned-rollouts): the rollout act releases
+    // it, and it needs the Client's Agent to be known and fitted — so it is retried until the first
+    // report arrived.
     common::wait_until_within(SLOW_DEADLINE, "the rollout act to reach the agent", || {
         service.tend();
         state
@@ -1254,10 +1260,11 @@ async fn a_version_offered_again_on_probation_reports_installing_until_the_commi
 /// already running 0.4.0, and to one running 0.4.1-dev — a downgrade of the host that manages the
 /// host.
 ///
-/// SRV-deployments-and-pinned-rollouts holds a Set against what the Agent reports installed, and a Client that arrived by
-/// `.deb`, `.rpm`, MSI or by hand has installed no *package*, so it reports the version it runs —
-/// which is what this asserts across the process boundary, together with what the Server then does
-/// with it: an equal Set and an older one reach nobody, a greater one reaches this Client.
+/// SRV-deployments-and-pinned-rollouts holds a Set against what the Agent reports installed, and a
+/// Client that arrived by `.deb`, `.rpm`, MSI or by hand has installed no *package*, so it reports
+/// the version it runs — which is what this asserts across the process boundary, together with what
+/// the Server then does with it: an equal Set and an older one reach nobody, a greater one reaches
+/// this Client.
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_set_at_the_running_version_reaches_nobody() {
@@ -1354,8 +1361,8 @@ async fn a_set_at_the_running_version_reaches_nobody() {
 
 /// A self-update whose signature does not verify against `[packages] verification_key` fails with
 /// `InstallFailed` naming the signature, nothing is staged, and the Client keeps running the
-/// version it runs. The Server never offers an unsigned Package (PKG-signed-packages-and-delivery), so a signature over
-/// other bytes is the case that reaches the Client.
+/// version it runs. The Server never offers an unsigned Package (PKG-signed-packages-and-delivery),
+/// so a signature over other bytes is the case that reaches the Client.
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client_keeps_running() {

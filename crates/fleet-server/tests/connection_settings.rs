@@ -1,5 +1,6 @@
-//! Connection-settings offers (SEC-connection-settings-never-plaintext): hash-gated toward capable Agents, retried while an
-//! outcome is in flight, and silent once the fleet runs (or refused) exactly what is offered.
+//! Connection-settings offers (SEC-connection-settings-never-plaintext): hash-gated toward capable
+//! Agents, retried while an outcome is in flight, and silent once the fleet runs (or refused)
+//! exactly what is offered.
 
 mod support;
 

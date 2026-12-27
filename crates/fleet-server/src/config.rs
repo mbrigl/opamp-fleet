@@ -12,13 +12,15 @@ use serde::Deserialize;
 
 use crate::fleet::{ConnectionOffer, TelemetryOffer};
 
-/// The default Agent-plane address: the Baseline's port, on the loopback (SEC-tls13-transports-bounded). Serving the
-/// estate is a line an operator writes deliberately, together with the TLS it needs.
+/// The default Agent-plane address: the Baseline's port, on the loopback
+/// (SEC-tls13-transports-bounded). Serving the estate is a line an operator writes deliberately,
+/// together with the TLS it needs.
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 
-/// The default Operator-plane address (SEC-tls13-transports-bounded): the port above the protocol's, on loopback.
-/// Loopback because that plane is open until `[rest.auth]` guards it (SEC-admission-bootstrap-ca-optional) — until then its
-/// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
+/// The default Operator-plane address (SEC-tls13-transports-bounded): the port above the
+/// protocol's, on loopback. Loopback because that plane is open until `[rest.auth]` guards it
+/// (SEC-admission-bootstrap-ca-optional) — until then its reachability *is* its protection, so
+/// publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
 // The sections each group reads live in that group (SRV-groups-ranked-stores-behind-ports §1); the
@@ -48,33 +50,38 @@ pub struct ServerConfig {
     #[serde(default)]
     pub rest: RestConfig,
     /// Where the Server keeps what it keeps on its own disk, one subdirectory per domain
-    /// (SRV-state-stores-contract-pair): created owner-only when missing, and holding nothing but its fixed layout.
-    /// `fleet-data` where it is not named, read through [`data_dir`](Self::data_dir); refused with
-    /// PostgreSQL and S3, which keep nothing on the disk
+    /// (SRV-state-stores-contract-pair): created owner-only when missing, and holding nothing but
+    /// its fixed layout. `fleet-data` where it is not named, read through
+    /// [`data_dir`](Self::data_dir); refused with PostgreSQL and S3, which keep nothing on the disk
     /// (SRV-state-stores-contract-pair §1).
     pub data_dir: Option<PathBuf>,
-    /// Refused at startup: the state lives under `data_dir` (SRV-state-stores-contract-pair), and `server migrate` moves
-    /// an older installation there. Read only so that a leftover key can be named.
+    /// Refused at startup: the state lives under `data_dir` (SRV-state-stores-contract-pair), and
+    /// `server migrate` moves an older installation there. Read only so that a leftover key can be
+    /// named.
     pub config_dir: Option<IgnoredAny>,
     /// TLS for the Agent plane, and for the Operator plane unless `[rest.tls]` names its own
-    /// (SEC-tls13-transports-bounded). Required: a Server without it is refused at startup. It is an
-    /// `Option` only so that its absence can be named.
+    /// (SEC-tls13-transports-bounded). Required: a Server without it is refused at startup. It is
+    /// an `Option` only so that its absence can be named.
     pub tls: Option<TlsConfig>,
     /// Refused at startup: the Agent plane admits by client certificate alone and has no credential
-    /// of its own (SEC-admission-bootstrap-ca-optional §1). Read only so that a leftover section can be named.
+    /// of its own (SEC-admission-bootstrap-ca-optional §1). Read only so that a leftover section
+    /// can be named.
     pub auth: Option<IgnoredAny>,
-    /// Optional connection settings offered to the fleet (SEC-connection-settings-never-plaintext); absent means none.
+    /// Optional connection settings offered to the fleet (SEC-connection-settings-never-plaintext);
+    /// absent means none.
     pub connection_offer: Option<ConnectionOfferConfig>,
-    /// Optional certificate authority for signing Agent CSRs (SEC-admission-bootstrap-ca-optional); absent means the Server
-    /// issues nothing and does not declare `AcceptsConnectionSettingsRequest`.
+    /// Optional certificate authority for signing Agent CSRs (SEC-admission-bootstrap-ca-optional);
+    /// absent means the Server issues nothing and does not declare
+    /// `AcceptsConnectionSettingsRequest`.
     pub client_ca: Option<ClientCaConfig>,
-    /// Optional destinations for the Agents' own telemetry (CLT-client-measures); absent means none is
-    /// offered and no Agent reports any.
+    /// Optional destinations for the Agents' own telemetry (CLT-client-measures); absent means none
+    /// is offered and no Agent reports any.
     pub telemetry_offer: Option<TelemetryOfferConfig>,
-    /// Refused at startup, like `config_dir` (SRV-state-stores-contract-pair). Read only so that a leftover key can be
-    /// named.
+    /// Refused at startup, like `config_dir` (SRV-state-stores-contract-pair). Read only so that a
+    /// leftover key can be named.
     pub packages_dir: Option<IgnoredAny>,
-    /// How the Server checks the signatures on its Package entries (PKG-signed-packages-and-delivery).
+    /// How the Server checks the signatures on its Package entries
+    /// (PKG-signed-packages-and-delivery).
     #[serde(default)]
     pub packages: PackagesConfig,
     /// Where the artifacts' bytes are kept: the filesystem under `data_dir`, or a bucket of an
@@ -86,41 +93,42 @@ pub struct ServerConfig {
     #[serde(default)]
     pub database: DatabaseConfig,
     /// Refused at startup: every package is offered as a path the Client resolves against its own
-    /// endpoint, and a Client downloads from no other host (PKG-signed-packages-and-delivery). Read only so that a leftover
-    /// key can be named.
+    /// endpoint, and a Client downloads from no other host (PKG-signed-packages-and-delivery). Read
+    /// only so that a leftover key can be named.
     pub advertised_url: Option<IgnoredAny>,
     /// The largest OpAMP message the Server accepts or sends, on either transport and in either
     /// direction. The Baseline requires the limit, recommends this default, and asks that it be
     /// configurable — a fleet of small status reports can be served with far less.
     #[serde(default = "default_max_message_size")]
     pub max_message_size_bytes: usize,
-    /// The largest package artifact the REST API accepts on upload (PKG-signed-packages-and-delivery). Nothing to do with
-    /// the OpAMP message limit above: a package is a *program*, routinely hundreds of megabytes,
-    /// and it travels over the REST plane, never in an OpAMP message.
+    /// The largest package artifact the REST API accepts on upload
+    /// (PKG-signed-packages-and-delivery). Nothing to do with the OpAMP message limit above: a
+    /// package is a *program*, routinely hundreds of megabytes, and it travels over the REST plane,
+    /// never in an OpAMP message.
     #[serde(default = "default_max_package_size")]
     pub max_package_size_bytes: usize,
     /// The total size of all stored package artifacts the REST API keeps before it refuses a new
-    /// upload (PKG-signed-packages-and-delivery). Where `max_package_size_bytes` bounds one artifact, this bounds the whole
-    /// store — so a caller cannot fill the disk by uploading many artifacts under distinct names.
-    /// `0` is refused at load.
+    /// upload (PKG-signed-packages-and-delivery). Where `max_package_size_bytes` bounds one
+    /// artifact, this bounds the whole store — so a caller cannot fill the disk by uploading many
+    /// artifacts under distinct names. `0` is refused at load.
     #[serde(default = "default_max_total_package_size")]
     pub max_total_package_bytes: u64,
     /// How long an Agent that declares `ReportsHeartbeat` may be silent before the fleet view calls
-    /// it stale (SRV-fleet-record-agents-hosts). Ignored when `[connection_offer]` names a heartbeat interval — the
-    /// period this Server asked for is a better answer than a default.
+    /// it stale (SRV-fleet-record-agents-hosts). Ignored when `[connection_offer]` names a
+    /// heartbeat interval — the period this Server asked for is a better answer than a default.
     #[serde(default = "default_stale_after_secs")]
     pub stale_after_secs: u64,
     /// The most Agent records the fleet holds at once. A report bearing a new `instance_uid` past
-    /// this ceiling is refused `Unavailable`, so a peer minting fresh self-asserted UIDs (SEC-admission-bootstrap-ca-optional)
-    /// cannot exhaust memory or disk; existing Agents keep reporting. The real defence against an
-    /// anonymous flood is admission by client certificate (SEC-admission-bootstrap-ca-optional) — this is the backstop behind
-    /// it. `0` is refused at load: a fleet that can hold no Agent is a misconfiguration, not a
-    /// limit.
+    /// this ceiling is refused `Unavailable`, so a peer minting fresh self-asserted UIDs
+    /// (SEC-admission-bootstrap-ca-optional) cannot exhaust memory or disk; existing Agents keep
+    /// reporting. The real defence against an anonymous flood is admission by client certificate
+    /// (SEC-admission-bootstrap-ca-optional) — this is the backstop behind it. `0` is refused at
+    /// load: a fleet that can hold no Agent is a misconfiguration, not a limit.
     #[serde(default = "default_max_agents")]
     pub max_agents: usize,
-    /// The connections the Agent plane holds at once (SEC-tls13-transports-bounded). Past it a connection is closed on
-    /// accept; the ones held keep working. A fleet larger than the default raises this together
-    /// with the process's file-descriptor limit. `0` is refused at load.
+    /// The connections the Agent plane holds at once (SEC-tls13-transports-bounded). Past it a
+    /// connection is closed on accept; the ones held keep working. A fleet larger than the default
+    /// raises this together with the process's file-descriptor limit. `0` is refused at load.
     #[serde(default = "default_agent_max_connections")]
     pub max_connections: usize,
     /// The new Agent-plane connections taken a second; one past it is answered `503` with a
@@ -138,14 +146,15 @@ pub struct ServerConfig {
     /// answers what the checks at load admitted.
     #[serde(default = "default_planes")]
     pub planes: Vec<String>,
-    /// The bootstrap CA a host enrols with (SEC-admission-bootstrap-ca-optional §17); absent means no host enrols, and
-    /// an operator provisions every certificate.
+    /// The bootstrap CA a host enrols with (SEC-admission-bootstrap-ca-optional §17); absent means
+    /// no host enrols, and an operator provisions every certificate.
     pub enrolment: Option<EnrolmentConfig>,
-    /// How repeated admission failures from one peer address are throttled (SEC-admission-bootstrap-ca-optional §19).
+    /// How repeated admission failures from one peer address are throttled
+    /// (SEC-admission-bootstrap-ca-optional §19).
     #[serde(default)]
     pub admission_throttle: AdmissionThrottleConfig,
-    /// How large the audit record grows and how much of it is kept (SEC-audit-records-chained), and the audit key
-    /// on the token.
+    /// How large the audit record grows and how much of it is kept (SEC-audit-records-chained), and
+    /// the audit key on the token.
     #[serde(default)]
     pub audit: AuditConfig,
     /// The PKCS#11 token the CA keys and the audit key may live on
@@ -157,7 +166,8 @@ pub struct ServerConfig {
     pub agent_rate_limit: AgentRateLimitConfig,
 }
 
-/// The `[agent_rate_limit]` section (SEC-tls13-transports-bounded §41). Every key has a default, and none is `0`:
+/// The `[agent_rate_limit]` section (SEC-tls13-transports-bounded §41). Every key has a default,
+/// and none is `0`:
 /// no value switches the limit off.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -214,8 +224,8 @@ impl AgentRateLimitConfig {
     }
 }
 
-/// The Agents a host may speak for at most (SEC-enrolment-bootstrap-or-token §17), which the limit has to carry at
-/// the fleet's heartbeat (SEC-tls13-transports-bounded §42).
+/// The Agents a host may speak for at most (SEC-enrolment-bootstrap-or-token §17), which the limit
+/// has to carry at the fleet's heartbeat (SEC-tls13-transports-bounded §42).
 const AGENTS_PER_HOST: u64 = 256;
 
 /// The heartbeat the Baseline uses when none is offered.
@@ -310,8 +320,9 @@ impl AuditConfig {
     }
 }
 
-/// The `[packages]` section (PKG-signed-packages-and-delivery): the operator's public key, against which the Server checks
-/// every entry's signature — as feedback only. The Agent's own check decides what is installed.
+/// The `[packages]` section (PKG-signed-packages-and-delivery): the operator's public key, against
+/// which the Server checks every entry's signature — as feedback only. The Agent's own check
+/// decides what is installed.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
@@ -389,8 +400,8 @@ impl PackagesConfig {
     }
 }
 
-/// The `[blobs]` section (SRV-state-stores-contract-pair §14): which store keeps the artifacts' bytes. One store,
-/// the filesystem by default; both are supported in production.
+/// The `[blobs]` section (SRV-state-stores-contract-pair §14): which store keeps the artifacts'
+/// bytes. One store, the filesystem by default; both are supported in production.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlobsConfig {
@@ -423,9 +434,9 @@ impl BlobsConfig {
         self.s3.as_ref().filter(|_| self.store == "s3")
     }
 
-    /// Loud validation (SRV-state-stores-contract-pair §14, §17 and §18): a known store, the bucket's section exactly
-    /// when the store is S3, and an S3 connection that stays off plaintext and holds no half of a
-    /// key pair.
+    /// Loud validation (SRV-state-stores-contract-pair §14, §17 and §18): a known store, the
+    /// bucket's section exactly when the store is S3, and an S3 connection that stays off plaintext
+    /// and holds no half of a key pair.
     fn check(&self, shared_in: Option<&str>) -> Result<(), String> {
         match (self.store.as_str(), &self.s3) {
             ("fs", None) => Ok(()),
@@ -448,8 +459,9 @@ impl BlobsConfig {
     }
 }
 
-/// The `[database]` section (SRV-state-stores-contract-pair §1): where the Server keeps its records. One store,
-/// the filesystem under `data_dir` by default; both are supported in production.
+/// The `[database]` section (SRV-state-stores-contract-pair §1): where the Server keeps its
+/// records. One store, the filesystem under `data_dir` by default; both are supported in
+/// production.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseConfig {
@@ -547,8 +559,8 @@ impl DatabaseConfig {
         }
     }
 
-    /// How often an instance writes the presence of the Agents it carries, the default where the key
-    /// is not set; `None` on the filesystem store, which keeps no presence.
+    /// How often an instance writes the presence of the Agents it carries, the default where the
+    /// key is not set; `None` on the filesystem store, which keeps no presence.
     #[must_use]
     pub fn presence_interval(&self) -> Option<std::time::Duration> {
         (self.store == "postgres").then(|| {
@@ -620,8 +632,9 @@ impl DatabaseConfig {
         Ok(())
     }
 
-    /// Loud validation (SRV-state-stores-contract-pair §1 and §24): a known store, the database's section exactly
-    /// when the store is PostgreSQL, and a connection that stays off plaintext beyond the loopback.
+    /// Loud validation (SRV-state-stores-contract-pair §1 and §24): a known store, the database's
+    /// section exactly when the store is PostgreSQL, and a connection that stays off plaintext
+    /// beyond the loopback.
     fn check(&self, shared_in: Option<&str>) -> Result<(), String> {
         self.check_lease(shared_in)?;
         match (self.store.as_str(), &self.postgres) {
@@ -719,21 +732,24 @@ impl AdmissionThrottleConfig {
     }
 }
 
-/// The `[rest]` section (SEC-tls13-transports-bounded): the Operator plane's own listener. It is a section rather than
-/// a bare key because the plane is what grows next — an authentication decision belongs inside it,
-/// not beside it.
+/// The `[rest]` section (SEC-tls13-transports-bounded): the Operator plane's own listener. It is a
+/// section rather than a bare key because the plane is what grows next — an authentication decision
+/// belongs inside it, not beside it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestConfig {
     /// Address and port the REST API, the API docs, and the bundled UI bind.
     #[serde(default = "default_rest_listen")]
     pub listen: SocketAddr,
-    /// Optional Basic authentication over the whole plane (SEC-admission-bootstrap-ca-optional); required off the loopback.
+    /// Optional Basic authentication over the whole plane (SEC-admission-bootstrap-ca-optional);
+    /// required off the loopback.
     pub auth: Option<RestAuthConfig>,
-    /// The connections the Operator plane holds at once (SEC-tls13-transports-bounded). `0` is refused at load.
+    /// The connections the Operator plane holds at once (SEC-tls13-transports-bounded). `0` is
+    /// refused at load.
     #[serde(default = "default_rest_max_connections")]
     pub max_connections: usize,
-    /// The Operator plane's own certificate and key (SEC-tls13-transports-bounded); without it, `[tls]`'s.
+    /// The Operator plane's own certificate and key (SEC-tls13-transports-bounded); without it,
+    /// `[tls]`'s.
     pub tls: Option<RestTlsConfig>,
 }
 
@@ -748,10 +764,11 @@ impl Default for RestConfig {
     }
 }
 
-/// The `[connection_offer]` section (SEC-connection-settings-never-plaintext §1): what every Agent declaring
-/// `AcceptsOpAMPConnectionSettings` is offered — a heartbeat interval, an endpoint. Either or both,
-/// but never neither. It carries no credential: the Agent plane admits by client certificate alone
-/// (SEC-admission-bootstrap-ca-optional), so an offered credential would be one nothing reads.
+/// The `[connection_offer]` section (SEC-connection-settings-never-plaintext §1): what every Agent
+/// declaring `AcceptsOpAMPConnectionSettings` is offered — a heartbeat interval, an endpoint.
+/// Either or both, but never neither. It carries no credential: the Agent plane admits by client
+/// certificate alone (SEC-admission-bootstrap-ca-optional), so an offered credential would be one
+/// nothing reads.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionOfferConfig {
@@ -793,7 +810,8 @@ impl ConnectionOfferConfig {
             );
         }
         // An offer never moves a fleet to plaintext, on the loopback neither: whoever listens on
-        // that port would be the fleet's Server, unproven (SEC-connection-settings-never-plaintext §1).
+        // that port would be the fleet's Server, unproven
+        // (SEC-connection-settings-never-plaintext §1).
         if let Some(endpoint) = &self.endpoint {
             hivevm_transport::loopback::check_url(endpoint)
                 .map_err(|e| format!("[connection_offer] endpoint {e}"))?;
@@ -814,12 +832,12 @@ impl ConnectionOfferConfig {
 /// this Server does not append `/v1/metrics` for you, because guessing a receiver's routing is how
 /// telemetry disappears into a 404 nobody looks at.
 ///
-/// **What this section says, it says about all three signals** (CLT-client-measures). A signal left out is
-/// offered no destination and is *stopped* on an Agent that was reporting it, and an endpoint set
-/// to the empty string is an explicit withdrawal — the one way to say "stop all three", since a
-/// Server that offers nothing at all is a Server that says nothing at all. Removing the section
-/// keeps that second meaning: it withdraws nothing, so a Server without telemetry of its own does
-/// not tear down a fleet another Server pointed at a collector.
+/// **What this section says, it says about all three signals** (CLT-client-measures). A signal left
+/// out is offered no destination and is *stopped* on an Agent that was reporting it, and an
+/// endpoint set to the empty string is an explicit withdrawal — the one way to say "stop all
+/// three", since a Server that offers nothing at all is a Server that says nothing at all. Removing
+/// the section keeps that second meaning: it withdraws nothing, so a Server without telemetry of
+/// its own does not tear down a fleet another Server pointed at a collector.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TelemetryOfferConfig {
@@ -917,8 +935,8 @@ fn default_max_message_size() -> usize {
 
 /// Long enough that a host offline over a holiday still comes back on a valid certificate, short
 /// enough that a certificate is not a permanent grant (SEC-admission-bootstrap-ca-optional).
-/// Three times the Baseline's own default heartbeat of 30 seconds (SRV-fleet-record-agents-hosts): one missed beat is a
-/// lost packet, and a fleet view that flickers is one nobody trusts.
+/// Three times the Baseline's own default heartbeat of 30 seconds (SRV-fleet-record-agents-hosts):
+/// one missed beat is a lost packet, and a fleet view that flickers is one nobody trusts.
 fn default_stale_after_secs() -> u64 {
     90
 }
@@ -983,9 +1001,10 @@ fn listeners_collide(a: SocketAddr, b: SocketAddr) -> bool {
 }
 
 impl ServerConfig {
-    /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
-    /// (SEC-tls13-transports-bounded), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
-    /// each ML-DSA file beside its classical twin (SEC-post-quantum-hybrid §35). Each file once.
+    /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on
+    /// each plane (SEC-tls13-transports-bounded), the client CA as both `[tls]` and `[client_ca]`
+    /// name it, and the bootstrap CA, each ML-DSA file beside its classical twin
+    /// (SEC-post-quantum-hybrid §35). Each file once.
     #[must_use]
     pub fn certificate_files(&self) -> Vec<PathBuf> {
         let mut files = Vec::new();
@@ -1051,13 +1070,14 @@ impl ServerConfig {
         Self::load_layered(Some(path), Vec::new()).map(|layered| layered.config)
     }
 
-    /// Builds the configuration from its layers (SRV-configuration-toml-and-environment §1): the built-in defaults, then
-    /// `file` when one is read, then every `FLEET_SERVER__…` variable among `variables`, each
-    /// later layer winning per key. The variables are taken as an argument so that the process
-    /// environment is read in one place, [`server_variables`].
+    /// Builds the configuration from its layers (SRV-configuration-toml-and-environment §1): the
+    /// built-in defaults, then `file` when one is read, then every `FLEET_SERVER__…` variable among
+    /// `variables`, each later layer winning per key. The variables are taken as an argument so
+    /// that the process environment is read in one place, [`server_variables`].
     ///
     /// The merged document is deserialized once and held to the same rules as a file alone
-    /// (SRV-configuration-toml-and-environment §7). An error caused by a variable names the variable.
+    /// (SRV-configuration-toml-and-environment §7). An error caused by a variable names the
+    /// variable.
     pub fn load_layered(
         file: Option<&Path>,
         variables: Vec<(String, String)>,
@@ -1155,7 +1175,8 @@ impl ServerConfig {
         })
     }
 
-    /// Fills `basic_users` and `headers` from the files that name them (SRV-configuration-toml-and-environment §5).
+    /// Fills `basic_users` and `headers` from the files that name them
+    /// (SRV-configuration-toml-and-environment §5).
     fn read_table_files(&mut self) -> Result<(), String> {
         if let Some(auth) = &mut self.rest.auth {
             if let Some(path) = &auth.basic_users_file {
@@ -1175,9 +1196,10 @@ impl ServerConfig {
     /// without it each `[tls]` and `[client_ca]` `_ml_dsa` key fails the start
     /// (SEC-post-quantum-hybrid §5). `shared_in` is as in [`load_for`](Self::load_for).
     fn check(&self, ml_dsa_65: bool, shared_in: Option<&str>) -> Result<(), String> {
-        // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
-        // refused rather than ignored: an operator is present at a Server upgrade, and a section
-        // that silently did nothing would tell them the fleet still needs it.
+        // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A
+        // leftover section is refused rather than ignored: an operator is present at a Server
+        // upgrade, and a section that silently did nothing would tell them the fleet still needs
+        // it.
         if self.auth.is_some() {
             return Err(
                 "[auth] is refused — the Agent plane admits by client certificate alone; \
@@ -1185,9 +1207,9 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        // One root for all state (SRV-state-stores-contract-pair §1). A leftover key is refused rather than
-        // ignored: the directory it names holds the fleet's trust data, which this Server would
-        // otherwise start without.
+        // One root for all state (SRV-state-stores-contract-pair §1). A leftover key is refused
+        // rather than ignored: the directory it names holds the fleet's trust data, which this
+        // Server would otherwise start without.
         for (key, named) in [
             ("config_dir", self.config_dir.is_some()),
             ("packages_dir", self.packages_dir.is_some()),
@@ -1221,7 +1243,8 @@ impl ServerConfig {
         if let Some(auth) = &self.rest.auth {
             auth.check()?;
         }
-        // A malformed key fails startup, not the first signature it would have checked (PKG-signed-packages-and-delivery).
+        // A malformed key fails startup, not the first signature it would have checked
+        // (PKG-signed-packages-and-delivery).
         self.packages.verification_key()?;
         self.packages
             .check_ml_dsa_key(hivevm_pki::ml_dsa::available())?;
@@ -1235,9 +1258,9 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        // The two planes are two listeners (SEC-tls13-transports-bounded). Addresses that collide would surface as the
-        // second bind failing with "address already in use" — a message about sockets for what is
-        // really a configuration mistake, so it is refused here, by name.
+        // The two planes are two listeners (SEC-tls13-transports-bounded). Addresses that collide
+        // would surface as the second bind failing with "address already in use" — a message about
+        // sockets for what is really a configuration mistake, so it is refused here, by name.
         if listeners_collide(self.listen, self.rest.listen) {
             return Err(format!(
                 "listen ({}) and [rest] listen ({}) must be different addresses — the Agent \
@@ -1405,9 +1428,9 @@ impl ServerConfig {
     }
 
     /// A warning when one host cannot report for all the Agents it may speak for at the fleet's
-    /// heartbeat (SEC-tls13-transports-bounded §42): `messages_per_sec` times the offered heartbeat interval, or
-    /// the Baseline's 30 s, below 256. A limit set too low costs availability, not security, so
-    /// the Server starts.
+    /// heartbeat (SEC-tls13-transports-bounded §42): `messages_per_sec` times the offered heartbeat
+    /// interval, or the Baseline's 30 s, below 256. A limit set too low costs availability, not
+    /// security, so the Server starts.
     #[must_use]
     pub fn rate_limit_warning(&self) -> Option<String> {
         let heartbeat = self
@@ -1428,8 +1451,8 @@ impl ServerConfig {
         })
     }
 
-    /// The transport rules of the specification's Q-1 (SEC-tls13-transports-bounded): the Agent plane always serves
-    /// TLS, and the Operator plane off the loopback requires authentication.
+    /// The transport rules of the specification's Q-1 (SEC-tls13-transports-bounded): the Agent
+    /// plane always serves TLS, and the Operator plane off the loopback requires authentication.
     fn check_secure(&self, ml_dsa_65: bool, shared_in: Option<&str>) -> Result<(), String> {
         let Some(tls) = &self.tls else {
             return Err(
@@ -1438,7 +1461,8 @@ impl ServerConfig {
                     .to_string(),
             );
         };
-        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional §5 and §6).
+        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional §5
+        // and §6).
         if tls.client_ca_file.is_none() {
             return Err(
                 "[tls] client_ca_file is required — every Agent presents a client certificate in \
@@ -1573,15 +1597,17 @@ impl ServerConfig {
     }
 }
 
-/// The prefix of a variable that sets one key of the Server's configuration (SRV-configuration-toml-and-environment §3).
+/// The prefix of a variable that sets one key of the Server's configuration
+/// (SRV-configuration-toml-and-environment §3).
 pub const VARIABLE_PREFIX: &str = "FLEET_SERVER__";
 
-/// The variable that names the configuration file when `--config` does not (SRV-configuration-toml-and-environment §2).
-/// One underscore: it is no key.
+/// The variable that names the configuration file when `--config` does not
+/// (SRV-configuration-toml-and-environment §2). One underscore: it is no key.
 pub const CONFIG_FILE_VARIABLE: &str = "FLEET_SERVER_CONFIG";
 
 /// The tables whose keys are data an operator chooses, each with the key that names a file
-/// holding it (SRV-configuration-toml-and-environment §5). The environment reaches them only through that key.
+/// holding it (SRV-configuration-toml-and-environment §5). The environment reaches them only
+/// through that key.
 const TABLES_FROM_FILES: [(&[&str], &str); 2] = [
     (&["rest", "auth", "basic_users"], "basic_users_file"),
     (&["telemetry_offer", "headers"], "headers_file"),
@@ -1613,9 +1639,9 @@ impl Layered {
     }
 }
 
-/// Which file the Server reads (SRV-configuration-toml-and-environment §2): the one `--config` names, else the one
-/// [`CONFIG_FILE_VARIABLE`] names, and either has to exist; without both, `default` when it
-/// exists, and no file when it does not.
+/// Which file the Server reads (SRV-configuration-toml-and-environment §2): the one `--config`
+/// names, else the one [`CONFIG_FILE_VARIABLE`] names, and either has to exist; without both,
+/// `default` when it exists, and no file when it does not.
 ///
 /// # Errors
 /// Returns an error naming the path when a named file does not exist.
@@ -1669,8 +1695,9 @@ fn environment(variables: Vec<(String, String)>) -> Result<Vec<Variable>, String
         let Some(key) = name.strip_prefix(VARIABLE_PREFIX) else {
             continue;
         };
-        // The name is the key upper-cased (SRV-configuration-toml-and-environment §3), so a lower-case letter is a second
-        // spelling of some key, which would let two variables set it and the later one win unseen.
+        // The name is the key upper-cased (SRV-configuration-toml-and-environment §3), so a
+        // lower-case letter is a second spelling of some key, which would let two variables set it
+        // and the later one win unseen.
         if key.chars().any(|c| c.is_ascii_lowercase()) {
             return Err(format!(
                 "{name} names no key of the Server's configuration: a variable name is the key \
@@ -1684,7 +1711,8 @@ fn environment(variables: Vec<(String, String)>) -> Result<Vec<Variable>, String
                  empty"
             ));
         }
-        // A bare word is a string, so a path needs no quotes (SRV-configuration-toml-and-environment §4).
+        // A bare word is a string, so a path needs no quotes
+        // (SRV-configuration-toml-and-environment §4).
         let value = value
             .parse::<toml::Value>()
             .unwrap_or(toml::Value::String(value));
@@ -1832,8 +1860,9 @@ fn blamed<'a>(variables: &'a [Variable], error: &toml::de::Error) -> Option<&'a 
         .find(|variable| variable.path.starts_with(&key) || key.starts_with(&variable.path))
 }
 
-/// A table of names to strings read from its own TOML file (SRV-configuration-toml-and-environment §5). A parse error
-/// says what is wrong but quotes no line: the file holds credentials.
+/// A table of names to strings read from its own TOML file
+/// (SRV-configuration-toml-and-environment §5). A parse error says what is wrong but quotes no
+/// line: the file holds credentials.
 fn read_table_file(key: &str, path: &Path) -> Result<BTreeMap<String, String>, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("{key} {}: cannot read it: {e}", path.display()))?;
@@ -1842,8 +1871,9 @@ fn read_table_file(key: &str, path: &Path) -> Result<BTreeMap<String, String>, S
     })
 }
 
-/// The `[connection_offer]` section as the offer the fleet makes (SEC-connection-settings-never-plaintext). It carries no
-/// `headers`: nothing on the Agent plane reads one.
+/// The `[connection_offer]` section as the offer the fleet makes
+/// (SEC-connection-settings-never-plaintext). It carries no `headers`: nothing on the Agent plane
+/// reads one.
 impl ConnectionOffer {
     /// Compiles the section into the offer.
     #[must_use]
@@ -1874,9 +1904,9 @@ impl TelemetryOffer {
                 .as_ref()
                 .map(|endpoint| TelemetryConnectionSettings {
                     destination_endpoint: endpoint.clone(),
-                    // A withdrawal names nothing else (CLT-client-measures): an empty endpoint stops that
-                    // signal, and the backend's credential travelling with it would be a token
-                    // handed out for a connection nobody is going to open.
+                    // A withdrawal names nothing else (CLT-client-measures): an empty endpoint
+                    // stops that signal, and the backend's credential travelling with it would be a
+                    // token handed out for a connection nobody is going to open.
                     headers: headers.clone().filter(|_| !endpoint.is_empty()),
                     ..Default::default()
                 })
@@ -1920,8 +1950,8 @@ mod tests {
         assert!(cfg.tls.is_none());
     }
 
-    /// SEC-tls13-transports-bounded: the Operator plane is a second listener, and by default it is on loopback — the
-    /// only protection it has while nothing authenticates it.
+    /// SEC-tls13-transports-bounded: the Operator plane is a second listener, and by default it is
+    /// on loopback — the only protection it has while nothing authenticates it.
     /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn the_operator_plane_defaults_to_loopback_and_is_configurable() {
@@ -1960,7 +1990,8 @@ mod tests {
     }
 
     /// Two planes, two sockets: an address that cannot be bound twice is a configuration mistake,
-    /// and it is named as one rather than surfacing as "address already in use" (SEC-tls13-transports-bounded).
+    /// and it is named as one rather than surfacing as "address already in use"
+    /// (SEC-tls13-transports-bounded).
     /// Verifies: SEC-tls13-transports-bounded
     #[test]
     fn two_planes_on_one_address_are_refused() {
@@ -2189,8 +2220,8 @@ mod tests {
     }
 
     /// The three shapes `[telemetry_offer]` admits: a destination, a withdrawal, and a mistake.
-    /// The withdrawal is the one CLT-client-measures adds — an empty endpoint is a thing to say, not a URL to
-    /// check — and it must not be waved through for a value that is merely wrong.
+    /// The withdrawal is the one CLT-client-measures adds — an empty endpoint is a thing to say,
+    /// not a URL to check — and it must not be waved through for a value that is merely wrong.
     /// Verifies: CLT-client-measures
     #[test]
     fn an_empty_endpoint_is_a_withdrawal_and_a_wrong_one_is_still_an_error() {
@@ -2221,7 +2252,8 @@ mod tests {
     }
 
     /// No credential in `server.toml` authenticates on its own: an operator's password in clear is
-    /// refused at startup, the section and the user named and the value never echoed (SEC-admission-bootstrap-ca-optional §21).
+    /// refused at startup, the section and the user named and the value never echoed
+    /// (SEC-admission-bootstrap-ca-optional §21).
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_plaintext_credential_is_refused_naming_its_entry() {
@@ -2291,8 +2323,9 @@ mod tests {
         assert!(err.contains("cheaper"), "{err}");
     }
 
-    /// The Operator plane's own credentials (SEC-admission-bootstrap-ca-optional), precomputed into the header values that
-    /// authenticate, with the challenge that makes a browser ask rather than give up.
+    /// The Operator plane's own credentials (SEC-admission-bootstrap-ca-optional), precomputed into
+    /// the header values that authenticate, with the challenge that makes a browser ask rather than
+    /// give up.
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn rest_auth_verifies_its_hashes_and_carries_the_basic_challenge() {
@@ -2344,7 +2377,8 @@ mod tests {
         assert!(empty.check().is_err());
     }
 
-    /// A credential key is refused by name, whatever else the section offers (SEC-connection-settings-never-plaintext §1).
+    /// A credential key is refused by name, whatever else the section offers
+    /// (SEC-connection-settings-never-plaintext §1).
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn a_connection_offer_refuses_a_credential_key_naming_it() {
@@ -2448,7 +2482,8 @@ mod tests {
     }
 
     /// An `[enrolment]` names a way to enrol: a bootstrap CA, a token listener or both. With
-    /// neither the Server does not start; with either alone it does (SEC-admission-bootstrap-ca-optional §17).
+    /// neither the Server does not start; with either alone it does
+    /// (SEC-admission-bootstrap-ca-optional §17).
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn an_enrolment_section_needs_a_bootstrap_ca_or_a_token_listener() {
@@ -3202,7 +3237,8 @@ mod tests {
     }
     /// `[blobs]`: the filesystem by default; `"s3"` with its bucket; any other store, a bucket
     /// beside the filesystem, a plaintext endpoint off the loopback, and half a key pair each fail
-    /// startup naming the key — with no store to reach (SRV-state-stores-contract-pair §14, §17 and §18).
+    /// startup naming the key — with no store to reach (SRV-state-stores-contract-pair §14, §17
+    /// and §18).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_blob_store_is_chosen_and_checked_naming_the_key() {
@@ -3293,7 +3329,8 @@ mod tests {
     }
 
     /// The store's keys come through the environment like every other key, the secret's file
-    /// included, with no code of their own (SRV-state-stores-contract-pair §17, SRV-configuration-toml-and-environment).
+    /// included, with no code of their own (SRV-state-stores-contract-pair §17,
+    /// SRV-configuration-toml-and-environment).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_blob_store_is_configured_from_the_environment_too() {
@@ -3773,8 +3810,8 @@ mod tests {
 
     /// The lease keys and the presence interval belong to PostgreSQL: with the filesystem store
     /// each one set fails startup naming it; with PostgreSQL they default to 10, 30 and 30 seconds,
-    /// and a lease shorter than three renewals, a renewal of zero, or a presence interval outside 10
-    /// to 60 seconds fails naming the key.
+    /// and a lease shorter than three renewals, a renewal of zero, or a presence interval outside
+    /// 10 to 60 seconds fails naming the key.
     /// Verifies: SRV-instances-share-one-database, SRV-fleet-record-agents-hosts
     #[test]
     fn the_lease_keys_apply_to_postgresql_alone() {
@@ -4043,8 +4080,8 @@ mod tests {
     }
 
     /// `[database]`: the filesystem by default; `"postgres"` with its database. Any other store, a
-    /// database beside the filesystem, a missing `[database.postgres]` key, and `tls = false` with a
-    /// host that is not a loopback IP literal each fail startup naming the key — with no database
+    /// database beside the filesystem, a missing `[database.postgres]` key, and `tls = false` with
+    /// a host that is not a loopback IP literal each fail startup naming the key — with no database
     /// to reach (SRV-state-stores-contract-pair §1 and §24).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
@@ -4132,7 +4169,8 @@ mod tests {
     }
 
     /// The database's keys come through the environment like every other key, the password's file
-    /// included, with no code of their own (SRV-state-stores-contract-pair §24, SRV-configuration-toml-and-environment).
+    /// included, with no code of their own (SRV-state-stores-contract-pair §24,
+    /// SRV-configuration-toml-and-environment).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_record_store_is_configured_from_the_environment_too() {

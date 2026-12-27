@@ -1,8 +1,8 @@
 //! Taking a version string apart (OPS-cargo-decides-product-version).
 //!
 //! A version this project produces looks like `1.2.3`, `1.2.3+a1b2c3d`, or `1.2.3-dev+a1b2c3d`
-//! (OPS-cargo-decides-product-version). Three different questions get asked of that one string, and they do not want the
-//! same answer:
+//! (OPS-cargo-decides-product-version). Three different questions get asked of that one string, and
+//! they do not want the same answer:
 //!
 //! - *Which release is this?* — the base and, when present, the pre-release. A `-dev` build is not
 //!   the release it is heading for, so the marker belongs to the answer.
@@ -25,13 +25,13 @@
 
 /// The version this build reports, e.g. `1.2.3+a1b2c3d` or `1.2.3-dev+b4e5f6a`.
 ///
-/// The one place either binary states its version (OPS-cargo-decides-product-version): the OpAMP `service.version`
-/// attribute, both CLIs' `--version` output, and the install layout of
+/// The one place either binary states its version (OPS-cargo-decides-product-version): the OpAMP
+/// `service.version` attribute, both CLIs' `--version` output, and the install layout of
 /// CLT-service-accounts-sysusers-network all call this.
 ///
 /// It is resolved at compile time by this crate's `build.rs` — the base from `Cargo.toml`
-/// (OPS-cargo-decides-product-version), the `-dev` marker and the commit short-hash from git — so a binary carries the
-/// answer rather than looking for a repository that is not there when it runs.
+/// (OPS-cargo-decides-product-version), the `-dev` marker and the commit short-hash from git — so a
+/// binary carries the answer rather than looking for a repository that is not there when it runs.
 #[must_use]
 pub fn current() -> &'static str {
     env!("OPAMP_PRODUCT_RELEASE")
@@ -132,8 +132,8 @@ pub const MAX_SEMVER_LEN: usize = 64;
 ///
 /// [`parse`] already holds the core and both identifier sets to SemVer. The one rule it does not
 /// check is added here: a numeric pre-release identifier has no leading zero (SemVer 2.0.0 §9).
-/// `parse` itself keeps its shape, because OPS-cargo-decides-product-version defines it. A value longer than
-/// [`MAX_SEMVER_LEN`] is not taken either.
+/// `parse` itself keeps its shape, because OPS-cargo-decides-product-version defines it. A value
+/// longer than [`MAX_SEMVER_LEN`] is not taken either.
 #[must_use]
 pub fn is_semver(raw: &str) -> bool {
     let leading_zero =
@@ -146,7 +146,8 @@ pub fn is_semver(raw: &str) -> bool {
         })
 }
 
-/// An upstream program's number written as SemVer, the way a Package is numbered (PKG-versions-high-water-mark-floor §6):
+/// An upstream program's number written as SemVer, the way a Package is numbered
+/// (PKG-versions-high-water-mark-floor §6):
 /// fewer than three numeric components are completed with `.0` (`1.19` becomes
 /// `1.19.0`), and a leading zero is dropped from a numeric component (`24.04.1` becomes `24.4.1`).
 /// Both keep the program's own order. A pre-release or build suffix is carried as it is. `None`
@@ -294,8 +295,8 @@ mod tests {
         assert_eq!(dev.identity(), "0.1.1-dev");
     }
 
-    /// The failure that prompted OPS-cargo-decides-product-version: a package uploaded as the release number against a
-    /// binary that reports the commit it was built from.
+    /// The failure that prompted OPS-cargo-decides-product-version: a package uploaded as the
+    /// release number against a binary that reports the commit it was built from.
     // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn a_release_matches_the_build_that_carries_it() {
@@ -324,7 +325,8 @@ mod tests {
             Some(Ordering::Equal)
         );
 
-        // A pre-release ranks below the release it heads for, and pre-releases order field by field.
+        // A pre-release ranks below the release it heads for, and pre-releases order field by
+        // field.
         assert_eq!(precedence("1.0.0-rc.1", "1.0.0"), Some(Ordering::Less));
         assert_eq!(
             precedence("1.0.0-alpha", "1.0.0-beta"),
@@ -342,7 +344,8 @@ mod tests {
         assert_eq!(precedence("", "1.0.0"), None);
     }
 
-    /// The distinction the pre-release exists for (OPS-cargo-decides-product-version), kept at the gate that can enforce it.
+    /// The distinction the pre-release exists for (OPS-cargo-decides-product-version), kept at the
+    /// gate that can enforce it.
     // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn a_development_build_is_not_the_release_it_heads_for() {
@@ -415,8 +418,9 @@ mod tests {
         assert!(parse("1.2.3-rc.1+build.7").is_some());
     }
 
-    /// The baked string has the shape OPS-cargo-decides-product-version prescribes — and, since both live here, it is
-    /// checked with the parser the rest of the project judges it by rather than a second grammar.
+    /// The baked string has the shape OPS-cargo-decides-product-version prescribes — and, since
+    /// both live here, it is checked with the parser the rest of the project judges it by rather
+    /// than a second grammar.
     // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn the_baked_version_has_the_prescribed_shape() {
@@ -452,7 +456,8 @@ mod tests {
         }
     }
 
-    /// The one predicate every end asks of a Package version (PKG-versions-high-water-mark-floor §2).
+    /// The one predicate every end asks of a Package version
+    /// (PKG-versions-high-water-mark-floor §2).
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn a_package_version_is_semver() {

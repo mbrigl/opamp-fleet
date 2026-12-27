@@ -1,5 +1,6 @@
-//! The bootstrap certificates the Server issued, on the filesystem (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair): the
-//! default adapter behind [`BootstrapStore`](crate::trust::bootstrap::BootstrapStore).
+//! The bootstrap certificates the Server issued, on the filesystem
+//! (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair): the default adapter behind
+//! [`BootstrapStore`](crate::trust::bootstrap::BootstrapStore).
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,8 @@ use crate::trust::revocation::CertId;
 
 /// One JSON file per certificate under `<data_dir>/bootstrap/`, named after its issuer and serial
 /// as the register names a certificate, in a directory only its owner enters, and beside it the
-/// certificate's PKCS#12 file, `<issuer>-<serial>.p12`, when one was made (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair).
+/// certificate's PKCS#12 file, `<issuer>-<serial>.p12`, when one was made
+/// (SEC-enrolment-bootstrap-or-token, SRV-state-stores-contract-pair).
 pub struct FsBootstrapStore {
     dir: PathBuf,
 }

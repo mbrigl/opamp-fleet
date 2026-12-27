@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Installs, starts, kills, restarts, updates, stops, and uninstalls the Client as a real service on the
-# platform it runs on, with the process account of CLT-service-accounts-sysusers-network and the
+# Installs, starts, kills, restarts, updates, stops, and uninstalls the Client as a real service on
+# the platform it runs on, with the process account of CLT-service-accounts-sysusers-network and the
 # enrolment of the install
-# (SEC-enrolment-bootstrap-or-token §30); .github/workflows/service-smoke.yml says per platform what that asserts.
-# The 'smoke' job runs it on Windows, Linux, and macOS. It registers services and accounts on the
-# machine, so it runs on a throwaway one only: in a CI run (CI=true), or where
+# (SEC-enrolment-bootstrap-or-token §30); .github/workflows/service-smoke.yml says per platform what
+# that asserts. The 'smoke' job runs it on Windows, Linux, and macOS. It registers services and
+# accounts on the machine, so it runs on a throwaway one only: in a CI run (CI=true), or where
 # FLEET_SMOKE_THROWAWAY=1 says the machine is one. Elsewhere it says so and skips.
 #
 # On Linux and macOS the test runs as root through `sudo -E`, the toolchain's PATH kept; on

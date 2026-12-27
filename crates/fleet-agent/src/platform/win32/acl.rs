@@ -52,8 +52,9 @@ pub fn as_written(_: &str) -> Option<Sid> {
 }
 
 impl Dacl {
-    /// Reads the `D:` part of an SDDL string, as `ConvertSecurityDescriptorToStringSecurityDescriptorW`
-    /// writes it for `DACL_SECURITY_INFORMATION` alone.
+    /// Reads the `D:` part of an SDDL string, as
+    /// `ConvertSecurityDescriptorToStringSecurityDescriptorW` writes it for
+    /// `DACL_SECURITY_INFORMATION` alone.
     ///
     /// # Errors
     /// Returns why the text is no DACL this module reads: none at all, a null DACL, or a

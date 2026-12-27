@@ -1,5 +1,5 @@
-//! Artifact bytes on the filesystem (SRV-state-stores-contract-pair §13): the default adapter behind
-//! [`BlobStore`](crate::domain::blobs::BlobStore).
+//! Artifact bytes on the filesystem (SRV-state-stores-contract-pair §13): the default adapter
+//! behind [`BlobStore`](crate::domain::blobs::BlobStore).
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write as _};
@@ -22,7 +22,8 @@ pub struct FsBlobStore {
 
 impl FsBlobStore {
     /// Opens the store in the data directory `root`, creating `blobs/` owner-only. The package
-    /// store lists it once when it opens, which hashes every blob again (SRV-state-stores-contract-pair §13).
+    /// store lists it once when it opens, which hashes every blob again
+    /// (SRV-state-stores-contract-pair §13).
     ///
     /// # Errors
     /// Returns an error when the directory cannot be created.
@@ -115,9 +116,10 @@ impl BlobStore for FsBlobStore {
         super::remove_file(&self.path(sha256)?)
     }
 
-    /// Every blob, each hashed again by streaming it — the startup check of SRV-state-stores-contract-pair §13. A
-    /// blob whose content does not match its name fails naming it, and so does anything in the
-    /// directory that is not a blob; a staging file a crash left is removed.
+    /// Every blob, each hashed again by streaming it — the startup check of
+    /// SRV-state-stores-contract-pair §13. A blob whose content does not match its name fails
+    /// naming it, and so does anything in the directory that is not a blob; a staging file a crash
+    /// left is removed.
     fn list(&self) -> Result<Vec<(String, u64)>, String> {
         let mut blobs = BTreeMap::new();
         for (name, path) in super::entries(&self.dir)? {

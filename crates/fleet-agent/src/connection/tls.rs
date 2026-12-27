@@ -15,13 +15,15 @@ use zeroize::Zeroizing;
 use crate::config::ClientConfig;
 
 /// The Server-issued client certificate, in the state directory beside the connection settings —
-/// it belongs to the Client's one upstream connection, not to any single Agent (SEC-admission-bootstrap-ca-optional).
+/// it belongs to the Client's one upstream connection, not to any single Agent
+/// (SEC-admission-bootstrap-ca-optional).
 pub const ISSUED_CERT_FILE: &str = "client-cert.pem";
 /// The private key of [`ISSUED_CERT_FILE`]. Generated on this host and never sent anywhere: what
 /// leaves is a CSR over its public half.
 pub const ISSUED_KEY_FILE: &str = "client-key.pem";
 /// The key a request in flight asks to be certified, kept apart from [`ISSUED_KEY_FILE`] so the
-/// certificate in force keeps its own key until the new one is proved (SEC-admission-bootstrap-ca-optional §10).
+/// certificate in force keeps its own key until the new one is proved
+/// (SEC-admission-bootstrap-ca-optional §10).
 pub const PENDING_KEY_FILE: &str = "client-key.pending.pem";
 /// An issued certificate staged beside [`PENDING_KEY_FILE`] while the two are put in force, so a
 /// swap cut short is completed at the next start rather than leaving a mismatched pair.
@@ -46,8 +48,9 @@ pub fn client_tls(config: &ClientConfig) -> Result<ClientTls, String> {
 }
 
 /// The same, for a **candidate** identity: an offered certificate is proved by connecting with it
-/// before it is stored (SEC-connection-settings-never-plaintext's MUST, applied to the certificate in SEC-admission-bootstrap-ca-optional), so the
-/// certificate under test comes from the offer while its key is the pending one on disk.
+/// before it is stored (SEC-connection-settings-never-plaintext's MUST, applied to the certificate
+/// in SEC-admission-bootstrap-ca-optional), so the certificate under test comes from the offer
+/// while its key is the pending one on disk.
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be read, or the missing key of a candidate.
@@ -60,8 +63,8 @@ pub fn client_tls_for(
         Some(cert) => {
             // An offered certificate belongs to the key this Client generated for its request;
             // without that key there is nothing to prove possession with.
-            // The key of the request in flight, or — for a certificate offered over a key already in
-            // force — that one.
+            // The key of the request in flight, or — for a certificate offered over a key already
+            // in force — that one.
             let pending = config.state_dir.join(PENDING_KEY_FILE);
             let key = if pending.exists() {
                 pending
@@ -80,7 +83,8 @@ pub fn client_tls_for(
             })
         }
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
-        // Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26); the issued one outranks both.
+        // Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26); the issued one
+        // outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
             // `hivevm-opamp` takes the key as its own buffer: the copy is made here, and it is not
             // locked (SEC-client-secrets-kept-close).
@@ -263,8 +267,8 @@ mod tests {
     }
 
     /// A `bootstrap.p12` opens to PEM in memory and stands in for the configured identity until
-    /// the Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26). The bound its read is held to is
-    /// `config::init`'s, tested there.
+    /// the Server's certificate is stored (SEC-enrolment-bootstrap-or-token §26). The bound its
+    /// read is held to is `config::init`'s, tested there.
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {

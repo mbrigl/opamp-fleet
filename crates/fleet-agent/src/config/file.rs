@@ -1,8 +1,8 @@
-//! `supervisor.toml` on disk (SRV-configuration-toml-and-environment): reading the file, the directories it names made absolute
-//! against the working directory, the identity the state directory holds, and the `[proxy]`
-//! password file and the enrolment token file it names. What the file must say is
-//! [`config`](crate::config)'s; this is only where it comes from, and how its text is redacted
-//! before it is reported.
+//! `supervisor.toml` on disk (SRV-configuration-toml-and-environment): reading the file, the
+//! directories it names made absolute against the working directory, the identity the state
+//! directory holds, and the `[proxy]` password file and the enrolment token file it names. What the
+//! file must say is [`config`](crate::config)'s; this is only where it comes from, and how its text
+//! is redacted before it is reported.
 
 use std::path::{Path, PathBuf};
 
@@ -53,19 +53,21 @@ impl ClientConfig {
         config.source = Some(redact_secrets(&text));
         config.path = Some(path.to_path_buf());
         // **Every directory this Client derives is made absolute here**, and this is the one place
-        // it can be done once. A Managed Process starts in its own directory (CLT-plugins-act-through-the-core), so a path
-        // the Client hands it — its program, a `--config` a plugin builds, a `${config_dir}` it
-        // substitutes — is resolved by that process against a directory the Client has left.
-        // `state_dir` defaults to the relative `client-state`, so leaving these relative would make
-        // the ordinary configuration the broken one: the program would be looked for under itself,
-        // and a Collector that did start could not find the configuration written for it.
+        // it can be done once. A Managed Process starts in its own directory
+        // (CLT-plugins-act-through-the-core), so a path the Client hands it — its program, a
+        // `--config` a plugin builds, a `${config_dir}` it substitutes — is resolved by that
+        // process against a directory the Client has left. `state_dir` defaults to the relative
+        // `client-state`, so leaving these relative would make the ordinary configuration the
+        // broken one: the program would be looked for under itself, and a Collector that did start
+        // could not find the configuration written for it.
         config.state_dir_as_written = config.state_dir.clone();
         config.state_dir = absolute(&config.state_dir);
         config.supervisor_dir = config.supervisor_dir.as_deref().map(absolute);
         config.checked(path, hivevm_pki::ml_dsa::available())
     }
 
-    /// The state directory a service installed from this file runs with (CLT-installed-service-and-layout §14):
+    /// The state directory a service installed from this file runs with
+    /// (CLT-installed-service-and-layout §14):
     /// `--state-dir`, else the one the service's registration carries, else the absolute one the
     /// file names, else `<data root>/state`.
     ///
@@ -74,8 +76,8 @@ impl ClientConfig {
     /// it runs as root or an Administrator and hands the state directory over to that account. So
     /// a directory the file names is taken only beneath the data root or the layout root, and one
     /// from any source that lies beneath them is reached through directories only, as
-    /// [`beneath`](crate::service::layout::beneath) decides (CLT-installed-service-and-layout §15). The flag and the
-    /// registration are an administrator's word and may name one outside them.
+    /// [`beneath`](crate::service::layout::beneath) decides (CLT-installed-service-and-layout §15).
+    /// The flag and the registration are an administrator's word and may name one outside them.
     ///
     /// Decided on the value as written, because [`state_dir`](Self::state_dir) is already resolved
     /// against the installing shell's working directory, which the service never shares. Meaningful
@@ -117,7 +119,8 @@ impl ClientConfig {
         self.state_dir_candidate(roots).1.describe()
     }
 
-    /// The state directory CLT-installed-service-and-layout §14 names, before it is checked, and its source.
+    /// The state directory CLT-installed-service-and-layout §14 names, before it is checked, and
+    /// its source.
     fn state_dir_candidate(
         &self,
         roots: &crate::service::layout::Roots,
@@ -135,11 +138,11 @@ impl ClientConfig {
         }
     }
 
-    /// What this Client must hold before it connects (SEC-admission-bootstrap-ca-optional, CLT-installed-service-and-layout): a client certificate —
-    /// the one the Server issued, or the one `[tls]` names, a bootstrap certificate included — or an
-    /// enrolment token to obtain one with (SEC-enrolment-bootstrap-or-token §31). The certificate
-    /// is the one proof the Server admits a peer by, so without either the Client refuses to start,
-    /// naming what is missing.
+    /// What this Client must hold before it connects (SEC-admission-bootstrap-ca-optional,
+    /// CLT-installed-service-and-layout): a client certificate — the one the Server issued, or the
+    /// one `[tls]` names, a bootstrap certificate included — or an enrolment token to obtain one
+    /// with (SEC-enrolment-bootstrap-or-token §31). The certificate is the one proof the Server
+    /// admits a peer by, so without either the Client refuses to start, naming what is missing.
     ///
     /// # Errors
     /// Returns a sentence naming the missing setting.
@@ -158,8 +161,9 @@ impl ClientConfig {
     }
 
     /// Whether the state directory holds a certificate the Server issued, with its key — what
-    /// makes this Client a member of the fleet rather than a host still to enrol (SEC-admission-bootstrap-ca-optional). The
-    /// questionnaire asks for a bootstrap pair only while this is `false` (SEC-enrolment-bootstrap-or-token §27).
+    /// makes this Client a member of the fleet rather than a host still to enrol
+    /// (SEC-admission-bootstrap-ca-optional). The questionnaire asks for a bootstrap pair only
+    /// while this is `false` (SEC-enrolment-bootstrap-or-token §27).
     #[must_use]
     pub fn is_enrolled(&self) -> bool {
         self.state_dir
@@ -171,13 +175,14 @@ impl ClientConfig {
                 .exists()
     }
 
-    /// The client certificate and key this Client presents on both transports (SEC-admission-bootstrap-ca-optional), or
-    /// `None` when it has no identity to present.
+    /// The client certificate and key this Client presents on both transports
+    /// (SEC-admission-bootstrap-ca-optional), or `None` when it has no identity to present.
     ///
     /// A pair the Server issued outranks the configured one, the same precedence persisted
-    /// connection settings have over `supervisor.toml` (SEC-connection-settings-never-plaintext): the file stays what the operator
-    /// wrote, and deleting the stored pair reverts to it. That is also what retires a bootstrap
-    /// certificate — it keeps standing in `supervisor.toml`, unused, once a real one has been issued.
+    /// connection settings have over `supervisor.toml` (SEC-connection-settings-never-plaintext):
+    /// the file stays what the operator wrote, and deleting the stored pair reverts to it. That is
+    /// also what retires a bootstrap certificate — it keeps standing in `supervisor.toml`, unused,
+    /// once a real one has been issued.
     pub fn client_identity(&self) -> Option<(PathBuf, PathBuf)> {
         if self.is_enrolled() {
             return Some((
@@ -242,10 +247,10 @@ pub(crate) fn absolute(path: &Path) -> PathBuf {
 /// only as the parent of a masked one comes out written as its own. A secret key is found wherever
 /// and however it is written (a table, a dotted or quoted key, an inline table, an array of tables)
 /// and its whole value is replaced, a multi-line string to its closing quotes, together with a
-/// comment beside it. A leftover `[auth]` section, which the Client ignores (SEC-admission-bootstrap-ca-optional §3),
-/// has every value masked, whatever its keys are called. Text that does not parse cannot be taken
-/// apart, so it is reported as a placeholder — over-redaction is the cheap failure here, a leaked
-/// credential the expensive one.
+/// comment beside it. A leftover `[auth]` section, which the Client ignores
+/// (SEC-admission-bootstrap-ca-optional §3), has every value masked, whatever its keys are called.
+/// Text that does not parse cannot be taken apart, so it is reported as a placeholder —
+/// over-redaction is the cheap failure here, a leaked credential the expensive one.
 pub fn redact_secrets(text: &str) -> String {
     let Ok(mut doc) = text.parse::<toml_edit::DocumentMut>() else {
         return "# (configuration redacted: it does not parse)\n".to_owned();
@@ -346,8 +351,9 @@ pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, Stri
 /// either, and a link at either name is replaced and never written through
 /// (CLT-service-accounts-sysusers-network §11).
 /// The directory is synced after the rename, so an apply reported applied survives a power loss.
-/// The mode is the caller's: owner-only for an install or a `service config` (CLT-installed-service-and-layout §25),
-/// the operator's own for an apply (CLT-supervisor-set-and-log-level §10).
+/// The mode is the caller's: owner-only for an install or a `service config`
+/// (CLT-installed-service-and-layout §25), the operator's own for an apply
+/// (CLT-supervisor-set-and-log-level §10).
 pub(crate) fn replace(
     path: &Path,
     contents: &[u8],

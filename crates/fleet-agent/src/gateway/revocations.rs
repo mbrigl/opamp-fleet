@@ -1,13 +1,13 @@
-//! The one admission refusal a Gateway makes beyond its handshake: a downstream certificate its Server has
-//! revoked (CLT-modes-and-gateway-bounds §14).
+//! The one admission refusal a Gateway makes beyond its handshake: a downstream certificate its
+//! Server has revoked (CLT-modes-and-gateway-bounds §14).
 //!
 //! The Server never sees a downstream certificate — the Gateway terminates that handshake and
 //! presents its own upstream — so the Server hands its Gateways the revoked certificates of the
-//! fleet's client CA instead, chains already resolved (SEC-admission-bootstrap-ca-optional §34). The Gateway fetches the
-//! list over its own upstream origin, with its own certificate, keeps it in memory,
-//! and refuses what it names. While it holds no list young enough to trust, it admits nobody: a
-//! Gateway whose Server is away forwards nothing anyway, and a list kept for ever would admit a
-//! certificate revoked in the meantime.
+//! fleet's client CA instead, chains already resolved (SEC-admission-bootstrap-ca-optional §34).
+//! The Gateway fetches the list over its own upstream origin, with its own certificate, keeps it in
+//! memory, and refuses what it names. While it holds no list young enough to trust, it admits
+//! nobody: a Gateway whose Server is away forwards nothing anyway, and a list kept for ever would
+//! admit a certificate revoked in the meantime.
 
 use std::collections::HashSet;
 use std::sync::{Arc, RwLock};
@@ -31,11 +31,11 @@ pub const REVOCATION_MAX_AGE: Duration = Duration::from_secs(300);
 pub const REVOCATION_FIRST_WAIT: Duration = Duration::from_secs(5);
 
 /// The largest list body the Gateway reads. The Server names the revoked certificates of its
-/// register, at most 100 000 (SRV-state-stores-contract-pair §9), and every entry of its list, at most 100 000
-/// (SRV-state-stores-contract-pair §10), once per subject in its client CA file. An entry is at most 130 bytes of
-/// JSON with a 64-character issuer hash and the 40 hex digits of the longest serial RFC 5280
-/// allows. This is room for all of them with up to eight client CA subjects: 900 000 entries,
-/// 117 MB.
+/// register, at most 100 000 (SRV-state-stores-contract-pair §9), and every entry of its list, at
+/// most 100 000 (SRV-state-stores-contract-pair §10), once per subject in its client CA file. An
+/// entry is at most 130 bytes of JSON with a 64-character issuer hash and the 40 hex digits of the
+/// longest serial RFC 5280 allows. This is room for all of them with up to eight client CA
+/// subjects: 900 000 entries, 117 MB.
 const MAX_LIST_BYTES: usize = 128 << 20;
 
 /// Where the Server serves the list, on its Agent plane.
@@ -224,7 +224,8 @@ async fn fetch_within(
         config.http_proxy(),
     )
     .map_err(|e| crate::error::with_causes(&e))?;
-    // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-bootstrap-ca-optional §3).
+    // Admitted by this Gateway's certificate alone: no `Authorization`
+    // (SEC-admission-bootstrap-ca-optional §3).
     let mut request = client.get(&url);
     if let Some(etag) = list.etag() {
         request = request.header(reqwest::header::IF_NONE_MATCH, etag);

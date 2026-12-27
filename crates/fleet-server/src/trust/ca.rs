@@ -33,7 +33,8 @@ pub struct ClientCa {
     /// by any of them, so a host renews across a move to new CA keys
     /// (SEC-admission-bootstrap-ca-optional §40).
     trusted: Vec<Vec<u8>>,
-    /// The common name every certificate it signs carries, derived from the CA's (OPS-operator-program-fleetctl §19).
+    /// The common name every certificate it signs carries, derived from the CA's
+    /// (OPS-operator-program-fleetctl §19).
     leaf_name: String,
     validity_days: u32,
     /// A life shorter than a day, in place of `validity_days` — what a test of renewal waits out.
@@ -299,20 +300,22 @@ impl ClientCa {
     ///
     /// The subject is the Server's, not the request's: the six values `subject` names — copied by
     /// the caller from the bootstrap certificate an approval reads or the certificate a renewal
-    /// renews (CLT-modes-and-gateway-bounds §23 and SEC-enrolment-bootstrap-or-token §18) — and the common name derived from the CA's (SEC-enrolment-bootstrap-or-token §17),
-    /// so no self-asserted text reaches a signed certificate. The signed certificate
-    /// must carry exactly those values, or nothing is handed out.
-    /// Nor is it bound to anything the Agent reports. Binding a certificate to an `instance_uid`
-    /// would mean it dies the moment the Server re-keys that Agent through `AgentIdentification` —
-    /// an outage of the Server's own making (SEC-admission-bootstrap-ca-optional).
+    /// renews (CLT-modes-and-gateway-bounds §23 and SEC-enrolment-bootstrap-or-token §18) — and the
+    /// common name derived from the CA's (SEC-enrolment-bootstrap-or-token §17), so no
+    /// self-asserted text reaches a signed certificate. The signed certificate must carry exactly
+    /// those values, or nothing is handed out. Nor is it bound to anything the Agent reports.
+    /// Binding a certificate to an `instance_uid` would mean it dies the moment the Server re-keys
+    /// that Agent through `AgentIdentification` — an outage of the Server's own making
+    /// (SEC-admission-bootstrap-ca-optional).
     ///
-    /// What the request may *not* dictate either is the shape of the certificate. `rcgen` carries the
-    /// CSR's `basicConstraints`, `keyUsage`, `extendedKeyUsage`, and SANs into the signed output,
-    /// so a request asking for `CA:TRUE` would otherwise be handed a certificate that chains to the
-    /// fleet CA and can mint more — a privilege this Server never means to grant. Enrolment issues
-    /// one thing only: a client-authentication leaf. So the constraints are overwritten here rather
-    /// than trusted from the request — forced to a non-CA cert with `clientAuth` and a plain
-    /// signing key usage, and any requested SANs dropped, before it is signed.
+    /// What the request may *not* dictate either is the shape of the certificate. `rcgen` carries
+    /// the CSR's `basicConstraints`, `keyUsage`, `extendedKeyUsage`, and SANs into the signed
+    /// output, so a request asking for `CA:TRUE` would otherwise be handed a certificate that
+    /// chains to the fleet CA and can mint more — a privilege this Server never means to grant.
+    /// Enrolment issues one thing only: a client-authentication leaf. So the constraints are
+    /// overwritten here rather than trusted from the request — forced to a non-CA cert with
+    /// `clientAuth` and a plain signing key usage, and any requested SANs dropped, before it is
+    /// signed.
     ///
     /// # Errors
     /// A request that cannot be parsed, or that this CA cannot sign, is an error the caller turns
@@ -333,10 +336,10 @@ impl ClientCa {
     /// How far a new certificate's life starts before now, and when it ends.
     fn life(&self) -> Result<(time::Duration, time::OffsetDateTime), String> {
         // The life starts now, less a few minutes for clocks that disagree: a start in the past
-        // would put a fresh certificate into its renewal window at once (SEC-admission-bootstrap-ca-optional §10), and
-        // would lengthen what a stolen one is good for.
-        // A life shorter than the skew allowance keeps a tenth of itself as its allowance, or it
-        // would start out in its renewal window.
+        // would put a fresh certificate into its renewal window at once
+        // (SEC-admission-bootstrap-ca-optional §10), and would lengthen what a stolen one is good
+        // for. A life shorter than the skew allowance keeps a tenth of itself as its allowance, or
+        // it would start out in its renewal window.
         let skew = match self.validity {
             Some(validity) => {
                 let tenth: time::Duration = validity / 10_i32;
@@ -415,13 +418,13 @@ impl ClientCa {
             &crate::trust::bootstrap::carried_attributes(subject, &self.leaf_name),
         )?;
         // Never trust the request for the certificate's powers: force a client-auth leaf, with a
-        // serial of its own, so two certificates from one key are two revocable things (SEC-admission-bootstrap-ca-optional §26).
-        // rcgen would derive the serial from the key.
+        // serial of its own, so two certificates from one key are two revocable things
+        // (SEC-admission-bootstrap-ca-optional §26). rcgen would derive the serial from the key.
         issue::leaf(&mut request.params, Role::Client)
             .map_err(|e| crate::trust::error::with_causes(&e))?;
         // None of the request's names — one could name another host. The one name this Server
-        // puts in is the host the certificate is issued to (SEC-enrolment-bootstrap-or-token §17), which a renewal
-        // carries on.
+        // puts in is the host the certificate is issued to (SEC-enrolment-bootstrap-or-token §17),
+        // which a renewal carries on.
         request.params.subject_alt_names.clear();
         request.params.subject_alt_names.push(SanType::URI(
             format!("{HOST_URI_PREFIX}{host}")
@@ -643,8 +646,8 @@ pub(crate) fn name_text(name: &x509_parser::x509::X509Name<'_>) -> String {
         .unwrap_or_else(|_| name.to_string())
 }
 
-/// The values of a subject a Host carries (SRV-fleet-record-agents-hosts §15), each the first of its attribute.
-/// A value that is not a string is left out.
+/// The values of a subject a Host carries (SRV-fleet-record-agents-hosts §15), each the first of
+/// its attribute. A value that is not a string is left out.
 pub(crate) fn subject_values(name: &x509_parser::x509::X509Name<'_>) -> SubjectValues {
     let first = |oid: &str| {
         name.iter_attributes()
@@ -664,12 +667,12 @@ pub(crate) fn subject_values(name: &x509_parser::x509::X509Name<'_>) -> SubjectV
 }
 
 /// The six values a bootstrap certificate's subject carries into a host certificate, read under
-/// the rules they were issued by (SEC-enrolment-bootstrap-or-token §1 and CLT-modes-and-gateway-bounds §23): each attribute at most once, a
-/// country of two upper-case letters as a `PrintableString`, every other value of 1 to 64
-/// characters without a control character as a `UTF8String` or a `PrintableString`, and an
-/// organization and an organizational unit present. Every other attribute, the common name
-/// included, is passed over. The certificate may come from a foreign PKI, so nothing in it is
-/// taken on trust.
+/// the rules they were issued by (SEC-enrolment-bootstrap-or-token §1 and
+/// CLT-modes-and-gateway-bounds §23): each attribute at most once, a country of two upper-case
+/// letters as a `PrintableString`, every other value of 1 to 64 characters without a control
+/// character as a `UTF8String` or a `PrintableString`, and an organization and an organizational
+/// unit present. Every other attribute, the common name included, is passed over. The certificate
+/// may come from a foreign PKI, so nothing in it is taken on trust.
 ///
 /// # Errors
 /// Returns why the subject cannot be carried, naming the attribute.
@@ -714,7 +717,8 @@ pub(crate) fn carried_subject(
         attribute.check(value)?;
         attribute.set(&mut values, value.to_string());
     }
-    // Every Host names a customer and a site its Selectors can rely on (SEC-enrolment-bootstrap-or-token §1).
+    // Every Host names a customer and a site its Selectors can rely on
+    // (SEC-enrolment-bootstrap-or-token §1).
     for attribute in [Attribute::Organization, Attribute::OrganizationalUnit] {
         if attribute.of(&values).is_empty() {
             return Err(format!("{} is missing", attribute.key()));
@@ -723,7 +727,8 @@ pub(crate) fn carried_subject(
     Ok(values)
 }
 
-/// A subject of `attributes` in their order, each in the encoding SEC-enrolment-bootstrap-or-token §1 gives it.
+/// A subject of `attributes` in their order, each in the encoding
+/// SEC-enrolment-bootstrap-or-token §1 gives it.
 ///
 /// # Errors
 /// Returns an error for a country that a `PrintableString` cannot hold.
@@ -755,9 +760,10 @@ fn distinguished_name(
     Ok(name)
 }
 
-/// Checks a CSR's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional): every canonical
-/// UUID in the subject or in a requested SAN that carries text must be `sender`. `ml_dsa_65` is
-/// whether the build reads ML-DSA-65 requests, as [`hivevm_tls::ml_dsa::available`] answers.
+/// Checks a CSR's claims to an `instance_uid` against its sender's
+/// (SEC-admission-bootstrap-ca-optional): every canonical UUID in the subject or in a requested SAN
+/// that carries text must be `sender`. `ml_dsa_65` is whether the build reads ML-DSA-65 requests,
+/// as [`hivevm_tls::ml_dsa::available`] answers.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a request that does not parse or claims another identity.
@@ -794,7 +800,8 @@ fn claimed_values(request: &CertificateSigningRequestParams) -> Vec<String> {
     for san in &request.params.subject_alt_names {
         match san {
             SanType::DnsName(name) => values.push(name.as_str().to_string()),
-            // A renewal proof is base64 this project wrote, never a claim (SEC-admission-bootstrap-ca-optional).
+            // A renewal proof is base64 this project wrote, never a claim
+            // (SEC-admission-bootstrap-ca-optional).
             SanType::URI(uri) if uri.as_str().starts_with(fleet_core::renewal::URI_PREFIX) => {}
             // So is a bootstrap proof (CLT-modes-and-gateway-bounds).
             SanType::URI(uri)
@@ -864,7 +871,8 @@ fn attribute_text(attribute: &x509_parser::x509::AttributeTypeAndValue<'_>) -> S
 }
 
 /// Every canonical UUID text — 8-4-4-4-12 hex digits, either case — in `value`, standing alone or
-/// inside a longer value, but not as part of a longer run of hex digits (SEC-admission-bootstrap-ca-optional §22).
+/// inside a longer value, but not as part of a longer run of hex digits
+/// (SEC-admission-bootstrap-ca-optional §22).
 fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
     const GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
     let bytes = value.as_bytes();
@@ -984,9 +992,9 @@ fn not_after(validity_days: u32) -> Result<time::OffsetDateTime, String> {
         .ok_or_else(|| format!("validity_days = {validity_days} is out of range"))
 }
 
-/// What an enrolment request says about itself (SEC-enrolment-bootstrap-or-token §16): its subject and the SHA-256
-/// fingerprint of the public key it asks to be certified, by which the queue knows a re-sent
-/// request.
+/// What an enrolment request says about itself (SEC-enrolment-bootstrap-or-token §16): its subject
+/// and the SHA-256 fingerprint of the public key it asks to be certified, by which the queue knows
+/// a re-sent request.
 ///
 /// # Errors
 /// Returns an error when the request does not parse or its signature does not verify.
@@ -1050,7 +1058,8 @@ fn dn_text(value: &rcgen::DnValue) -> String {
         rcgen::DnValue::PrintableString(s) => s.as_str().to_string(),
         rcgen::DnValue::Ia5String(s) => s.as_str().to_string(),
         rcgen::DnValue::TeletexString(s) => s.as_str().to_string(),
-        // Read as text, so a claim in either is found as in any other (SEC-admission-bootstrap-ca-optional §23).
+        // Read as text, so a claim in either is found as in any other
+        // (SEC-admission-bootstrap-ca-optional §23).
         rcgen::DnValue::BmpString(s) => String::from_utf16_lossy(
             &s.as_bytes()
                 .as_chunks::<2>()
@@ -1121,8 +1130,9 @@ impl BootstrapCa {
     ///
     /// # Errors
     /// Refuses a file that cannot be read, a key that is not PKCS#8, a key that does not belong
-    /// to `bootstrap_ca_file`, a key that is the client CA's (SEC-admission-bootstrap-ca-optional §17), and a CA whose
-    /// name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
+    /// to `bootstrap_ca_file`, a key that is the client CA's
+    /// (SEC-admission-bootstrap-ca-optional §17), and a CA whose name gives its certificates a
+    /// common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     pub fn from_config(
         enrolment: &crate::trust::sections::EnrolmentConfig,
         client_ca: Option<&ClientCaConfig>,
@@ -1226,7 +1236,8 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         password: &str,
     ) -> Result<crate::trust::bootstrap::Pair, String> {
         use crate::trust::bootstrap::Pair;
-        // P-256 by name (SEC-enrolment-bootstrap-or-token §3): rcgen's default is P-384 since 0.14.11.
+        // P-256 by name (SEC-enrolment-bootstrap-or-token §3): rcgen's default is P-384 since
+        // 0.14.11.
         let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
             .map_err(|e| format!("cannot make a key: {e}"))?;
         let mut params = rcgen::CertificateParams::default();
@@ -1248,8 +1259,8 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         let facts = facts?;
         let (_, parsed) = X509Certificate::from_der(certificate.der())
             .map_err(|e| format!("the bootstrap certificate does not parse: {e}"))?;
-        // The key leaves only sealed with its certificate (SEC-enrolment-bootstrap-or-token §3); its DER is wiped
-        // once it is sealed (SEC-client-secrets-kept-close).
+        // The key leaves only sealed with its certificate (SEC-enrolment-bootstrap-or-token §3);
+        // its DER is wiped once it is sealed (SEC-client-secrets-kept-close).
         let key_der = Zeroizing::new(key.serialize_der());
         let pkcs12 = fleet_core::pkcs12::file::seal(certificate.der(), &key_der, password)?;
         Ok(Pair {
@@ -1393,8 +1404,8 @@ impl rcgen::SigningKey for CaKey {
     }
 }
 
-/// The common name a CA's certificates carry (OPS-operator-program-fleetctl §19), from the CA's own common name,
-/// or its whole subject when it has none.
+/// The common name a CA's certificates carry (OPS-operator-program-fleetctl §19), from the CA's own
+/// common name, or its whole subject when it has none.
 ///
 /// # Errors
 /// Refuses a CA that does not parse, and one whose derived name exceeds 64 characters.
@@ -1678,7 +1689,8 @@ mod tests {
     }
 
     /// A host certificate's subject is the Server's: the common name derived from the client CA's
-    /// and nothing of the request's (SEC-enrolment-bootstrap-or-token §17 and OPS-operator-program-fleetctl §19).
+    /// and nothing of the request's (SEC-enrolment-bootstrap-or-token §17 and
+    /// OPS-operator-program-fleetctl §19).
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn a_host_certificate_is_named_by_its_ca_not_by_its_request() {
@@ -1728,7 +1740,8 @@ mod tests {
         );
     }
 
-    /// The bootstrap CA names its certificates as the client CA does (OPS-operator-program-fleetctl §19).
+    /// The bootstrap CA names its certificates as the client CA does
+    /// (OPS-operator-program-fleetctl §19).
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn a_bootstrap_certificate_is_named_by_its_ca() {
@@ -1783,8 +1796,8 @@ mod tests {
 
     /// A CSR asking for CA powers is signed into a plain client-auth leaf: the request does not get
     /// to choose the certificate's powers (a CA cert chaining to the fleet CA could mint more). The
-    /// issued certificate must be non-CA, carry only `clientAuth`, and none of the CSR's SANs — only
-    /// its host.
+    /// issued certificate must be non-CA, carry only `clientAuth`, and none of the CSR's SANs —
+    /// only its host.
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_request_cannot_dictate_the_certificates_powers() {

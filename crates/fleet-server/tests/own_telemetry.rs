@@ -1,5 +1,5 @@
-//! The own-telemetry offer (CLT-client-measures): the Server names destinations, and only for the signals an
-//! Agent says it can report.
+//! The own-telemetry offer (CLT-client-measures): the Server names destinations, and only for the
+//! signals an Agent says it can report.
 
 mod support;
 
@@ -73,11 +73,11 @@ async fn every_declared_signal_is_offered_a_destination() {
     assert!(settings.opamp.is_none());
 }
 
-/// A withdrawal reaches the Agent (CLT-client-measures §42): an endpoint configured empty is sent as an
-/// empty `destination_endpoint`, which is what stops that signal. It travels without the backend's
-/// credential — nobody is going to open that connection — and the offer is still an offer, so the
-/// Server declares `OffersConnectionSettings` and the hash gate closes on the acknowledgement like
-/// any other.
+/// A withdrawal reaches the Agent (CLT-client-measures §42): an endpoint configured empty is sent
+/// as an empty `destination_endpoint`, which is what stops that signal. It travels without the
+/// backend's credential — nobody is going to open that connection — and the offer is still an
+/// offer, so the Server declares `OffersConnectionSettings` and the hash gate closes on the
+/// acknowledgement like any other.
 /// Verifies: CLT-client-measures
 #[tokio::test]
 async fn a_withdrawn_signal_is_offered_as_an_empty_destination() {
@@ -123,10 +123,11 @@ async fn an_undeclared_signal_gets_no_destination() {
     assert!(settings.own_traces.is_none());
 }
 
-/// SEC-connection-settings-never-plaintext §3: a Server that can offer *anything* declares `OffersConnectionSettings`.
-/// Keying the bit on `[connection_offer]` alone left this Server exercising a capability it had not
-/// declared — and a Client that took the bitmask literally would then have withheld the
-/// acknowledgement, leaving the hash gate open and this offer repeating for ever.
+/// SEC-connection-settings-never-plaintext §3: a Server that can offer *anything* declares
+/// `OffersConnectionSettings`. Keying the bit on `[connection_offer]` alone left this Server
+/// exercising a capability it had not declared — and a Client that took the bitmask literally would
+/// then have withheld the acknowledgement, leaving the hash gate open and this offer repeating for
+/// ever.
 /// Verifies: SEC-connection-settings-never-plaintext
 #[tokio::test]
 async fn a_telemetry_only_server_declares_that_it_offers_connection_settings() {

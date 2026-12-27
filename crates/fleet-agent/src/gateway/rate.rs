@@ -3,11 +3,12 @@
 //! Every downstream report, enrolment request and package download takes one token from the bucket
 //! of the host that sent it before the Gateway does anything else with it. A bucket holds `burst`
 //! tokens and gains `messages_per_sec` of them a second, and a new one starts full, as the Server
-//! sizes a host's (SEC-tls13-transports-bounded §41). The key is the host the downstream certificate speaks as —
-//! the one it names, else the one derived from its issuer and serial (CLT-modes-and-gateway-bounds
-//! §15) — or, for an enrolling peer, its address, an IPv6 one by its /64. The buckets live in
-//! memory, in one table bounded at the Gateway's total of bindings, and a full one forgets the
-//! bucket used least recently, which can only grant tokens (CLT-modes-and-gateway-bounds §31).
+//! sizes a host's (SEC-tls13-transports-bounded §41). The key is the host the downstream
+//! certificate speaks as — the one it names, else the one derived from its issuer and serial
+//! (CLT-modes-and-gateway-bounds §15) — or, for an enrolling peer, its address, an IPv6 one by its
+//! /64. The buckets live in memory, in one table bounded at the Gateway's total of bindings, and a
+//! full one forgets the bucket used least recently, which can only grant tokens
+//! (CLT-modes-and-gateway-bounds §31).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -20,7 +21,8 @@ use tracing::warn;
 
 use crate::config::GatewayRateLimitConfig;
 
-/// The most buckets held at once: the Gateway's total of bindings (CLT-modes-and-gateway-bounds §31).
+/// The most buckets held at once: the Gateway's total of bindings
+/// (CLT-modes-and-gateway-bounds §31).
 pub const MAX_BUCKETS: usize = super::cache::MAX_BINDINGS;
 
 /// What a report or an enrolment request past the limit is told, as the Server tells it
@@ -28,8 +30,8 @@ pub const MAX_BUCKETS: usize = super::cache::MAX_BINDINGS;
 pub const THROTTLED: &str = "too many messages arrive from this sender — retry later";
 
 /// How long a sender told [`THROTTLED`] waits before it asks again: the Server's `RETRY_AFTER`,
-/// for a report or an enrolment request (SEC-tls13-transports-bounded §44) and as the `Retry-After` of a
-/// download (SEC-tls13-transports-bounded §45).
+/// for a report or an enrolment request (SEC-tls13-transports-bounded §44) and as the `Retry-After`
+/// of a download (SEC-tls13-transports-bounded §45).
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// How long one host's refusals are counted before the next line says how many there were.
@@ -38,7 +40,8 @@ const LOG_EVERY_MS: u64 = 60_000;
 /// The most hosts whose refusals are counted at once; past it the count starts over.
 const LOGGED_HOSTS: usize = 4096;
 
-/// Whose bucket a downstream message or download takes its token from (CLT-modes-and-gateway-bounds §27).
+/// Whose bucket a downstream message or download takes its token from
+/// (CLT-modes-and-gateway-bounds §27).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     /// The host a member's certificate speaks as.
@@ -159,7 +162,8 @@ impl HostRate {
     }
 
     /// Takes one token from `key`'s bucket, and says whether there was one. A refusal is logged
-    /// once per host per minute, with the host and how many were refused (CLT-modes-and-gateway-bounds §30).
+    /// once per host per minute, with the host and how many were refused
+    /// (CLT-modes-and-gateway-bounds §30).
     pub fn admit(&self, key: &Key) -> bool {
         #[cfg(test)]
         if let Some(now) = self.frozen {
@@ -195,8 +199,8 @@ impl HostRate {
 }
 
 /// The answer to a report or an enrolment request past the limit, as the Server gives it
-/// (SEC-tls13-transports-bounded §44 and §46): its own `instance_uid`, so it reaches the Agent that sent it,
-/// `Unavailable` and when to retry. It claims none of the Server's capabilities, which the
+/// (SEC-tls13-transports-bounded §44 and §46): its own `instance_uid`, so it reaches the Agent that
+/// sent it, `Unavailable` and when to retry. It claims none of the Server's capabilities, which the
 /// Gateway does not speak for.
 #[must_use]
 pub fn unavailable(instance_uid: &[u8]) -> ServerToAgent {

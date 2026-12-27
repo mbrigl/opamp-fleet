@@ -7,7 +7,8 @@
 //! or the service's own virtual account `NT SERVICE\<service>` (Windows,
 //! CLT-service-accounts-sysusers-network). The
 //! installation's files — the configuration, the state directory, and the executable layout,
-//! across both roots (CLT-installed-service-and-layout §12) — belong to that account afterwards. *What* the service manager is told is [`manager`](super::manager)'s and
+//! across both roots (CLT-installed-service-and-layout §12) — belong to that account afterwards.
+//! *What* the service manager is told is [`manager`](super::manager)'s and
 //! [`windows_config`](super::windows_config)'s business.
 //!
 //! **The decision and the resolution come first** because an install that cannot succeed fails
@@ -21,8 +22,8 @@
 //! link: the account owns the trees it walks and could swap a directory for a link while root walks
 //! them. Each directory is opened without following a link and re-owned through that handle, its
 //! entries are read from the handle, a symbolic link is re-owned as a link, and a regular file with
-//! a second hard link is skipped and named. On Windows the files under `%ProgramData%` stay owned by
-//! Administrators and the account is *granted* Modify with inheritance instead — the platform's
+//! a second hard link is skipped and named. On Windows the files under `%ProgramData%` stay owned
+//! by Administrators and the account is *granted* Modify with inheritance instead — the platform's
 //! idiom for "these directories are yours to use", and what lets the service create tomorrow's
 //! files (a staged version, a rewritten `supervisor.toml`) in directories it did not create today.
 //! The grant is set through each entry's own handle, never through a link, as the Unix walk goes;
@@ -1632,8 +1633,8 @@ fn windows_account_form(account: &str, service: &str) -> Result<(), String> {
 /// The warning an install gives where the process account's rights are granted or withdrawn and
 /// the Supervisors' root lies outside the roots it acts on
 /// (CLT-service-accounts-sysusers-network §21): that root is the
-/// operator's (CLT-installed-service-and-layout §16), left as it is. `None` where it is beneath them, or where no
-/// process account is named and none was.
+/// operator's (CLT-installed-service-and-layout §16), left as it is. `None` where it is beneath
+/// them, or where no process account is named and none was.
 #[must_use]
 pub fn supervisors_root_left(root: &Path, ours: bool, process_account: bool) -> Option<String> {
     (process_account && !ours).then(|| {

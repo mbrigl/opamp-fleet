@@ -3,9 +3,9 @@
 //! instance signs, and what its checkpoint names.
 //!
 //! The instance that holds a session-level advisory lock signs. It holds the lock on one
-//! connection of its own, outside the pool, which it checks at every interval; a lock that ends with
-//! its connection passes to the next instance that tries. An instance signs only while its lease
-//! is live. A checkpoint names the head of every open chain, and of every closed chain no
+//! connection of its own, outside the pool, which it checks at every interval; a lock that ends
+//! with its connection passes to the next instance that tries. An instance signs only while its
+//! lease is live. A checkpoint names the head of every open chain, and of every closed chain no
 //! checkpoint named closed yet; the transaction that writes it records which closed chains it
 //! named, and the verifier carries their closed heads forward, so each is named once.
 

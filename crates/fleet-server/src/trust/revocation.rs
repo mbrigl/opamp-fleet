@@ -57,7 +57,8 @@ impl CertId {
 
 use hivevm_pki::{name_hash, normalize_serial, MAX_SERIAL_HEX};
 
-/// A CA whose certificates can be revoked: the client CA or the bootstrap CA (SEC-admission-bootstrap-ca-optional §27).
+/// A CA whose certificates can be revoked: the client CA or the bootstrap CA
+/// (SEC-admission-bootstrap-ca-optional §27).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Authority {
     /// `client` or `bootstrap` — what an operator names.
@@ -79,18 +80,20 @@ pub struct Facts {
     pub key_fingerprint: String,
     /// Milliseconds since the Unix epoch.
     pub not_after_ms: u64,
-    /// The host the certificate was issued to (SEC-enrolment-bootstrap-or-token §17) — the stable identity a host
-    /// keeps across renewals and re-keys; `None` for a certificate an operator provisioned.
+    /// The host the certificate was issued to (SEC-enrolment-bootstrap-or-token §17) — the stable
+    /// identity a host keeps across renewals and re-keys; `None` for a certificate an operator
+    /// provisioned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// The values of its subject a Host carries (SRV-fleet-record-agents-hosts §15); empty when it has none.
+    /// The values of its subject a Host carries (SRV-fleet-record-agents-hosts §15); empty when it
+    /// has none.
     #[serde(default, skip_serializing_if = "SubjectValues::is_empty")]
     pub subject_values: SubjectValues,
 }
 
 /// The values of a client certificate's subject a Host carries into the effective description of
-/// the Agents that arrive over it directly (SRV-fleet-record-agents-hosts §15 and §18). Each holds the first value
-/// of its attribute in the subject; empty when the subject has none.
+/// the Agents that arrive over it directly (SRV-fleet-record-agents-hosts §15 and §18). Each holds
+/// the first value of its attribute in the subject; empty when the subject has none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubjectValues {
     /// `C`.
@@ -119,8 +122,8 @@ impl SubjectValues {
         self.attributes().next().is_none()
     }
 
-    /// The `fleet.host.*` attributes these values are (SRV-fleet-record-agents-hosts §18), the empty ones left
-    /// out.
+    /// The `fleet.host.*` attributes these values are (SRV-fleet-record-agents-hosts §18), the
+    /// empty ones left out.
     pub fn attributes(&self) -> impl Iterator<Item = (&'static str, &str)> {
         [
             ("fleet.host.country", self.country.as_str()),
@@ -143,16 +146,19 @@ impl SubjectValues {
 pub struct Presented {
     pub id: CertId,
     pub host: Option<String>,
-    /// Its subject's values, which a Host made at its first report carries (SRV-fleet-record-agents-hosts §15).
+    /// Its subject's values, which a Host made at its first report carries
+    /// (SRV-fleet-record-agents-hosts §15).
     pub subject_values: SubjectValues,
-    /// Its `not_after`: every admission moves its Host's valid until forward to it (SRV-fleet-record-agents-hosts §15).
+    /// Its `not_after`: every admission moves its Host's valid until forward to it
+    /// (SRV-fleet-record-agents-hosts §15).
     pub not_after_ms: u64,
     /// The SHA-256 of its public key, which a renewal of it must match in the register
     /// (SEC-post-quantum-hybrid §43).
     pub key_fingerprint: String,
 }
 
-/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17, SRV-fleet-record-agents-hosts §15).
+/// A Host: what a client certificate's host id names (SEC-enrolment-bootstrap-or-token §17,
+/// SRV-fleet-record-agents-hosts §15).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Host {
     /// A Gateway carries other hosts' Agents, so its certificate binds none of them.
@@ -170,9 +176,9 @@ pub struct Host {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_ms: Option<u64>,
     /// The latest `not_after` of a certificate naming it that the Server issued or that it
-    /// presented, in milliseconds since the Unix epoch (SRV-fleet-record-agents-hosts §15). Every issuance and
-    /// every admission moves it forward, never back. Once it has passed, a Host not marked as a
-    /// Gateway ends with its bindings. `None` for a Host written before it had one.
+    /// presented, in milliseconds since the Unix epoch (SRV-fleet-record-agents-hosts §15). Every
+    /// issuance and every admission moves it forward, never back. Once it has passed, a Host not
+    /// marked as a Gateway ends with its bindings. `None` for a Host written before it had one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valid_until_ms: Option<u64>,
 }
@@ -201,8 +207,8 @@ pub enum SpeaksFor {
 /// A version of the hosts, numbered so no older one is written over a newer.
 type HostsVersion = (u64, BTreeMap<String, Host>);
 
-/// The certificates one host may hold at once (SEC-enrolment-bootstrap-or-token §17): the one in force, its renewal,
-/// and one more for a renewal whose answer was lost.
+/// The certificates one host may hold at once (SEC-enrolment-bootstrap-or-token §17): the one in
+/// force, its renewal, and one more for a renewal whose answer was lost.
 pub const MAX_PER_HOST: usize = 3;
 
 /// The `instance_uid`s one host may speak for: a Client carries an Agent per Supervisor.
@@ -298,8 +304,8 @@ pub struct Ledger {
     pub version: Option<u64>,
 }
 
-/// The ledger's port (DEV-ports-and-adapters): where it is kept. A certificate is written on its own, so a
-/// renewal costs one small write however large the register is.
+/// The ledger's port (DEV-ports-and-adapters): where it is kept. A certificate is written on its
+/// own, so a renewal costs one small write however large the register is.
 pub trait LedgerStore: Send + Sync {
     /// The persisted ledger, empty when there is none yet.
     ///
@@ -370,7 +376,8 @@ pub trait LedgerStore: Send + Sync {
     /// approval names the bootstrap certificate its request came with, `bootstrap`: a store that
     /// other instances share refuses it as [`Registered::BootstrapRevoked`] when the list it reads
     /// in the write names it, so a revocation another instance committed before the approval wins
-    /// (SEC-admission-bootstrap-ca-optional §28); a store that is its only writer leaves that to the list in memory.
+    /// (SEC-admission-bootstrap-ca-optional §28); a store that is its only writer leaves that to
+    /// the list in memory.
     ///
     /// # Errors
     /// Returns an error when it cannot be written; the register and the Hosts are then as they
@@ -507,7 +514,8 @@ pub enum Bound {
     Bound,
     /// Another Host holds it: this one.
     Taken(String),
-    /// The Host asked for is marked as a Gateway, which is bound none (SRV-fleet-record-agents-hosts §16).
+    /// The Host asked for is marked as a Gateway, which is bound none
+    /// (SRV-fleet-record-agents-hosts §16).
     Gateway,
     /// The Host asked for speaks for [`MAX_UIDS_PER_HOST`] Agents already, as the store counts
     /// them in the transaction that would bind one more.
@@ -863,8 +871,8 @@ impl State {
             self.issued.insert(issued.facts.id.clone(), issued);
         }
         // A Host's valid until may pass before any certificate in the register expires
-        // (SRV-fleet-record-agents-hosts §15); one written before it had a valid until is pruned at once,
-        // so it takes the register's latest `not_after` for it.
+        // (SRV-fleet-record-agents-hosts §15); one written before it had a valid until is pruned at
+        // once, so it takes the register's latest `not_after` for it.
         for host in self.hosts.values().filter(|host| !host.gateway) {
             self.earliest_expiry_ms = self
                 .earliest_expiry_ms
@@ -885,8 +893,8 @@ impl State {
         named_in(&self.revocations)
     }
 
-    /// Every revoked certificate (SEC-admission-bootstrap-ca-optional §28), built once after the list or the register
-    /// changed.
+    /// Every revoked certificate (SEC-admission-bootstrap-ca-optional §28), built once after the
+    /// list or the register changed.
     fn revoked(&mut self) -> &BTreeSet<CertId> {
         let revoked = match self.revoked.take() {
             Some(revoked) => revoked,
@@ -1121,7 +1129,8 @@ impl Revocations {
         self.store.host_holds(host, &issuers)
     }
 
-    /// Records a certificate the client CA signed, before it is handed out (SRV-state-stores-contract-pair §9).
+    /// Records a certificate the client CA signed, before it is handed out
+    /// (SRV-state-stores-contract-pair §9).
     ///
     /// # Errors
     /// Returns an error when the register is full — for a renewal, [`ENROLMENT_RESERVE`] short of
@@ -1161,9 +1170,9 @@ impl Revocations {
     /// without writing either: they are written with the decision on its request
     /// ([`register_approved`](Self::register_approved), or the enrolment store's own transaction
     /// and then [`took_up_approved`](Self::took_up_approved)), so a decision that is not written
-    /// leaves neither (SRV-state-stores-contract-pair §9). The bounds are checked against what this instance
-    /// holds; the write counts them again. The bootstrap certificate the request came with,
-    /// `bootstrap`, is checked against the list: a revoked one is refused with
+    /// leaves neither (SRV-state-stores-contract-pair §9). The bounds are checked against what this
+    /// instance holds; the write counts them again. The bootstrap certificate the request came
+    /// with, `bootstrap`, is checked against the list: a revoked one is refused with
     /// [`BOOTSTRAP_REVOKED`], here and in the write (SEC-admission-bootstrap-ca-optional §28).
     ///
     /// # Errors
@@ -1211,7 +1220,8 @@ impl Revocations {
 
     /// Writes what [`prepare_approved`](Self::prepare_approved) prepared through this register's
     /// own store, and takes it up: what an approval does once its decision is written to a store
-    /// that does not write the register in the decision's own transaction (SRV-state-stores-contract-pair §9).
+    /// that does not write the register in the decision's own transaction
+    /// (SRV-state-stores-contract-pair §9).
     ///
     /// # Errors
     /// Returns an error when the write refuses it, as [`record`](Self::record) does and with
@@ -1238,10 +1248,11 @@ impl Revocations {
     }
 
     /// Takes up what an enrolment store wrote of `approved` in the transaction that decided its
-    /// request, once that transaction committed (SRV-state-stores-contract-pair §9): the register entry and the
-    /// Host, which the store wrote by act, in memory alone, and the list's version that
-    /// transaction left, `written`, where it is known (SRV-state-stores-contract-pair §10). An approval whose
-    /// commit was read back names none, and the list is then read again before a version is held.
+    /// request, once that transaction committed (SRV-state-stores-contract-pair §9): the register
+    /// entry and the Host, which the store wrote by act, in memory alone, and the list's version
+    /// that transaction left, `written`, where it is known (SRV-state-stores-contract-pair §10). An
+    /// approval whose commit was read back names none, and the list is then read again before a
+    /// version is held.
     pub fn took_up_approved(&self, approved: &Approved, written: Option<u64>) {
         let mut state = self.state.lock().expect("revocation lock");
         state.acted();
@@ -1300,9 +1311,10 @@ impl Revocations {
         // The prune and the register's write below are acts on the trust state.
         state.acted();
         let forgotten = self.prune(&mut state)?;
-        // The approval that mints a host id writes the Host (SRV-fleet-record-agents-hosts §15): an issuance that
-        // renews nothing and names a host the register does not know yet. A store that writes the
-        // Hosts by act writes it with the register entry, so neither stands without the other.
+        // The approval that mints a host id writes the Host (SRV-fleet-record-agents-hosts §15): an
+        // issuance that renews nothing and names a host the register does not know yet. A store
+        // that writes the Hosts by act writes it with the register entry, so neither stands without
+        // the other.
         let mint = match (&predecessor, &facts.host) {
             (None, Some(host)) if !state.hosts.contains_key(host) => Some((
                 host.clone(),
@@ -1427,8 +1439,8 @@ impl Revocations {
     }
 
     /// Whether a connection presenting a certificate of `host` may report for `instance_uid`
-    /// (SEC-enrolment-bootstrap-or-token §17), binding nothing: [`check_report`](Self::check_report) binds it once
-    /// the report is admitted.
+    /// (SEC-enrolment-bootstrap-or-token §17), binding nothing:
+    /// [`check_report`](Self::check_report) binds it once the report is admitted.
     ///
     /// # Errors
     /// Returns the refusal.
@@ -1438,12 +1450,13 @@ impl Revocations {
     }
 
     /// Whether a connection presenting a certificate of `host` may report for `instance_uid`
-    /// (SEC-enrolment-bootstrap-or-token §17). An `instance_uid` first heard from a host is bound to it; one bound to
-    /// another host is refused. A Gateway's certificate binds nothing — it carries other hosts'
-    /// Agents. A certificate an operator provisioned with a host id makes its Host here, at its
-    /// first report, with `subject` — the values of the certificate it presented (SRV-fleet-record-agents-hosts §15).
-    /// Every admitted report moves the Host's valid until forward to `not_after_ms`,
-    /// the end of the certificate it presented (SRV-fleet-record-agents-hosts §15).
+    /// (SEC-enrolment-bootstrap-or-token §17). An `instance_uid` first heard from a host is bound
+    /// to it; one bound to another host is refused. A Gateway's certificate binds nothing — it
+    /// carries other hosts' Agents. A certificate an operator provisioned with a host id makes its
+    /// Host here, at its first report, with `subject` — the values of the certificate it presented
+    /// (SRV-fleet-record-agents-hosts §15). Every admitted report moves the Host's valid until
+    /// forward to `not_after_ms`, the end of the certificate it presented
+    /// (SRV-fleet-record-agents-hosts §15).
     ///
     /// # Errors
     /// Returns the refusal, or an error when a new binding cannot be written.
@@ -1690,9 +1703,9 @@ impl Revocations {
             .cloned()
     }
 
-    /// The Agents a certificate naming `host` speaks for (SRV-fleet-record-agents-hosts §16): the `instance_uid`s
-    /// bound to it, or any Agent for a host marked as a Gateway. A host the register does not know
-    /// speaks for none.
+    /// The Agents a certificate naming `host` speaks for (SRV-fleet-record-agents-hosts §16): the
+    /// `instance_uid`s bound to it, or any Agent for a host marked as a Gateway. A host the
+    /// register does not know speaks for none.
     #[must_use]
     pub fn speaks_for(&self, host: &str) -> SpeaksFor {
         let state = self.state.lock().expect("revocation lock");
@@ -1790,7 +1803,8 @@ impl Revocations {
         }
         let entry = state.hosts.entry(host.to_string()).or_default();
         entry.gateway = gateway;
-        // A Host whose mark is taken away ends with its valid until again (SRV-fleet-record-agents-hosts §15).
+        // A Host whose mark is taken away ends with its valid until again
+        // (SRV-fleet-record-agents-hosts §15).
         let until = entry.valid_until_ms.unwrap_or(0);
         if !gateway {
             state.earliest_expiry_ms = state.earliest_expiry_ms.min(until);
@@ -1984,8 +1998,9 @@ impl Revocations {
             .clone()
     }
 
-    /// Lifts one revocation; `Ok(false)` for an unknown id (SEC-admission-bootstrap-ca-optional §30). It takes effect at
-    /// the next connection and reopens nothing, so it is not announced.
+    /// Lifts one revocation; `Ok(false)` for an unknown id
+    /// (SEC-admission-bootstrap-ca-optional §30). It takes effect at the next connection and
+    /// reopens nothing, so it is not announced.
     ///
     /// # Errors
     /// Returns an error when the store cannot write it.
@@ -2005,7 +2020,8 @@ impl Revocations {
         Ok(lifted)
     }
 
-    /// Whether `certificate`, or a certificate it renewed, is revoked (SEC-admission-bootstrap-ca-optional §28).
+    /// Whether `certificate`, or a certificate it renewed, is revoked
+    /// (SEC-admission-bootstrap-ca-optional §28).
     #[must_use]
     pub fn is_certificate_revoked(&self, certificate: &CertId) -> bool {
         self.state
@@ -2017,7 +2033,8 @@ impl Revocations {
 
     /// Every certificate of the CAs of `role` that is revoked, itself or through a certificate it
     /// renewed, with its chain already resolved: what a Gateway refuses
-    /// (SEC-admission-bootstrap-ca-optional §34). A certificate the register never held is on it as revoked.
+    /// (SEC-admission-bootstrap-ca-optional §34). A certificate the register never held is on it as
+    /// revoked.
     #[must_use]
     pub fn revoked_certificates(&self, role: &str) -> BTreeSet<CertId> {
         let issuers: BTreeSet<&str> = self
@@ -2066,8 +2083,8 @@ impl Revocations {
     }
 
     /// Whether `host` is marked as a Gateway, and its subject values — what places an Agent that
-    /// arrived over it (SRV-fleet-record-agents-hosts §18 and §19). A host the register does not know is neither a
-    /// Gateway nor has values.
+    /// arrived over it (SRV-fleet-record-agents-hosts §18 and §19). A host the register does not
+    /// know is neither a Gateway nor has values.
     #[must_use]
     pub fn placement(&self, host: &str) -> (bool, SubjectValues) {
         self.state
@@ -2091,8 +2108,8 @@ impl Revocations {
     }
 
     /// Reads the register and the Hosts again from the store, as another instance may have changed
-    /// them, so what this instance admits follows what is stored: an `instance_uid` another instance
-    /// bound, released or moved, a Host it marked, and the entries it registered
+    /// them, so what this instance admits follows what is stored: an `instance_uid` another
+    /// instance bound, released or moved, a Host it marked, and the entries it registered
     /// (SRV-instances-share-one-database §19).
     /// The revocation list is read again too, and announced when it changed, so every
     /// open session checks itself against what is stored
@@ -2169,12 +2186,12 @@ impl Revocations {
     }
 
     /// Drops the register entries that have expired and from which no valid certificate descends,
-    /// and the revocations of certificates those entries held (SRV-state-stores-contract-pair §10). A revoked
-    /// ancestor of a valid renewal stays, so the renewal stays revoked.
+    /// and the revocations of certificates those entries held (SRV-state-stores-contract-pair §10).
+    /// A revoked ancestor of a valid renewal stays, so the renewal stays revoked.
     ///
     /// A Host not marked as a Gateway whose valid until has passed is forgotten, and every
-    /// `instance_uid` bound to it released (SRV-fleet-record-agents-hosts §15); what is left of the hosts is
-    /// answered for the caller to write once the lock is released.
+    /// `instance_uid` bound to it released (SRV-fleet-record-agents-hosts §15); what is left of the
+    /// hosts is answered for the caller to write once the lock is released.
     fn prune(&self, state: &mut State) -> Result<Option<HostsVersion>, String> {
         let now = self.clock.now_ms();
         if now < state.earliest_expiry_ms {
@@ -2203,12 +2220,12 @@ impl Revocations {
             .filter(|id| !needed.contains(*id))
             .cloned()
             .collect();
-        // A Host ends when no certificate naming it is valid (SRV-fleet-record-agents-hosts §15): once its valid
-        // until has passed nobody can speak as it again, so its bindings guard nothing. A
-        // Gateway's Host stays while it is marked, as its certificate may be one an operator
-        // provisioned and never presented. A Host written before it had a valid until takes the
-        // latest `not_after` the register holds for it, and stays until its next admission when
-        // the register holds none.
+        // A Host ends when no certificate naming it is valid (SRV-fleet-record-agents-hosts §15):
+        // once its valid until has passed nobody can speak as it again, so its bindings guard
+        // nothing. A Gateway's Host stays while it is marked, as its certificate may be one an
+        // operator provisioned and never presented. A Host written before it had a valid until
+        // takes the latest `not_after` the register holds for it, and stays until its next
+        // admission when the register holds none.
         let mut latest: BTreeMap<&str, u64> = BTreeMap::new();
         for issued in state.issued.values() {
             if let Some(host) = issued.facts.host.as_deref() {
@@ -2584,7 +2601,8 @@ mod tests {
                 .hosts
                 .keys()
                 .collect::<Vec<_>>(),
-            // h2 holds a valid certificate, and its approval wrote it (SRV-fleet-record-agents-hosts §15).
+            // h2 holds a valid certificate, and its approval wrote it
+            // (SRV-fleet-record-agents-hosts §15).
             ["gw", "h2"],
             "the ending is written"
         );
@@ -3186,8 +3204,9 @@ mod tests {
         assert!(revocations.hosts().iter().any(|(host, _, _)| host == "h6"));
     }
 
-    /// What SEC-admission-bootstrap-ca-optional §28 answers for `id`, worked out from the list and the register as they
-    /// are listed: named on the list, itself or a predecessor in its register chain.
+    /// What SEC-admission-bootstrap-ca-optional §28 answers for `id`, worked out from the list and
+    /// the register as they are listed: named on the list, itself or a predecessor in its register
+    /// chain.
     fn expected_revoked(revocations: &Revocations, id: &CertId) -> bool {
         let named: BTreeSet<CertId> = revocations
             .list()

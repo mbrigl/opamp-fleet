@@ -95,7 +95,8 @@ mod unix {
         assert_eq!(mode, 0o640, "{} had its mode changed", victim.display());
     }
 
-    /// The account plants `name` in `dir` as a link to a victim file of its own; returns the victim.
+    /// The account plants `name` in `dir` as a link to a victim file of its own; returns the
+    /// victim.
     fn plant(dir: &Path, outside: &Path, name: &str) -> PathBuf {
         let victim = victim(outside, name);
         std::os::unix::fs::symlink(&victim, dir.join(name)).expect("plant the link");

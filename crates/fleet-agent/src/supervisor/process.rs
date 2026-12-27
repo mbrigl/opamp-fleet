@@ -1,13 +1,13 @@
 //! The shared child runner every plugin drives — the generic implementation of the whole
-//! lifecycle vocabulary (CLT-plugins-act-through-the-core): spawn, watch, restart with backoff, apply a new
-//! configuration by respawning — or, when the plugin declared a reload mechanism, in place —
-//! stop gracefully within the budget, and answer an uninstall before the core purges. Plus the
-//! version probe a plugin uses to learn a Managed Process's own version, run at startup and
+//! lifecycle vocabulary (CLT-plugins-act-through-the-core): spawn, watch, restart with backoff,
+//! apply a new configuration by respawning — or, when the plugin declared a reload mechanism, in
+//! place — stop gracefully within the budget, and answer an uninstall before the core purges. Plus
+//! the version probe a plugin uses to learn a Managed Process's own version, run at startup and
 //! after every swap.
 //!
-//! Mirrors the reference `opampsupervisor` (CLT-plugins-act-through-the-core): SIGTERM → bounded wait → kill on Unix,
-//! `Child::kill` on Windows (which has no SIGTERM equivalent), and exponential backoff for a
-//! process that keeps exiting.
+//! Mirrors the reference `opampsupervisor` (CLT-plugins-act-through-the-core): SIGTERM → bounded
+//! wait → kill on Unix, `Child::kill` on Windows (which has no SIGTERM equivalent), and exponential
+//! backoff for a process that keeps exiting.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -35,10 +35,11 @@ pub struct ProcessSpec {
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     /// Where the process starts. `None` means **the directory the program lives in**, which the
-    /// spawn resolves (CLT-plugins-act-through-the-core): a single-file package's `program/`, a tree package's tree root —
-    /// the latter being exactly what some agents' own Windows launchers do by hand. Before
-    /// that rule the process inherited whatever directory the service manager left this Client in,
-    /// typically `/`: a default nobody chose. A kind that needs another directory still names one.
+    /// spawn resolves (CLT-plugins-act-through-the-core): a single-file package's `program/`, a
+    /// tree package's tree root — the latter being exactly what some agents' own Windows launchers
+    /// do by hand. Before that rule the process inherited whatever directory the service manager
+    /// left this Client in, typically `/`: a default nobody chose. A kind that needs another
+    /// directory still names one.
     pub working_dir: Option<PathBuf>,
     /// Directories the Managed Process **writes into**, created before every spawn.
     ///
@@ -58,10 +59,11 @@ pub struct ProcessSpec {
     /// outside `program/` precisely because a package swap replaces that whole.
     pub ensure_dirs: Vec<PathBuf>,
     /// Start the process as the leader of its own process group, so the bounded stop can signal
-    /// the **group** rather than one pid (CLT-plugins-act-through-the-core §32). A daemon that runs a worker of its
-    /// own, as an umbrella process does, otherwise leaves that worker orphaned and running when the
-    /// stop escalates to a kill, holding the very state directory and port the Supervisor manages.
-    /// Off by default: a process with no children of its own gains nothing from it.
+    /// the **group** rather than one pid (CLT-plugins-act-through-the-core §32). A daemon that runs
+    /// a worker of its own, as an umbrella process does, otherwise leaves that worker orphaned and
+    /// running when the stop escalates to a kill, holding the very state directory and port the
+    /// Supervisor manages. Off by default: a process with no children of its own gains nothing from
+    /// it.
     pub own_process_group: bool,
 }
 
@@ -272,8 +274,8 @@ fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     // Its own process group, so `stop` can signal the group and leave no worker behind
-    // (CLT-plugins-act-through-the-core). Unix-only: what Windows offers instead is a job object, which the stop
-    // there does not use yet.
+    // (CLT-plugins-act-through-the-core). Unix-only: what Windows offers instead is a job object,
+    // which the stop there does not use yet.
     #[cfg(unix)]
     if launch.own_process_group {
         command.process_group(0);
@@ -401,9 +403,10 @@ struct Parked {
 struct Supervision {
     /// The Managed Process, while one runs.
     child: Option<ManagedChild>,
-    /// Consecutive start failures, and when the current process started (PKG-signed-packages-and-delivery): together they
-    /// stop a program that keeps crashing from being restarted forever. A process that runs
-    /// stably clears the streak; a command (config, package, restart) resets it.
+    /// Consecutive start failures, and when the current process started
+    /// (PKG-signed-packages-and-delivery): together they stop a program that keeps crashing from
+    /// being restarted forever. A process that runs stably clears the streak; a command (config,
+    /// package, restart) resets it.
     policy: RestartPolicy,
     backoff: Backoff,
     waiting: Waiting,
@@ -551,7 +554,8 @@ impl InstallTarget {
         let (live, backup) = (self.live(), self.backup());
         // A rename never lands on an occupied name: Windows refuses it outright, and a directory
         // rename would nest rather than replace. This also clears any *retained* predecessor
-        // (PKG-signed-packages-and-delivery) and its marker — each Supervisor keeps only the immediately previous version.
+        // (PKG-signed-packages-and-delivery) and its marker — each Supervisor keeps only the
+        // immediately previous version.
         self.drop_backup();
         match std::fs::rename(&live, &backup) {
             Ok(()) => Ok(true),
@@ -562,9 +566,9 @@ impl InstallTarget {
 
     /// Unpacks the verified artifact **beside** what runs, without touching it.
     ///
-    /// Splitting this from [`commit`](Self::commit) is what buys the preflight of CLT-plugins-act-through-the-core §33: the
-    /// staged program can be proved to run *before* the running one is stopped, so a package that
-    /// could never have worked costs no downtime at all.
+    /// Splitting this from [`commit`](Self::commit) is what buys the preflight of
+    /// CLT-plugins-act-through-the-core §33: the staged program can be proved to run *before* the
+    /// running one is stopped, so a package that could never have worked costs no downtime at all.
     ///
     /// A tree is staged in a directory the process account's group reads, where a process account
     /// is registered, so the preflight it runs can reach it, and what is staged — every member of a
@@ -654,17 +658,19 @@ impl InstallTarget {
         Ok(())
     }
 
-    /// The marker beside a retained backup (PKG-signed-packages-and-delivery): a sibling file holding the Unix-seconds
-    /// deadline after which the backup may be swept. A file even for a tree, whose backup is a
-    /// directory, so a restart can find the deadline without opening the tree.
+    /// The marker beside a retained backup (PKG-signed-packages-and-delivery): a sibling file
+    /// holding the Unix-seconds deadline after which the backup may be swept. A file even for a
+    /// tree, whose backup is a directory, so a restart can find the deadline without opening the
+    /// tree.
     fn backup_marker(&self) -> PathBuf {
         let mut raw = self.backup().into_os_string();
         raw.push(".until");
         PathBuf::from(raw)
     }
 
-    /// Keeps the backup and records when it may be deleted (PKG-signed-packages-and-delivery). Persisted, so the deadline
-    /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-one-lifecycle).
+    /// Keeps the backup and records when it may be deleted (PKG-signed-packages-and-delivery).
+    /// Persisted, so the deadline survives a Client restart the way the self-update outcome marker
+    /// does (CLT-self-update-one-lifecycle).
     ///
     /// The marker is the Client's alone, `0600`, though it stands in `program/`, which the process
     /// account's group reads (CLT-service-accounts-sysusers-network §21).
@@ -682,10 +688,10 @@ impl InstallTarget {
         let _ = std::fs::remove_file(self.backup_marker());
     }
 
-    /// Deletes a retained backup whose deadline has passed (PKG-signed-packages-and-delivery). Best-effort; returns whether
-    /// it removed one. An unreadable or absent marker leaves an unretained backup alone — only a
-    /// backup this Runner deliberately retained carries a marker, and a marker whose value will not
-    /// parse is treated as expired rather than kept forever.
+    /// Deletes a retained backup whose deadline has passed (PKG-signed-packages-and-delivery).
+    /// Best-effort; returns whether it removed one. An unreadable or absent marker leaves an
+    /// unretained backup alone — only a backup this Runner deliberately retained carries a marker,
+    /// and a marker whose value will not parse is treated as expired rather than kept forever.
     fn sweep(&self, now_unix: u64) -> bool {
         let marker = self.backup_marker();
         let Ok(text) = std::fs::read_to_string(&marker) else {
@@ -733,7 +739,8 @@ pub struct Staged {
 /// The check is a start, because a start is the definition of "does this run here": it catches a
 /// library the host does not have and a libc too old for the build in one go, and the dynamic
 /// linker's own message — *"version `GLIBC_2.39' not found"* — is what the fleet gets told
-/// (CLT-plugins-act-through-the-core). Whatever is run must be cheap and must not touch state; `--version` is the shape.
+/// (CLT-plugins-act-through-the-core). Whatever is run must be cheap and must not touch state;
+/// `--version` is the shape.
 ///
 /// [`STAGED`] resolves to the staged tree's root wherever it appears — in an argument, in a value
 /// of the environment, in the working directory — so a tree carrying its own libraries, or a
@@ -754,7 +761,8 @@ pub struct Preflight {
 pub const STAGED: &str = "${staged}";
 
 /// The health status while `build` yields no process. It carries no reason of its own — the Runner
-/// does not know why — so a kind that does may add one on its way to the core (CLT-plugins-act-through-the-core).
+/// does not know why — so a kind that does may add one on its way to the core
+/// (CLT-plugins-act-through-the-core).
 pub const AWAITING_CONFIGURATION: &str = "awaiting configuration";
 
 /// The health status of a Supervisor whose program is not installed: before its first package,
@@ -803,24 +811,30 @@ pub struct Runner {
     pub endpoint_token: crate::platform::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
-    /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
+    /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on
+    /// start.
     pub apply_grace: Duration,
-    /// What an `ApplyPackage` swap replaces (PKG-signed-packages-and-delivery) — one file, or a whole tree (PKG-signed-packages-and-delivery).
-    /// `None` for a plugin with nothing swappable, which then reports a package `InstallFailed`.
+    /// What an `ApplyPackage` swap replaces (PKG-signed-packages-and-delivery) — one file, or a
+    /// whole tree (PKG-signed-packages-and-delivery). `None` for a plugin with nothing swappable,
+    /// which then reports a package `InstallFailed`.
     pub install: Option<InstallTarget>,
-    /// How long the version a successful update supersedes is kept before deletion (PKG-signed-packages-and-delivery), so
-    /// an operator has a fallback window. Zero deletes it on success.
+    /// How long the version a successful update supersedes is kept before deletion
+    /// (PKG-signed-packages-and-delivery), so an operator has a fallback window. Zero deletes it on
+    /// success.
     pub retain_previous: Duration,
-    /// Opens an encrypted `.7z` artifact (PKG-signed-packages-and-delivery); `None` when no key is configured.
+    /// Opens an encrypted `.7z` artifact (PKG-signed-packages-and-delivery); `None` when no key is
+    /// configured.
     pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// How to learn the Managed Process's own version, when the plugin knows how to ask.
     pub version_probe: Option<VersionProbe>,
-    /// How to prove a staged package runs before it replaces what does (CLT-plugins-act-through-the-core §33). `None` proves
-    /// nothing in advance: the swap is the first thing that finds out.
+    /// How to prove a staged package runs before it replaces what does
+    /// (CLT-plugins-act-through-the-core §33). `None` proves nothing in advance: the swap is the
+    /// first thing that finds out.
     pub preflight: Option<Preflight>,
-    /// The signal that makes the running process re-read its configuration in place (CLT-plugins-act-through-the-core);
-    /// `None` — the generic behaviour — applies a configuration by restarting. A reload that
-    /// fails, or a process that dies on it, falls back to the restart (`reload-or-restart`).
+    /// The signal that makes the running process re-read its configuration in place
+    /// (CLT-plugins-act-through-the-core); `None` — the generic behaviour — applies a configuration
+    /// by restarting. A reload that fails, or a process that dies on it, falls back to the restart
+    /// (`reload-or-restart`).
     pub reload_signal: Option<i32>,
     /// Who starts the Managed Process (CLT-service-accounts-sysusers-network).
     pub spawner: Spawner,
@@ -828,8 +842,8 @@ pub struct Runner {
     /// directories the Managed Process writes into and the preflight's staging belong to it
     /// (CLT-service-accounts-sysusers-network §21).
     pub process_account_group: Option<crate::supervisor::ports::ProcessAccountGroup>,
-    /// The Supervisor's own directory (CLT-plugins-act-through-the-core): beneath it, no link is followed on the way to a
-    /// directory the Managed Process writes into.
+    /// The Supervisor's own directory (CLT-plugins-act-through-the-core): beneath it, no link is
+    /// followed on the way to a directory the Managed Process writes into.
     pub supervisor_dir: PathBuf,
     pub events: EventSender,
     pub commands: mpsc::Receiver<ProcessCommand>,
@@ -921,7 +935,8 @@ impl Runner {
             parked: None,
         };
         // Clear any predecessor whose retention window already elapsed while the Client was down
-        // (PKG-signed-packages-and-delivery) — the deadline is wall-clock, so a restart is exactly when one may have passed.
+        // (PKG-signed-packages-and-delivery) — the deadline is wall-clock, so a restart is exactly
+        // when one may have passed.
         self.sweep_backup();
         // What runs today, before it runs: a Collector without the opampextension never reports
         // its own version, and one that is not configured yet never even starts.
@@ -967,7 +982,8 @@ impl Runner {
                         }
                         continue;
                     }
-                    // What a restart command started acknowledges nothing (CLT-plugins-act-through-the-core §5).
+                    // What a restart command started acknowledges nothing
+                    // (CLT-plugins-act-through-the-core §5).
                     stop(&mut s.child, self.stop_timeout, &self.name).await;
                     let started = tokio::select! {
                         started = self.spawn_if_due(&mut s.waiting) => started,
@@ -995,9 +1011,9 @@ impl Runner {
                             }
                             continue;
                         }
-                        // In place first (CLT-plugins-act-through-the-core): a kind that declared a reload keeps its
-                        // process — and its in-flight state — across the change; anything short
-                        // of a survived grace falls back to the restart below.
+                        // In place first (CLT-plugins-act-through-the-core): a kind that declared a
+                        // reload keeps its process — and its in-flight state — across the change;
+                        // anything short of a survived grace falls back to the restart below.
                         match self
                             .try_reload(&mut s.child, &mut shutdown)
                             .instrument(span.clone())
@@ -1043,12 +1059,13 @@ impl Runner {
                             self.discard(&superseded);
                         }
                         // Unpack beside what runs and prove it starts, *before* anything is
-                        // stopped (CLT-plugins-act-through-the-core): a package that could never have run costs no
-                        // downtime, and the reason it could not is the linker's own.
+                        // stopped (CLT-plugins-act-through-the-core): a package that could never
+                        // have run costs no downtime, and the reason it could not is the linker's
+                        // own.
                         //
-                        // The install's trace came with the command (CLT-client-measures): every phase below
-                        // runs inside it, so the download that started it and the rollback that may
-                        // end it are one trace across two tasks.
+                        // The install's trace came with the command (CLT-client-measures): every
+                        // phase below runs inside it, so the download that started it and the
+                        // rollback that may end it are one trace across two tasks.
                         let prepared = self.stage_and_check(&staged).instrument(span.clone()).await;
                         let _ = std::fs::remove_file(&staged);
                         let prepared = match prepared {
@@ -1078,10 +1095,11 @@ impl Runner {
                             break;
                         }
                     }
-                    // A respawn on the current files, and nothing more (CLT-plugins-act-through-the-core §5): it
-                    // acknowledges no configuration and swaps in no package that waits for the
-                    // second service. Unless it found the service away, the retry for what waits
-                    // is due at once (CLT-service-accounts-sysusers-network §17).
+                    // A respawn on the current files, and nothing more
+                    // (CLT-plugins-act-through-the-core §5): it acknowledges no configuration and
+                    // swaps in no package that waits for the second service. Unless it found the
+                    // service away, the retry for what waits is due at once
+                    // (CLT-service-accounts-sysusers-network §17).
                     Some(ProcessCommand::Restart) => {
                         self.measures.because(RestartCause::Command);
                         stop(&mut s.child, self.stop_timeout, &self.name).await;
@@ -1158,8 +1176,9 @@ impl Runner {
                         )))
                         .await;
                     // A process that had been up a while is ordinary supervision, not a start loop:
-                    // its exit clears the streak (PKG-signed-packages-and-delivery). One that keeps exiting quickly does not,
-                    // so it is held after a few tries rather than restarted forever.
+                    // its exit clears the streak (PKG-signed-packages-and-delivery). One that keeps
+                    // exiting quickly does not, so it is held after a few tries rather than
+                    // restarted forever.
                     s.policy.exited(Instant::now());
                     if self.respawn_or_hold(&mut s, &mut shutdown).await {
                         break;
@@ -1201,8 +1220,9 @@ impl Runner {
     }
 
     /// Unpacks the artifact beside what runs and — when the plugin said how — proves the staged
-    /// program starts. Nothing that runs is touched here; that is the whole point (CLT-plugins-act-through-the-core).
-    /// The `stage` phase of an install's trace (CLT-client-measures); the preflight below is its own child.
+    /// program starts. Nothing that runs is touched here; that is the whole point
+    /// (CLT-plugins-act-through-the-core). The `stage` phase of an install's trace
+    /// (CLT-client-measures); the preflight below is its own child.
     ///
     /// Beside the staged package: whether the preflight ran. One that did not reach the second
     /// service proves nothing either way, and the package waits for the service unchecked
@@ -1231,7 +1251,8 @@ impl Runner {
         }
     }
 
-    /// Runs the plugin's preflight on `staged`, where it has one (CLT-plugins-act-through-the-core §33).
+    /// Runs the plugin's preflight on `staged`, where it has one
+    /// (CLT-plugins-act-through-the-core §33).
     async fn check(&self, staged: &Staged) -> Preflighted {
         match &self.preflight {
             Some(preflight) => run_preflight(&self.spawner, &self.name, staged, preflight).await,
@@ -1246,8 +1267,9 @@ impl Runner {
         }
     }
 
-    /// Swaps a staged package in, starts it and gates it (PKG-signed-packages-and-delivery), and reports the outcome;
-    /// a package that fails is rolled back to its predecessor, which is started again.
+    /// Swaps a staged package in, starts it and gates it (PKG-signed-packages-and-delivery), and
+    /// reports the outcome; a package that fails is rolled back to its predecessor, which is
+    /// started again.
     ///
     /// Swapped in only once the second service is reached
     /// (CLT-service-accounts-sysusers-network §17): until then the
@@ -1342,7 +1364,8 @@ impl Runner {
                     result: Err(error),
                 })
                 .await;
-                // The package's start failed, and counts as a failed start (PKG-signed-packages-and-delivery §60):
+                // The package's start failed, and counts as a failed start
+                // (PKG-signed-packages-and-delivery §60):
                 // what runs now — the predecessor, rolled back, or a first install kept in place
                 // — is started again once, unless the streak holds it, and stays supervised
                 // exactly as after a failed ApplyConfig. That start, not the package's, decides
@@ -1428,12 +1451,12 @@ impl Runner {
     }
 
     /// Swaps the staged artifact over the binary, respawns, and health-gates on the apply grace,
-    /// rolling the binary back on failure (PKG-signed-packages-and-delivery). The process is already stopped. On success
-    /// `child` holds the running process; on failure the previous binary is restored (and the
-    /// caller respawns it). The second service was reached just before; where it has gone by the
-    /// start, or goes during the grace, the package is taken back out to its staged name and what
-    /// ran before is put back: it is [`Swapped::Parked`], neither installed nor failed
-    /// (CLT-service-accounts-sysusers-network §17).
+    /// rolling the binary back on failure (PKG-signed-packages-and-delivery). The process is
+    /// already stopped. On success `child` holds the running process; on failure the previous
+    /// binary is restored (and the caller respawns it). The second service was reached just before;
+    /// where it has gone by the start, or goes during the grace, the package is taken back out to
+    /// its staged name and what ran before is put back: it is [`Swapped::Parked`], neither
+    /// installed nor failed (CLT-service-accounts-sysusers-network §17).
     ///
     /// Everything here moves *files*: the old binary is renamed aside rather than read into
     /// memory, and the artifact is moved or streamed rather than loaded. A program can weigh
@@ -1535,15 +1558,15 @@ impl Runner {
         self.conclude(target, has_backup, outcome)
     }
 
-    /// Concludes a swap on its gate's `outcome` (PKG-signed-packages-and-delivery): rolls back to the predecessor after a
-    /// failure, keeps it for the retention window after a success.
+    /// Concludes a swap on its gate's `outcome` (PKG-signed-packages-and-delivery): rolls back to
+    /// the predecessor after a failure, keeps it for the retention window after a success.
     fn conclude(&self, target: &InstallTarget, has_backup: bool, outcome: GraceOutcome) -> Swapped {
         match (&outcome, has_backup) {
             // Roll back to what ran before, so the next respawn is the old, known one.
             (GraceOutcome::Failed(_), true) => {
-                // A phase of its own in the trace (CLT-client-measures): a rollback is the part of a failed
-                // install an operator most wants timed, and its own failure is the one that leaves
-                // a host with no program at all.
+                // A phase of its own in the trace (CLT-client-measures): a rollback is the part of
+                // a failed install an operator most wants timed, and its own failure is the one
+                // that leaves a host with no program at all.
                 let _rollback = tracing::info_span!("rollback").entered();
                 if let Err(e) = target.restore() {
                     warn!(supervisor = %self.name, error = %e, "cannot roll the program back");
@@ -1552,14 +1575,16 @@ impl Runner {
                 }
             }
             // No predecessor: a first install with nothing behind it. It is *not* rolled back
-            // (PKG-signed-packages-and-delivery) — the verified program stays in place, reported InstallFailed, so a first
-            // package that will not start does not empty `program/` and set the Server re-offering
-            // it in a loop. Discarding it here would make that loop turn.
+            // (PKG-signed-packages-and-delivery) — the verified program stays in place, reported
+            // InstallFailed, so a first package that will not start does not empty `program/` and
+            // set the Server re-offering it in a loop. Discarding it here would make that loop
+            // turn.
             (GraceOutcome::Failed(_), false) => {
                 warn!(supervisor = %self.name, "the first install would not start; kept in place, not rolled back (nothing to roll back to)");
             }
             // Applied: the predecessor is no longer what runs, but it is kept for the retention
-            // window (PKG-signed-packages-and-delivery) so an operator has a fallback, then swept once its deadline passes.
+            // window (PKG-signed-packages-and-delivery) so an operator has a fallback, then swept
+            // once its deadline passes.
             (_, true) => self.retain_backup(target),
             (_, false) => {}
         }
@@ -1581,13 +1606,14 @@ impl Runner {
 
     /// Takes in a program just started — by an apply, by the retry after the second service was
     /// not reached, or after a failed package — and, where a configuration is owed its
-    /// acknowledgement, gates it and settles it (CLT-plugins-act-through-the-core's health-gated acknowledgement): applying
-    /// means running on the new files and surviving the apply grace. A start that did not reach
-    /// the service leaves it owed (CLT-service-accounts-sysusers-network §17). Returns `true` when
-    /// shutdown was requested
+    /// acknowledgement, gates it and settles it (CLT-plugins-act-through-the-core's health-gated
+    /// acknowledgement): applying means running on the new files and surviving the apply grace. A
+    /// start that did not reach the service leaves it owed
+    /// (CLT-service-accounts-sysusers-network §17). Returns `true` when shutdown was requested
     /// meanwhile.
     ///
-    /// Only a program that ran and exited within the grace is started again (PKG-signed-packages-and-delivery §60):
+    /// Only a program that ran and exited within the grace is started again
+    /// (PKG-signed-packages-and-delivery §60):
     /// a start that did not happen — the program is not there, or cannot be executed — has
     /// already said why in its health, and starting the same files again would only say so once
     /// more.
@@ -1632,14 +1658,15 @@ impl Runner {
         let exited_in_grace = ran && result.is_err();
         self.settle(config, result).await;
         // Stay supervised: a flaky-but-valid configuration is retried with backoff — but not
-        // forever (PKG-signed-packages-and-delivery): a configuration that will not start is held after a few tries
-        // rather than spun on.
+        // forever (PKG-signed-packages-and-delivery): a configuration that will not start is held
+        // after a few tries rather than spun on.
         exited_in_grace && self.respawn_or_hold(s, shutdown).await
     }
 
-    /// Keeps the version a successful update superseded, or drops it now (PKG-signed-packages-and-delivery). With retention
-    /// off it is deleted at once; otherwise the backup stays and a marker records the deadline
-    /// `now + retain_previous`, swept once it passes.
+    /// Keeps the version a successful update superseded, or drops it now
+    /// (PKG-signed-packages-and-delivery). With retention off it is deleted at once; otherwise the
+    /// backup stays and a marker records the deadline `now + retain_previous`, swept once it
+    /// passes.
     fn retain_backup(&self, target: &InstallTarget) {
         if self.retain_previous.is_zero() {
             target.drop_backup();
@@ -1654,8 +1681,9 @@ impl Runner {
         );
     }
 
-    /// Deletes a retained predecessor whose deadline has passed (PKG-signed-packages-and-delivery). Called at startup and on
-    /// a periodic tick, so the window is honoured whether or not the Client restarts within it.
+    /// Deletes a retained predecessor whose deadline has passed (PKG-signed-packages-and-delivery).
+    /// Called at startup and on a periodic tick, so the window is honoured whether or not the
+    /// Client restarts within it.
     fn sweep_backup(&self) {
         if let Some(target) = &self.install {
             if target.sweep(now_unix()) {
@@ -1665,9 +1693,10 @@ impl Runner {
     }
 
     /// Respawns after a start failure — or, once the [`RestartPolicy`] says the process keeps
-    /// failing to stay up, **holds** it down instead of spinning (PKG-signed-packages-and-delivery). A held Supervisor
-    /// reports unhealthy and waits: the next configuration, package, or restart is a fresh chance
-    /// and resets the streak. Returns `true` when shutdown was requested mid-wait.
+    /// failing to stay up, **holds** it down instead of spinning
+    /// (PKG-signed-packages-and-delivery). A held Supervisor reports unhealthy and waits: the next
+    /// configuration, package, or restart is a fresh chance and resets the streak. Returns `true`
+    /// when shutdown was requested mid-wait.
     ///
     /// A start that finds the second service unreachable is no failed start: it is left to
     /// `waiting`, and the streak is not counted for it (CLT-service-accounts-sysusers-network §17).
@@ -1697,7 +1726,8 @@ impl Runner {
         }
     }
 
-    /// Holds the program down after `failures` failed starts in a row, and says so (PKG-signed-packages-and-delivery §60):
+    /// Holds the program down after `failures` failed starts in a row, and says so
+    /// (PKG-signed-packages-and-delivery §60):
     /// it is not started again until a new configuration, package, or restart. A
     /// configuration owed its acknowledgement — held after the package that was to be its start
     /// failed — is no longer waited for: no start comes to decide it, so it is `FAILED`
@@ -1721,9 +1751,9 @@ impl Runner {
     }
 
     /// The `gate` phase: the apply-grace health gate a configuration apply and a package swap
-    /// share (CLT-plugins-act-through-the-core). A freshly started process must survive `apply_grace` to count as applied;
-    /// exiting within it fails, and so does a process that never started. `child` is left holding
-    /// the running process on success.
+    /// share (CLT-plugins-act-through-the-core). A freshly started process must survive
+    /// `apply_grace` to count as applied; exiting within it fails, and so does a process that never
+    /// started. `child` is left holding the running process on success.
     #[instrument(name = "gate", skip_all, fields(supervisor = %self.name))]
     async fn gate(
         &self,
@@ -1776,10 +1806,10 @@ impl Runner {
         }
     }
 
-    /// The in-place apply (CLT-plugins-act-through-the-core): sends the declared reload signal to the running process,
-    /// which must then survive the apply grace — the same standard the restart path holds a
-    /// fresh process to, and the only outside-observable evidence a reload leaves. Everything
-    /// short of that is `NotApplied`, and the caller restarts on the new files instead
+    /// The in-place apply (CLT-plugins-act-through-the-core): sends the declared reload signal to
+    /// the running process, which must then survive the apply grace — the same standard the restart
+    /// path holds a fresh process to, and the only outside-observable evidence a reload leaves.
+    /// Everything short of that is `NotApplied`, and the caller restarts on the new files instead
     /// (`reload-or-restart`): no mechanism declared, nothing running to signal, a failed
     /// signal, or a death within the grace.
     #[instrument(name = "reload", skip_all, fields(supervisor = %self.name))]
@@ -1987,9 +2017,10 @@ impl Runner {
                 )));
             }
         }
-        // The program's own directory where nothing else was said (CLT-plugins-act-through-the-core). A bare relative
-        // name — which CLT-plugins-act-through-the-core's path rule does not produce — yields an empty parent, and an
-        // empty `current_dir` fails the spawn, so that case keeps inheriting as it did.
+        // The program's own directory where nothing else was said
+        // (CLT-plugins-act-through-the-core). A bare relative name — which
+        // CLT-plugins-act-through-the-core's path rule does not produce — yields an empty parent,
+        // and an empty `current_dir` fails the spawn, so that case keeps inheriting as it did.
         let derived = spec
             .program
             .parent()
@@ -2078,8 +2109,8 @@ fn why_unreached(error: &std::io::Error) -> &'static str {
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How often a running Supervisor re-checks whether a retained predecessor's window has passed
-/// (PKG-signed-packages-and-delivery). Coarse on purpose: the window is measured in hours to a day, and the startup sweep
-/// covers a Client that was down when a deadline elapsed.
+/// (PKG-signed-packages-and-delivery). Coarse on purpose: the window is measured in hours to a day,
+/// and the startup sweep covers a Client that was down when a deadline elapsed.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 
 /// Runs the probe's `<program> <args>` once and reports the Managed Process's version as a
@@ -2176,7 +2207,8 @@ async fn stop(child: &mut Option<ManagedChild>, timeout: Duration, name: &str) {
         }
         warn!(supervisor = %name, "process ignored SIGTERM; killing it");
         // The group too, so a worker the child spawned does not survive the escalation and go on
-        // holding what the Supervisor manages (CLT-plugins-act-through-the-core §32). `Child::kill` below only reaps the one.
+        // holding what the Supervisor manages (CLT-plugins-act-through-the-core §32). `Child::kill`
+        // below only reaps the one.
         let _ = c.signal(libc::SIGKILL, true).await;
     }
     #[cfg(not(unix))]
@@ -2348,17 +2380,17 @@ enum GraceOutcome {
 /// leaves a half-written program where one is about to be started.
 ///
 /// A raw artifact is **moved** rather than copied when it can be: the download is staged in the
-/// same Supervisor directory the program lives in (CLT-plugins-act-through-the-core), so the two are normally on one
-/// filesystem and the install costs a metadata update instead of a second full write of several
-/// hundred megabytes. The move consumes the artifact — the caller's cleanup of it is best-effort
-/// for exactly this reason. A rename across filesystems fails, and so does one out of a staging
-/// directory an operator has put elsewhere; either way the stream below is the fallback, and the
-/// error that matters is reported from there rather than from the attempt.
+/// same Supervisor directory the program lives in (CLT-plugins-act-through-the-core), so the two
+/// are normally on one filesystem and the install costs a metadata update instead of a second full
+/// write of several hundred megabytes. The move consumes the artifact — the caller's cleanup of it
+/// is best-effort for exactly this reason. A rename across filesystems fails, and so does one out
+/// of a staging directory an operator has put elsewhere; either way the stream below is the
+/// fallback, and the error that matters is reported from there rather than from the attempt.
 ///
-/// The artifact may be the program or an archive holding it (PKG-signed-packages-and-delivery). An archive is opened here,
-/// where the binary's name is known, and the member of that name — or at the place `member` names,
-/// where the kind knows it (PKG-signed-packages-and-delivery §55) — is what gets
-/// installed — nothing
+/// The artifact may be the program or an archive holding it (PKG-signed-packages-and-delivery). An
+/// archive is opened here, where the binary's name is known, and the member of that name — or at
+/// the place `member` names, where the kind knows it (PKG-signed-packages-and-delivery §55) — is
+/// what gets installed — nothing
 /// upstream of this ever repacked the artifact, which is why the hash an Agent verified is the one
 /// its author published. Unpacking always writes; only the raw case can be a move.
 fn stage_executable(
@@ -2397,7 +2429,8 @@ fn stage_executable(
     Ok(temp)
 }
 
-/// Unpacks a package that is a whole directory tree into `<root>/tree` (PKG-signed-packages-and-delivery).
+/// Unpacks a package that is a whole directory tree into `<root>/tree`
+/// (PKG-signed-packages-and-delivery).
 ///
 /// The tree is built in a staging directory first and moved into place by one rename, so the live
 /// name is either the old tree or the new one and never a half-written mixture. The live name is
@@ -2570,8 +2603,8 @@ pub(crate) fn now_ns() -> u64 {
         .unwrap_or(0)
 }
 
-/// Wall-clock seconds since the Unix epoch — what a retention deadline (PKG-signed-packages-and-delivery) is written and
-/// compared in, so it survives a Client restart.
+/// Wall-clock seconds since the Unix epoch — what a retention deadline
+/// (PKG-signed-packages-and-delivery) is written and compared in, so it survives a Client restart.
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -3715,10 +3748,10 @@ mod tests {
         assert_eq!(find_semver("no version at all"), None);
     }
 
-    /// CLT-plugins-act-through-the-core stages the download in the same directory the program lives in, so installing a
-    /// raw artifact is a move and not a second full write of several hundred megabytes. What makes
-    /// that observable is *why* the artifact is gone: it became the program, rather than being
-    /// copied and deleted.
+    /// CLT-plugins-act-through-the-core stages the download in the same directory the program lives
+    /// in, so installing a raw artifact is a move and not a second full write of several hundred
+    /// megabytes. What makes that observable is *why* the artifact is gone: it became the program,
+    /// rather than being copied and deleted.
     ///
     /// The mode assertion is the one this could genuinely break, and it is Unix's alone. A written
     /// file gets its permissions from the process umask and was always chmod'ed afterwards; a moved
@@ -3861,8 +3894,8 @@ mod tests {
         );
     }
 
-    /// PKG-signed-packages-and-delivery: a retained predecessor is swept only once its deadline passes, never before, and
-    /// the marker goes with it.
+    /// PKG-signed-packages-and-delivery: a retained predecessor is swept only once its deadline
+    /// passes, never before, and the marker goes with it.
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_retained_backup_is_swept_only_after_its_deadline() {
@@ -3887,7 +3920,8 @@ mod tests {
     }
 
     /// A package taken back out whose predecessor cannot be put back — here it is gone — is put
-    /// back itself, a file and a tree alike: `program/` is never left empty (PKG-signed-packages-and-delivery §59).
+    /// back itself, a file and a tree alike: `program/` is never left empty
+    /// (PKG-signed-packages-and-delivery §59).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_package_taken_back_whose_predecessor_cannot_be_put_back_stays_live() {

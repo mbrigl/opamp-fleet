@@ -1,14 +1,15 @@
-//! What `service-manager` leaves undone on Windows: the recovery actions that make CLT-installed-service-and-layout's
-//! "restart on failure" true there as well, the display name of CLT-installed-service-and-layout, and the logon account
-//! of CLT-service-accounts-sysusers-network.
+//! What `service-manager` leaves undone on Windows: the recovery actions that make
+//! CLT-installed-service-and-layout's "restart on failure" true there as well, the display name of
+//! CLT-installed-service-and-layout, and the logon account of
+//! CLT-service-accounts-sysusers-network.
 //!
 //! On systemd and launchd the restart policy handed to `service-manager` is written straight into
 //! the unit (`Restart=on-failure`) or the plist (`KeepAlive{SuccessfulExit:false}`). Its Windows
 //! backend is the `sc.exe` wrapper, whose `install` matches on the policy **only to log a
 //! warning** — *"sc.exe does not support automatic restart policies through 'sc create'; service
 //! '…' will not restart automatically"* — and registers no recovery actions at all. A Windows
-//! Client therefore never came back from any failure, which contradicts CLT-installed-service-and-layout on one of its
-//! three platforms.
+//! Client therefore never came back from any failure, which contradicts
+//! CLT-installed-service-and-layout on one of its three platforms.
 //!
 //! Two calls close that, both on the `windows-service` crate already used for the SCM runtime
 //! shim, so nothing new is depended on:
@@ -23,14 +24,15 @@
 //!    restarted. The flag is false by default.
 //!
 //! The display name is the third gap. The backend's `sc create` sets `displayname=` to the service
-//! name, so the Windows services list would read `supervisor` where CLT-installed-service-and-layout promised
-//! the product's display name — a promise never actually kept. It is set afterwards with
-//! `sc.exe config`, deliberately **not** with the crate's `Service::change_config`: that call maps
-//! onto `ChangeServiceConfigW` with every field supplied from a `ServiceInfo`, so setting one field
-//! means restating the executable path, the launch arguments, the start type and the account
-//! exactly as registered — and getting any of them wrong rewrites the registration rather than the
-//! name. `sc config` changes the one field it is given and leaves the rest alone. This is also how
-//! the service was created: the backend is the `sc.exe` wrapper.
+//! name, so the Windows services list would read `supervisor` where
+//! CLT-installed-service-and-layout promised the product's display name — a promise never actually
+//! kept. It is set afterwards with `sc.exe config`, deliberately **not** with the crate's
+//! `Service::change_config`: that call maps onto `ChangeServiceConfigW` with every field supplied
+//! from a `ServiceInfo`, so setting one field means restating the executable path, the launch
+//! arguments, the start type and the account exactly as registered — and getting any of them wrong
+//! rewrites the registration rather than the name. `sc config` changes the one field it is given
+//! and leaves the rest alone. This is also how the service was created: the backend is the `sc.exe`
+//! wrapper.
 //!
 //! The **description** is a fourth, and is not the display name under another word: the services
 //! list has a Description column of its own, nothing that registers the service fills it, and a
@@ -127,9 +129,10 @@ pub fn configure(
             format!("cannot enable recovery on reported failures for {service_name}: {e}")
         })?;
 
-    // The name the services list shows (CLT-installed-service-and-layout). `sc.exe` wants `displayname=` with the space
-    // **after** the equals sign: the token is the option and the *next* argument is its value, so
-    // `displayname=x` as one word is parsed as an option nobody knows and silently changes nothing.
+    // The name the services list shows (CLT-installed-service-and-layout). `sc.exe` wants
+    // `displayname=` with the space **after** the equals sign: the token is the option and the
+    // *next* argument is its value, so `displayname=x` as one word is parsed as an option nobody
+    // knows and silently changes nothing.
     sc(
         &["config", service_name, "displayname="],
         display_name,

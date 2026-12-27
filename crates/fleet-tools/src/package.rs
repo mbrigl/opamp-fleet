@@ -2,10 +2,11 @@
 //! (PKG-signed-packages-and-delivery, OPS-operator-program-fleetctl).
 //!
 //! Package signatures are **raw Ed25519** over a statement of what the artifact is — its Agent
-//! type, its version and its SHA-256 (`fleet_core::package::statement`, PKG-signed-packages-and-delivery) — verified by
-//! the Client with the `ring` provider. A signature therefore holds only for the type and version
-//! it was made for. This tool produces exactly that format — a
-//! `keygen`/`sign` counterpart to the Client's verify. `pack` is the same idea one step earlier:
+//! type, its version and its SHA-256 (`fleet_core::package::statement`,
+//! PKG-signed-packages-and-delivery) — verified by the Client with the `ring` provider. A signature
+//! therefore holds only for the type and version it was made for. This tool produces exactly that
+//! format — a `keygen`/`sign` counterpart to the Client's verify. `pack` is the same idea one step
+//! earlier:
 //! it writes container formats [`hivevm_archive`] can open, with the member named the way the
 //! Supervisor will look for it, and its tests open what it wrote with that same module.
 //!
@@ -20,11 +21,12 @@
 //! opamp-fleetctl package keygen --out fleet-signing.pk8   # prints the public key (hex) to stdout
 //! # put that hex in the Client's `[packages] verification_key` (and, optionally, the Server's)
 //! sha=$(opamp-fleetctl package pack --out promtail-3.0.0.tar.gz ./promtail)
-//! sig=$(opamp-fleetctl package sign --key fleet-signing.pk8 --agent-type promtail --version 3.0.0 \
-//!       promtail-3.0.0.tar.gz)
+//! sig=$(opamp-fleetctl package sign --key fleet-signing.pk8 \
+//!       --agent-type promtail --version 3.0.0 promtail-3.0.0.tar.gz)
 //! curl -X PUT "https://<server>:4321/api/v1/packages/promtail/3.0.0/entries/linux/amd64" \
 //!      --data-binary @promtail-3.0.0.tar.gz
-//! curl -X PUT "https://<server>:4321/api/v1/packages/promtail/3.0.0/entries/linux/amd64/signature" \
+//! curl -X PUT \
+//!      "https://<server>:4321/api/v1/packages/promtail/3.0.0/entries/linux/amd64/signature" \
 //!      -H 'content-type: application/json' --data "{\"signature\": \"$sig\"}"
 //! ```
 //!
@@ -39,12 +41,15 @@
 //!       --agent-type promtail --version 3.0.0 promtail-3.0.0.tar.gz
 //! ```
 //!
-//! Keeping every build below a version off the fleet — a signed floor (PKG-versions-high-water-mark-floor):
+//! Keeping every build below a version off the fleet — a signed floor
+//! (PKG-versions-high-water-mark-floor):
 //!
 //! ```text
-//! sig=$(opamp-fleetctl package floor --key fleet-signing.pk8 --agent-type promtail --version 3.0.0)
+//! sig=$(opamp-fleetctl package floor --key fleet-signing.pk8 \
+//!       --agent-type promtail --version 3.0.0)
 //! curl -X PUT "https://<server>:4321/api/v1/package-floors/promtail" \
-//!      -H 'content-type: application/json' --data "{\"version\": \"3.0.0\", \"signature\": \"$sig\"}"
+//!      -H 'content-type: application/json' \
+//!      --data "{\"version\": \"3.0.0\", \"signature\": \"$sig\"}"
 //! ```
 //!
 //! With `--ml-dsa-key fleet-signing-ml-dsa.seed`, `floor` prints the ML-DSA-65 signature on a
@@ -90,8 +95,9 @@ pub enum Command {
         ml_dsa: bool,
     },
     /// Sign an artifact and print the signature (hex) — the value of that Package entry's signature
-    /// (PKG-signed-packages-and-delivery). Or, with --signing-info, sign every entry of a Package's signing file from the
-    /// UI and write the signatures into it (PKG-signed-packages-and-delivery).
+    /// (PKG-signed-packages-and-delivery). Or, with --signing-info, sign every entry of a Package's
+    /// signing file from the UI and write the signatures into it
+    /// (PKG-signed-packages-and-delivery).
     Sign {
         /// The PKCS#8 private key from `keygen`.
         #[arg(long)]
@@ -123,8 +129,8 @@ pub enum Command {
         ml_dsa_key: Option<PathBuf>,
     },
     /// Sign a floor and print the signature (hex): below `--version`, no Client takes a package of
-    /// `--agent-type` any more, its own update included (PKG-versions-high-water-mark-floor). Store it on the Server with
-    /// `PUT /api/v1/package-floors/{agent_type}`.
+    /// `--agent-type` any more, its own update included (PKG-versions-high-water-mark-floor). Store
+    /// it on the Server with `PUT /api/v1/package-floors/{agent_type}`.
     Floor {
         /// The PKCS#8 private key from `keygen`.
         #[arg(long)]
@@ -156,10 +162,10 @@ pub enum Command {
     /// the names already agree; `--program-name` is for when they do not.
     ///
     /// Two of the three containers the Client can open are produced. There is deliberately no
-    /// `zip`: the Client reads one (PKG-signed-packages-and-delivery §62) so that a build published as a zip travels as
-    /// published, which is the opposite of a reason to *write* one here — a zip carries no Unix
-    /// modes, and packing an artifact into it would be choosing the one container that cannot say
-    /// the program is executable.
+    /// `zip`: the Client reads one (PKG-signed-packages-and-delivery §62) so that a build published
+    /// as a zip travels as published, which is the opposite of a reason to *write* one here — a zip
+    /// carries no Unix modes, and packing an artifact into it would be choosing the one container
+    /// that cannot say the program is executable.
     Pack {
         /// The program to pack — one file, since exactly one member is ever installed.
         program: PathBuf,
@@ -199,8 +205,8 @@ pub enum Format {
 }
 
 /// The Client's own unpacker, used by `pack` and by this binary's tests rather than restated in
-/// them. What `pack` has to get right is not "is this a valid archive" but "does *this* code open it
-/// and find the member" — a container the Client cannot open would be discovered on a host, at
+/// them. What `pack` has to get right is not "is this a valid archive" but "does *this* code open
+/// it and find the member" — a container the Client cannot open would be discovered on a host, at
 /// rollout time, as a failed install on every matched Agent. So `pack` reads back each `.7z` it
 /// writes before it prints the SHA-256, and the tests open every container it writes.
 use hivevm_archive as archive;
@@ -564,10 +570,10 @@ pub(crate) fn sha256_file(path: &Path) -> Result<Vec<u8>, String> {
     Ok(hasher.finalize().to_vec())
 }
 
-/// A new package signing key (PKG-signed-packages-and-delivery): the private key as PKCS#8 DER, and its public half in
-/// hex, the form `[packages] verification_key` takes. `keygen` and `pki init` make it alike. The
-/// private key is wiped when it is dropped; the `ring` document it is copied from is not
-/// (SEC-client-secrets-kept-close).
+/// A new package signing key (PKG-signed-packages-and-delivery): the private key as PKCS#8 DER, and
+/// its public half in hex, the form `[packages] verification_key` takes. `keygen` and `pki init`
+/// make it alike. The private key is wiped when it is dropped; the `ring` document it is copied
+/// from is not (SEC-client-secrets-kept-close).
 ///
 /// # Errors
 /// Returns the message to print when no key can be made.
@@ -711,8 +717,9 @@ pub(crate) fn ml_dsa_sign(key: &MlDsaKey, statement: &[u8]) -> Result<String, St
         .map_err(|_| "cannot make the ML-DSA-65 signature".to_string())
 }
 
-/// Refuses a Package version that is not SemVer (PKG-versions-high-water-mark-floor §2 and §4), naming it — the
-/// predicate the Server and the Client ask too, so what is signed here is what they take.
+/// Refuses a Package version that is not SemVer (PKG-versions-high-water-mark-floor §2 and §4),
+/// naming it — the predicate the Server and the Client ask too, so what is signed here is what they
+/// take.
 ///
 /// # Errors
 /// Returns the message to print when `version` is not SemVer.
@@ -729,8 +736,9 @@ pub(crate) fn require_semver(version: &str) -> Result<(), String> {
 }
 
 /// The signature, hex, over the floor statement of `agent_type` at `version`
-/// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version that is not SemVer is
-/// refused before the key is read, as `sign` refuses it (PKG-versions-high-water-mark-floor §4).
+/// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version that
+/// is not SemVer is refused before the key is read, as `sign` refuses it
+/// (PKG-versions-high-water-mark-floor §4).
 #[cfg(test)]
 fn floor_signature(key: &Path, agent_type: &str, version: &str) -> Result<String, String> {
     floor_signatures(key, None, agent_type, version).map(|(signature, _)| signature)
@@ -935,8 +943,8 @@ mod tests {
         );
     }
 
-    /// Encryption is the whole reason PKG-signed-packages-and-delivery admits `.7z`: the artifact stays unreadable
-    /// wherever it is stored, and the key never reaches the Server.
+    /// Encryption is the whole reason PKG-signed-packages-and-delivery admits `.7z`: the artifact
+    /// stays unreadable wherever it is stored, and the key never reaches the Server.
     #[test]
     fn a_packed_7z_opens_with_the_archive_key_and_not_without_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1075,10 +1083,11 @@ mod tests {
     }
 
     /// An operator who unpacks a published artifact by hand must get a file that runs — the release
-    /// ships `.tar.gz` (OPS-releases-glibc-floor-installers), and `.7z` stays the container an artifact may be encrypted in
-    /// (PKG-signed-packages-and-delivery). Both therefore carry an executable mode of their own — the tar in its header,
-    /// the 7z in 7-Zip's Unix-attribute convention — rather than relying on the Client, which sets
-    /// the mode itself but only on the path where *it* installs the package.
+    /// ships `.tar.gz` (OPS-releases-glibc-floor-installers), and `.7z` stays the container an
+    /// artifact may be encrypted in (PKG-signed-packages-and-delivery). Both therefore carry an
+    /// executable mode of their own — the tar in its header, the 7z in 7-Zip's Unix-attribute
+    /// convention — rather than relying on the Client, which sets the mode itself but only on the
+    /// path where *it* installs the package.
     #[test]
     #[cfg(unix)]
     fn a_packed_program_is_executable_when_it_is_unpacked_by_hand() {
@@ -1193,8 +1202,8 @@ mod tests {
         assert!(pack(&source, &artifact, Format::TarGz, None, Some("s3cret")).is_err());
     }
 
-    /// A package delivers exactly one program (PKG-signed-packages-and-delivery), so a directory is refused where the
-    /// operator can still see why — not on every host at rollout time.
+    /// A package delivers exactly one program (PKG-signed-packages-and-delivery), so a directory is
+    /// refused where the operator can still see why — not on every host at rollout time.
     #[test]
     fn packing_something_that_is_not_a_file_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

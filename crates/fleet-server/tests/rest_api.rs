@@ -1,6 +1,7 @@
-//! The REST API v1 as the integration contract (SRV-configurations-compose-one-map, SRV-deployments-and-pinned-rollouts): Configuration CRUD, the
-//! Deployments that hold and release Configurations, loud rejection of invalid input, and the
-//! OpenAPI document any portal generates a client from.
+//! The REST API v1 as the integration contract (SRV-configurations-compose-one-map,
+//! SRV-deployments-and-pinned-rollouts): Configuration CRUD, the Deployments that hold and release
+//! Configurations, loud rejection of invalid input, and the OpenAPI document any portal generates a
+//! client from.
 
 mod support;
 
@@ -88,8 +89,8 @@ async fn configurations_crud_round_trips() {
     assert_eq!(gone.status(), 404);
 }
 
-/// SRV-configurations-compose-one-map: `role` is optional on the way in and absent on the way out when unset, so every
-/// stored Configuration and every generated client keeps working unchanged.
+/// SRV-configurations-compose-one-map: `role` is optional on the way in and absent on the way out
+/// when unset, so every stored Configuration and every generated client keeps working unchanged.
 /// Verifies: SRV-configurations-compose-one-map
 #[tokio::test]
 async fn a_configuration_carries_an_optional_role() {
@@ -155,8 +156,9 @@ async fn a_configuration_carries_an_optional_role() {
     assert_eq!(stored["role"], "some-agents-own-word");
 }
 
-/// A Configuration has no Selector (SRV-deployments-and-pinned-rollouts §2 and §23): a `PUT` naming one is `400` and says the
-/// Deployment is where to aim, and the Configuration's own rollout route is gone (`404`).
+/// A Configuration has no Selector (SRV-deployments-and-pinned-rollouts §2 and §23): a `PUT` naming
+/// one is `400` and says the Deployment is where to aim, and the Configuration's own rollout route
+/// is gone (`404`).
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_configuration_takes_no_selector_and_has_no_rollout_of_its_own() {
@@ -341,9 +343,9 @@ async fn a_configuration_waits_until_it_is_rolled_out() {
     assert_eq!(missing.status(), 404);
 }
 
-/// SRV-deployments-and-pinned-rollouts §10: an Agent that appears after the rollout act waits — it surfaces as pending
-/// and receives nothing until an act of its own. The Deployment's act must be repeated (or the
-/// per-Agent one pressed) for latecomers.
+/// SRV-deployments-and-pinned-rollouts §10: an Agent that appears after the rollout act waits — it
+/// surfaces as pending and receives nothing until an act of its own. The Deployment's act must be
+/// repeated (or the per-Agent one pressed) for latecomers.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn an_agent_that_appears_later_waits() {
@@ -401,8 +403,8 @@ async fn an_agent_that_appears_later_waits() {
     assert_eq!(view["assigned_configurations"][0], "fleet");
 }
 
-/// SRV-deployments-and-pinned-rollouts §4 over the wire: of the Configurations a Deployment holds, one stating an
-/// Agent type reaches only Agents reporting that `service.name`.
+/// SRV-deployments-and-pinned-rollouts §4 over the wire: of the Configurations a Deployment holds,
+/// one stating an Agent type reaches only Agents reporting that `service.name`.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_typed_configuration_reaches_only_agents_of_its_type() {
@@ -446,9 +448,9 @@ async fn a_typed_configuration_reaches_only_agents_of_its_type() {
     );
 }
 
-/// Nothing an assignment pins can be deleted (SRV-deployments-and-pinned-rollouts §12): a pinned Configuration and a
-/// pinned Deployment answer `409` saying how many Agents pin them. After a press without the
-/// Configuration it is deleted, and it leaves every Deployment that held it.
+/// Nothing an assignment pins can be deleted (SRV-deployments-and-pinned-rollouts §12): a pinned
+/// Configuration and a pinned Deployment answer `409` saying how many Agents pin them. After a
+/// press without the Configuration it is deleted, and it leaves every Deployment that held it.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_pinned_configuration_or_deployment_is_not_deleted() {
@@ -527,7 +529,8 @@ async fn a_pinned_configuration_or_deployment_is_not_deleted() {
     assert_eq!(canary["configurations"], serde_json::json!([]));
 }
 
-/// The per-Agent act on an Agent no Deployment claims, or two claim, is `409` (SRV-deployments-and-pinned-rollouts §9).
+/// The per-Agent act on an Agent no Deployment claims, or two claim, is `409`
+/// (SRV-deployments-and-pinned-rollouts §9).
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_per_agent_act_without_one_claiming_deployment_is_a_conflict() {
@@ -598,8 +601,8 @@ async fn invalid_configurations_are_rejected_loudly() {
     }
 }
 
-/// A Configuration is written for one Agent type (SRV-deployments-and-pinned-rollouts §2): a `PUT` without
-/// `service_name`, or with an empty one, is `400` naming the field, and nothing is stored.
+/// A Configuration is written for one Agent type (SRV-deployments-and-pinned-rollouts §2): a `PUT`
+/// without `service_name`, or with an empty one, is `400` naming the field, and nothing is stored.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_configuration_without_an_agent_type_is_refused() {
@@ -654,9 +657,9 @@ fn urlencoding(s: &str) -> String {
 }
 
 /// Every mutating act on the Operator plane is recorded before it runs and answers `503` when it
-/// cannot be (SEC-audit-records-chained §1 and §5): every `POST`, `PUT`, `PATCH` and `DELETE` of the
-/// document names that answer as the Server gives it, plain text with a `Retry-After`, so a client
-/// generated from it knows it.
+/// cannot be (SEC-audit-records-chained §1 and §5): every `POST`, `PUT`, `PATCH` and `DELETE` of
+/// the document names that answer as the Server gives it, plain text with a `Retry-After`, so a
+/// client generated from it knows it.
 /// Verifies: SEC-audit-records-chained, SRV-configurations-compose-one-map
 #[tokio::test]
 async fn every_mutating_operation_of_the_document_names_its_503() {
@@ -691,7 +694,8 @@ async fn every_mutating_operation_of_the_document_names_its_503() {
     assert!(silent.is_empty(), "no 503 as answered named by: {silent:?}");
 }
 
-/// Verifies: SRV-configurations-compose-one-map, PKG-signed-packages-and-delivery, SRV-deployments-and-pinned-rollouts, PKG-versions-high-water-mark-floor, G-5
+/// Verifies: SRV-configurations-compose-one-map, PKG-signed-packages-and-delivery
+/// Verifies: SRV-deployments-and-pinned-rollouts, PKG-versions-high-water-mark-floor, G-5
 #[tokio::test]
 async fn the_openapi_document_describes_the_contract() {
     let server = spawn().await;
@@ -712,7 +716,8 @@ async fn the_openapi_document_describes_the_contract() {
     let paths = document["paths"].as_object().expect("paths");
     assert!(paths.contains_key("/api/v1/agents"));
     // OpenAPI 3.1 requires a description on every response, and a generator may refuse a
-    // document without one; utoipa writes none for a response that does not state it (SRV-configurations-compose-one-map).
+    // document without one; utoipa writes none for a response that does not state it
+    // (SRV-configurations-compose-one-map).
     let silent: Vec<String> = paths
         .iter()
         .flat_map(|(path, operations)| {
@@ -736,9 +741,9 @@ async fn the_openapi_document_describes_the_contract() {
         silent.is_empty(),
         "responses without a description: {silent:?}"
     );
-    // Deployments, entry signatures and floors are part of the contract (PKG-signed-packages-and-delivery,
-    // PKG-versions-high-water-mark-floor) — a portal generates against this document, and a route it cannot see is a route
-    // it cannot call.
+    // Deployments, entry signatures and floors are part of the contract
+    // (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor) — a portal generates
+    // against this document, and a route it cannot see is a route it cannot call.
     for route in [
         "/api/v1/deployments",
         "/api/v1/deployments/{name}",
@@ -751,15 +756,17 @@ async fn the_openapi_document_describes_the_contract() {
     ] {
         assert!(paths.contains_key(route), "{route} is described");
     }
-    // A signature lives on the entry, and every artifact is uploaded (PKG-signed-packages-and-delivery §12): the
-    // Deployment signature routes and the entry's source route are not in the contract.
+    // A signature lives on the entry, and every artifact is uploaded
+    // (PKG-signed-packages-and-delivery §12): the Deployment signature routes and the entry's
+    // source route are not in the contract.
     for gone in [
         "/api/v1/deployments/{name}/signatures/{agent_type}/{version}/{os}/{arch}",
         "/api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/source",
     ] {
         assert!(!paths.contains_key(gone), "{gone} is still described");
     }
-    // And the retired package paths are gone rather than lingering as a promise (PKG-signed-packages-and-delivery).
+    // And the retired package paths are gone rather than lingering as a promise
+    // (PKG-signed-packages-and-delivery).
     assert!(
         !paths
             .keys()
@@ -767,8 +774,9 @@ async fn the_openapi_document_describes_the_contract() {
         "no package route still carries a name segment: {:?}",
         paths.keys().collect::<Vec<_>>()
     );
-    // Forgetting an Agent is part of the contract a portal generates against (SRV-fleet-record-agents-hosts), and the
-    // description is where the "reaches no host" caveat has to be readable.
+    // Forgetting an Agent is part of the contract a portal generates against
+    // (SRV-fleet-record-agents-hosts), and the description is where the "reaches no host" caveat
+    // has to be readable.
     let forget = &paths["/api/v1/agents/{instance_uid}"]["delete"];
     assert!(forget.is_object(), "DELETE on an Agent is described");
     assert!(
@@ -877,8 +885,9 @@ async fn configurations_survive_a_server_restart() {
     assert_eq!(restored[0].saved.body, "receivers: {}\n");
 }
 
-/// SRV-fleet-record-agents-hosts. The gate, over the wire: an Agent that just reported is doing its job, and forgetting
-/// it would have its configuration offered again — which restarts a Managed Process.
+/// SRV-fleet-record-agents-hosts. The gate, over the wire: an Agent that just reported is doing its
+/// job, and forgetting it would have its configuration offered again — which restarts a Managed
+/// Process.
 /// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn forgetting_an_agent_that_is_still_reporting_is_refused() {
@@ -908,9 +917,9 @@ async fn forgetting_an_agent_that_is_still_reporting_is_refused() {
     );
 }
 
-/// SRV-fleet-record-agents-hosts §10 and §11: forgetting drops the record and reaches no host, so a Client that is
-/// still running simply comes back — and the Server, which now knows nothing about it, asks for
-/// full state exactly as it does for any Agent it has never seen.
+/// SRV-fleet-record-agents-hosts §10 and §11: forgetting drops the record and reaches no host, so a
+/// Client that is still running simply comes back — and the Server, which now knows nothing about
+/// it, asks for full state exactly as it does for any Agent it has never seen.
 // Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn a_silent_agent_is_forgotten_and_returns_as_a_stranger() {
@@ -1497,9 +1506,10 @@ async fn report(
         .expect("decode")
 }
 
-/// SRV-fleet-record-agents-hosts, and the whole point of it: a rollout ring becomes a Server-side decision. The Agent
-/// reports nothing about `rollout`, so before the label the canary Deployment cannot claim it —
-/// and moving it into the ring is one API call rather than an edit and a restart on that host.
+/// SRV-fleet-record-agents-hosts, and the whole point of it: a rollout ring becomes a Server-side
+/// decision. The Agent reports nothing about `rollout`, so before the label the canary Deployment
+/// cannot claim it — and moving it into the ring is one API call rather than an edit and a restart
+/// on that host.
 /// Verifies: SRV-fleet-record-agents-hosts, SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_label_moves_an_agent_into_a_rollout_ring() {
@@ -1509,7 +1519,8 @@ async fn a_label_moves_an_agent_into_a_rollout_ring() {
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
     // A Deployment aimed at the canary ring, holding a Configuration. Nothing reports `rollout`,
-    // so it proposes itself to nobody — and even a match only proposes (SRV-deployments-and-pinned-rollouts).
+    // so it proposes itself to nobody — and even a match only proposes
+    // (SRV-deployments-and-pinned-rollouts).
     save_configuration(server.rest_addr, "canary", "receivers: {}", "").await;
     deploy(
         server.rest_addr,
@@ -1555,8 +1566,9 @@ async fn a_label_moves_an_agent_into_a_rollout_ring() {
         .is_empty());
 }
 
-/// The crux (SRV-fleet-record-agents-hosts §20): reported attributes decide which artifact fits a machine, so a
-/// label may not restate one. Refused where it is written, naming the key — not quietly ignored.
+/// The crux (SRV-fleet-record-agents-hosts §20): reported attributes decide which artifact fits a
+/// machine, so a label may not restate one. Refused where it is written, naming the key — not
+/// quietly ignored.
 // Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn a_label_may_not_restate_what_the_agent_reports() {
@@ -1565,7 +1577,8 @@ async fn a_label_may_not_restate_what_the_agent_reports() {
     let uid = hivevm_opamp::uid::InstanceUid::default();
     report(&client, server.addr, &support::full_report(&uid, "host", 1)).await;
 
-    // `os.type` is reported by this Agent and chooses which artifact it is offered (PKG-signed-packages-and-delivery).
+    // `os.type` is reported by this Agent and chooses which artifact it is offered
+    // (PKG-signed-packages-and-delivery).
     let refused = set_labels(
         &client,
         server.rest_addr,
@@ -1700,8 +1713,8 @@ async fn the_view_carries_the_held_configuration_and_a_refusal_with_its_reason()
     );
 }
 
-/// Labels are part of the Agent's record (SRV-fleet-record-agents-hosts §21): forgetting an Agent removes them
-/// with it, and an Agent that comes back starts unlabelled.
+/// Labels are part of the Agent's record (SRV-fleet-record-agents-hosts §21): forgetting an Agent
+/// removes them with it, and an Agent that comes back starts unlabelled.
 /// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn forgetting_an_agent_removes_its_labels() {
@@ -1838,10 +1851,10 @@ async fn set_labels(
         .expect("put labels")
 }
 
-/// The bundled UI splits along SRV-deployments-and-pinned-rollouts's seam: the Configurations tab edits content with no
-/// Selector and no rollout press, the Deployments form holds Configurations in place through the
-/// Deployment's own route, and the fields the page reads are the ones the API serves. A rename on
-/// either side breaks here rather than in an empty column.
+/// The bundled UI splits along SRV-deployments-and-pinned-rollouts's seam: the Configurations tab
+/// edits content with no Selector and no rollout press, the Deployments form holds Configurations
+/// in place through the Deployment's own route, and the fields the page reads are the ones the API
+/// serves. A rename on either side breaks here rather than in an empty column.
 /// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_ui_edits_configurations_as_content_and_deployments_hold_them() {
@@ -2055,10 +2068,11 @@ async fn the_ui_lists_hosts_and_marks_inherited_labels() {
 }
 
 /// The Packages tab shows each entry's SHA-256 and signature state, offers what a signature covers
-/// as a signing file, and imports a signed one through the entry's signature route (PKG-signed-packages-and-delivery) — so
-/// the page writes the one format `opamp-fleetctl package sign --signing-info` reads, and the
-/// fields it reads must be the ones the API serves. A rename on either side breaks here rather than
-/// in an empty column or a signing file with a hole in it.
+/// as a signing file, and imports a signed one through the entry's signature route
+/// (PKG-signed-packages-and-delivery) — so the page writes the one format
+/// `opamp-fleetctl package sign --signing-info` reads, and the fields it reads must be the ones the
+/// API serves. A rename on either side breaks here rather than in an empty column or a signing file
+/// with a hole in it.
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
@@ -2184,15 +2198,17 @@ async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_state
     }
 }
 
-/// The bundled UI is a client of the REST API and nothing more (SRV-deployments-and-pinned-rollouts §24), so its
-/// Enrolments tab depends on the names the enrolment routes share with it: the routes it calls and
-/// the fields it shows and sends, the requested key's fingerprint above all — what SEC-enrolment-bootstrap-or-token §16 lists
-/// so an operator can match a request to the Client's log. The page asks for them, and the OpenAPI
+/// The bundled UI is a client of the REST API and nothing more
+/// (SRV-deployments-and-pinned-rollouts §24), so its Enrolments tab depends on the names the
+/// enrolment routes share with it: the routes it calls and the fields it shows and sends, the
+/// requested key's fingerprint above all — what SEC-enrolment-bootstrap-or-token §16 lists so an
+/// operator can match a request to the Client's log. The page asks for them, and the OpenAPI
 /// document describes them; a rename on one side breaks here rather than in an empty column. What
 /// the page does with them is not tested in the repository: it is one embedded page with no
 /// frontend toolchain to run it in. The queue lists the bootstrap certificate's subject values and
-/// not the request's own subject, the issue form sends all six attributes and the password, and
-/// the page never handles a private key: every certificate offers its PKCS#12 file (SEC-enrolment-bootstrap-or-token).
+/// not the request's own subject, the issue form sends all six attributes and the password, and the
+/// page never handles a private key: every certificate offers its PKCS#12 file
+/// (SEC-enrolment-bootstrap-or-token).
 /// Verifies: SRV-configurations-compose-one-map, SEC-enrolment-bootstrap-or-token
 #[tokio::test]
 async fn the_ui_and_the_enrolment_api_share_their_names() {

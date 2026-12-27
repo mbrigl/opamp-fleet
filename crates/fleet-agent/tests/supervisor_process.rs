@@ -1,6 +1,6 @@
-//! The supervision `Runner` (CLT-plugins-act-through-the-core) across everything it does *to a host*: spawn and watchdog,
-//! the health-gated apply, the binary swap and its rollback (PKG-signed-packages-and-delivery), and the tree install
-//! (PKG-signed-packages-and-delivery).
+//! The supervision `Runner` (CLT-plugins-act-through-the-core) across everything it does *to a
+//! host*: spawn and watchdog, the health-gated apply, the binary swap and its rollback
+//! (PKG-signed-packages-and-delivery), and the tree install (PKG-signed-packages-and-delivery).
 //!
 //! An integration test rather than a unit test, for the reason of
 //! DEV-programs-run-on-tokio-axum §7: these cases need the supervision core **and** a real
@@ -349,8 +349,8 @@ async fn apply(harness: &Harness, hash: &[u8]) {
                 config_hash: hash.to_vec(),
                 ..Default::default()
             },
-            // The apply's span (CLT-client-measures). The core opens a real one; a test drives the Runner
-            // directly, so what it hands over is the span it is already running in.
+            // The apply's span (CLT-client-measures). The core opens a real one; a test drives the
+            // Runner directly, so what it hands over is the span it is already running in.
             span: tracing::Span::current(),
         })
         .await
@@ -966,7 +966,8 @@ fn the_second_service_does_not_listen_while_it_is_traced() {
     assert!(!socket.exists(), "it listened while it was traced");
 }
 
-// ── Reload and uninstall (CLT-plugins-act-through-the-core) ──────────────────────────────────────────
+// ── Reload and uninstall (CLT-plugins-act-through-the-core)
+// ──────────────────────────────────────────
 
 /// The pid the spawn reported — how these tests tell a kept process from a fresh one.
 #[cfg(unix)]
@@ -1075,9 +1076,9 @@ async fn the_managed_process_is_handed_the_endpoint_token(via: Via) {
 }
 both!(the_managed_process_is_handed_the_endpoint_token);
 
-/// A Managed Process whose kind declares that it gets no Supervisor Endpoint token, because it never
-/// connects to the endpoint, finds none in its environment: its Runner holds an empty one, which is
-/// not set.
+/// A Managed Process whose kind declares that it gets no Supervisor Endpoint token, because it
+/// never connects to the endpoint, finds none in its environment: its Runner holds an empty one,
+/// which is not set.
 /// Verifies: CLT-modes-and-gateway-bounds
 async fn a_managed_process_whose_kind_declares_no_token_finds_none(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1124,9 +1125,9 @@ async fn a_managed_process_whose_kind_declares_no_token_finds_none(via: Via) {
 }
 both!(a_managed_process_whose_kind_declares_no_token_finds_none);
 
-/// A kind that declared a reload applies a configuration in place (CLT-plugins-act-through-the-core): the process is
-/// signalled, survives the grace, and the apply is acknowledged without a restart — the process
-/// that was running is still the one running.
+/// A kind that declared a reload applies a configuration in place
+/// (CLT-plugins-act-through-the-core): the process is signalled, survives the grace, and the apply
+/// is acknowledged without a restart — the process that was running is still the one running.
 /// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 async fn a_declared_reload_applies_without_a_restart(via: Via) {
@@ -1176,9 +1177,9 @@ both!(
     a_declared_reload_applies_without_a_restart
 );
 
-/// `reload-or-restart` (CLT-plugins-act-through-the-core): a process that dies on its reload signal — the stub without
-/// `--ignore-hup` keeps SIGHUP's default disposition, termination — is restarted on the new
-/// files, and the apply is acknowledged from that restart rather than failed.
+/// `reload-or-restart` (CLT-plugins-act-through-the-core): a process that dies on its reload signal
+/// — the stub without `--ignore-hup` keeps SIGHUP's default disposition, termination — is restarted
+/// on the new files, and the apply is acknowledged from that restart rather than failed.
 // Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 async fn a_process_that_dies_on_the_reload_signal_is_restarted_instead(via: Via) {
@@ -1292,8 +1293,8 @@ both!(an_exiting_process_turns_unhealthy_and_is_restarted);
 
 /// A Supervisor whose program is not on the machine keeps running and says so. The wording is the
 /// point: what the Server should read is the situation — there is no process — not the syscall that
-/// reported it. This is the state a failed *first* install leaves behind, once the artifact it could
-/// not run has been removed again.
+/// reported it. This is the state a failed *first* install leaves behind, once the artifact it
+/// could not run has been removed again.
 async fn a_missing_program_is_reported_as_no_process_not_fatal(via: Via) {
     let mut harness = start(via, || {
         Some(spec(Path::new("nonexistent-definitely-not-here")))
@@ -1464,7 +1465,8 @@ async fn apply_config_restarts_and_acknowledges(via: Via) {
 }
 both!(apply_config_restarts_and_acknowledges);
 
-// ── The binary swap (PKG-signed-packages-and-delivery) ───────────────────────────────────────────────
+// ── The binary swap (PKG-signed-packages-and-delivery)
+// ───────────────────────────────────────────────
 
 /// A Runner that swaps one file and runs whatever is at it.
 fn binary_harness(via: Via, binary: &Path, apply_grace: Duration) -> Harness {
@@ -1478,10 +1480,10 @@ fn binary_harness(via: Via, binary: &Path, apply_grace: Duration) -> Harness {
     )
 }
 
-/// CLT-plugins-act-through-the-core §33: a package is *proved to run* before it replaces what runs. The check fails here, so
-/// nothing is swapped and — the point of the whole exercise — the running process is never stopped
-/// for an artifact that could never have worked. Before this, the sequence was stop, swap, fail to
-/// start, roll back, restart: an outage bought for nothing.
+/// CLT-plugins-act-through-the-core §33: a package is *proved to run* before it replaces what runs.
+/// The check fails here, so nothing is swapped and — the point of the whole exercise — the running
+/// process is never stopped for an artifact that could never have worked. Before this, the sequence
+/// was stop, swap, fail to start, roll back, restart: an outage bought for nothing.
 /// Verifies: CLT-plugins-act-through-the-core
 async fn a_package_that_cannot_run_here_is_refused_without_stopping_what_runs(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1582,8 +1584,8 @@ async fn apply_package_swaps_the_binary_and_acknowledges_installed(via: Via) {
 }
 both!(apply_package_swaps_the_binary_and_acknowledges_installed);
 
-/// The case PKG-signed-packages-and-delivery exists for: what upstream publishes is a `.tar.gz`, not a bare binary. The
-/// Supervisor takes the member named after its own binary and installs that.
+/// The case PKG-signed-packages-and-delivery exists for: what upstream publishes is a `.tar.gz`,
+/// not a bare binary. The Supervisor takes the member named after its own binary and installs that.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_package_delivered_as_a_tar_gz_is_unpacked_and_installed(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1694,9 +1696,10 @@ async fn a_package_that_will_not_stay_up_is_rolled_back_and_fails(via: Via) {
 }
 both!(a_package_that_will_not_stay_up_is_rolled_back_and_fails);
 
-/// PKG-signed-packages-and-delivery: a *first* install that will not start has nothing to roll back to, so it is **kept**
-/// rather than discarded — the verified binary stays in `program/`. Discarding it would empty the
-/// directory and set the Server re-offering the same artifact in a loop.
+/// PKG-signed-packages-and-delivery: a *first* install that will not start has nothing to roll back
+/// to, so it is **kept** rather than discarded — the verified binary stays in `program/`.
+/// Discarding it would empty the directory and set the Server re-offering the same artifact in a
+/// loop.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_first_install_that_will_not_start_is_kept_not_discarded(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1725,9 +1728,9 @@ async fn a_first_install_that_will_not_start_is_kept_not_discarded(via: Via) {
 }
 both!(a_first_install_that_will_not_start_is_kept_not_discarded);
 
-/// PKG-signed-packages-and-delivery: a program that keeps failing to start is **held** after a few tries, not restarted
-/// forever — the loop that hammered the Server with re-downloads is bounded. A held Supervisor
-/// reports it plainly.
+/// PKG-signed-packages-and-delivery: a program that keeps failing to start is **held** after a few
+/// tries, not restarted forever — the loop that hammered the Server with re-downloads is bounded. A
+/// held Supervisor reports it plainly.
 // Verifies: PKG-signed-packages-and-delivery
 async fn a_program_that_keeps_crashing_is_held_not_looped(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1774,10 +1777,10 @@ async fn offer_package(harness: &Harness, dir: &Path, bytes: &[u8], version: &st
         .expect("send");
 }
 
-/// PKG-signed-packages-and-delivery §60: a failed package is a failed start like any other. Where the predecessor it
-/// is rolled back to will not start either, the Supervisor holds after three failed starts in a
-/// row — the package's and two of the predecessor's — rather than granting the predecessor three
-/// of its own after the package's.
+/// PKG-signed-packages-and-delivery §60: a failed package is a failed start like any other. Where
+/// the predecessor it is rolled back to will not start either, the Supervisor holds after three
+/// failed starts in a row — the package's and two of the predecessor's — rather than granting the
+/// predecessor three of its own after the package's.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_failed_package_counts_towards_the_hold_of_a_predecessor_that_fails_too(via: Via) {
     use fleet_agent::supervisor::restart::MAX_CRASH_RESTARTS;
@@ -1823,8 +1826,8 @@ async fn a_failed_package_counts_towards_the_hold_of_a_predecessor_that_fails_to
 }
 both!(a_failed_package_counts_towards_the_hold_of_a_predecessor_that_fails_too);
 
-/// PKG-signed-packages-and-delivery §59: the predecessor a failed package is rolled back to is started once, and
-/// that process stays; no second respawn replaces it while it runs.
+/// PKG-signed-packages-and-delivery §59: the predecessor a failed package is rolled back to is
+/// started once, and that process stays; no second respawn replaces it while it runs.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_failed_package_starts_its_predecessor_exactly_once(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1873,8 +1876,9 @@ async fn a_failed_package_starts_its_predecessor_exactly_once(via: Via) {
 }
 both!(a_failed_package_starts_its_predecessor_exactly_once);
 
-/// PKG-signed-packages-and-delivery: a successful update does not delete the version it superseded — it is retained for the
-/// window, with a marker recording the deadline, so an operator has a fallback.
+/// PKG-signed-packages-and-delivery: a successful update does not delete the version it superseded
+/// — it is retained for the window, with a marker recording the deadline, so an operator has a
+/// fallback.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_successful_update_keeps_the_previous_version_for_the_window(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1921,7 +1925,8 @@ async fn a_successful_update_keeps_the_previous_version_for_the_window(via: Via)
 }
 both!(a_successful_update_keeps_the_previous_version_for_the_window);
 
-// ── The tree install (PKG-signed-packages-and-delivery) ──────────────────────────────────────────────
+// ── The tree install (PKG-signed-packages-and-delivery)
+// ──────────────────────────────────────────────
 
 /// Writes a `.tar.gz` holding `members` — (path inside the archive, contents).
 fn tar_gz(path: &Path, members: &[(String, Vec<u8>)]) {
@@ -1972,8 +1977,8 @@ fn tree_harness(via: Via, root: &Path) -> Harness {
     )
 }
 
-/// The case PKG-signed-packages-and-delivery exists for: an agent that is a program *plus* what it loads, arriving with
-/// nothing on the host first — and then being replaced the same way.
+/// The case PKG-signed-packages-and-delivery exists for: an agent that is a program *plus* what it
+/// loads, arriving with nothing on the host first — and then being replaced the same way.
 /// Verifies: PKG-signed-packages-and-delivery
 async fn a_tree_package_lands_whole_and_replaces_the_one_before_it(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -2178,8 +2183,8 @@ fn descendants_of(recorded: &Recorded, root: &tracing::span::Id) -> Vec<String> 
     names
 }
 
-/// CLT-client-measures's central mechanical claim: an install is **one** trace, although it is begun by the
-/// task that downloaded the artifact and finished by the Supervisor's own.
+/// CLT-client-measures's central mechanical claim: an install is **one** trace, although it is
+/// begun by the task that downloaded the artifact and finished by the Supervisor's own.
 ///
 /// The span travels with the command through the Port; if it did not, each phase would open a trace
 /// of its own and "which phase failed" — the question the dashboard is built around — would have no
@@ -2556,9 +2561,9 @@ mod an_apply_while_the_second_service_is_away {
     }
 
     /// [`a_package_waits_staged_while_the_service_is_away_and_is_swapped_in_once_it_is_back`] for a
-    /// package that is a tree (PKG-signed-packages-and-delivery §56): staged beside what runs and kept, the whole
-    /// previous tree in place while the service is away, and swapped in whole once it is back —
-    /// here it survives its grace and is `Installed`.
+    /// package that is a tree (PKG-signed-packages-and-delivery §56): staged beside what runs and
+    /// kept, the whole previous tree in place while the service is away, and swapped in whole once
+    /// it is back — here it survives its grace and is `Installed`.
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_tree_package_waits_staged_while_the_service_is_away_and_is_swapped_in_once_it_is_back(
@@ -2662,9 +2667,10 @@ mod an_apply_while_the_second_service_is_away {
         shut_down(away).await;
     }
 
-    /// The predecessor a successful update retained (PKG-signed-packages-and-delivery §61) outlasts the retries a
-    /// package that waits for the second service makes: one that does not reach the service sets
-    /// nothing aside. The swap once the service is back replaces it, as any next update does.
+    /// The predecessor a successful update retained (PKG-signed-packages-and-delivery §61) outlasts
+    /// the retries a package that waits for the second service makes: one that does not reach the
+    /// service sets nothing aside. The swap once the service is back replaces it, as any next
+    /// update does.
     /// Verifies: PKG-signed-packages-and-delivery, CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_retained_predecessor_outlasts_the_retries_while_a_package_waits() {
@@ -2729,7 +2735,9 @@ mod an_apply_while_the_second_service_is_away {
 
     /// A configuration whose retry reaches the second service but whose program does not start —
     /// it is not there — is `FAILED`, as the apply itself would have been, and is not started
-    /// again: a respawn is for a program that ran and exited within the grace (PKG-signed-packages-and-delivery §60), and a start that did not happen has nothing to respawn.
+    /// again: a respawn is for a program that ran and exited within the grace
+    /// (PKG-signed-packages-and-delivery §60), and a start that did not happen has nothing to
+    /// respawn.
     /// Verifies: CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_retry_whose_program_does_not_start_fails_the_configuration_and_respawns_nothing() {
@@ -2828,9 +2836,9 @@ mod an_apply_while_the_second_service_is_away {
     }
 
     /// A restart command while a configuration and a package wait for the second service respawns
-    /// on the current files and does no more (CLT-plugins-act-through-the-core §5): its start, though it reaches the
-    /// service, acknowledges nothing and swaps nothing in. The retry it makes due at once does
-    /// both, with a start of its own that is gated.
+    /// on the current files and does no more (CLT-plugins-act-through-the-core §5): its start,
+    /// though it reaches the service, acknowledges nothing and swaps nothing in. The retry it makes
+    /// due at once does both, with a start of its own that is gated.
     /// Verifies: CLT-plugins-act-through-the-core, CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_restart_while_something_waits_only_respawns_and_the_retry_decides() {
@@ -2873,7 +2881,8 @@ mod an_apply_while_the_second_service_is_away {
 
     /// The second service goes during a package's apply grace, and the predecessor the package
     /// would be taken back out for cannot be put back — it is gone. The package stays live and is
-    /// reported `InstallFailed`: `program/` is never left empty (PKG-signed-packages-and-delivery §59).
+    /// reported `InstallFailed`: `program/` is never left empty
+    /// (PKG-signed-packages-and-delivery §59).
     /// Verifies: PKG-signed-packages-and-delivery, CLT-service-accounts-sysusers-network
     #[tokio::test]
     async fn a_package_whose_predecessor_cannot_be_put_back_stays_live() {

@@ -1435,10 +1435,11 @@ mod system {
     }
 
     /// A boundary descriptor named `name` that holds the Administrators' SID and the high
-    /// integrity level, deleted when dropped (CreateBoundaryDescriptorW, AddSIDToBoundaryDescriptor,
-    /// AddIntegrityLabelToBoundaryDescriptor, DeleteBoundaryDescriptor). The label keeps a process
-    /// of lower integrity from creating the namespace first: a process creates one only at its own
-    /// integrity level or lower — an elevated Administrator's high, `LocalSystem`'s system.
+    /// integrity level, deleted when dropped (CreateBoundaryDescriptorW,
+    /// AddSIDToBoundaryDescriptor, AddIntegrityLabelToBoundaryDescriptor,
+    /// DeleteBoundaryDescriptor). The label keeps a process of lower integrity from creating the
+    /// namespace first: a process creates one only at its own integrity level or lower — an
+    /// elevated Administrator's high, `LocalSystem`'s system.
     struct Boundary(Handle);
 
     impl Boundary {
@@ -1482,8 +1483,8 @@ mod system {
 
     /// Creates the private namespace `alias` within the Administrators' boundary, carrying the
     /// security descriptor `sddl` (CreatePrivateNamespaceW); where it exists, opens it
-    /// (OpenPrivateNamespaceW). Answers whether this call created it; the inner error where it exists but can
-    /// be opened no more — its creator has closed it, and it is about to be gone.
+    /// (OpenPrivateNamespaceW). Answers whether this call created it; the inner error where it
+    /// exists but can be opened no more — its creator has closed it, and it is about to be gone.
     fn namespace(alias: &str, sddl: &str) -> io::Result<Result<(Namespace, bool), io::Error>> {
         let boundary = Boundary::of_the_administrators(alias)?;
         let descriptor = SecurityDescriptor::from_sddl(sddl)?;

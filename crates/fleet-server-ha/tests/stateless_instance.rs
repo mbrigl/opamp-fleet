@@ -7,10 +7,10 @@
 //!
 //! The Server works in the schema that is its role's default, so the test makes a role of its own
 //! with a schema of its name, which it drops afterwards. It runs against the database the
-//! `FLEET_TEST_POSTGRES_*` variables name and the bucket the `FLEET_TEST_S3_*` ones name, and skips,
-//! saying so, where either is not named. `scripts/check-store.sh postgres` runs it, and fails on a
-//! skip. Beside them, a Server on PostgreSQL alone, its blobs in a data directory, takes its lease
-//! before it opens a listener (SRV-state-stores-contract-pair §23).
+//! `FLEET_TEST_POSTGRES_*` variables name and the bucket the `FLEET_TEST_S3_*` ones name, and
+//! skips, saying so, where either is not named. `scripts/check-store.sh postgres` runs it, and
+//! fails on a skip. Beside them, a Server on PostgreSQL alone, its blobs in a data directory, takes
+//! its lease before it opens a listener (SRV-state-stores-contract-pair §23).
 //!
 //! The commands an operator runs against those stores run here as the binary: `server-ha
 //! blobs-to-s3`, its arguments refused without a store, and `server-ha audit-verify --config`. The

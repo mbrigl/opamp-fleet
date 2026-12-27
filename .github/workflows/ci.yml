@@ -129,10 +129,11 @@ jobs:
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
-  # CLT-installed-service-and-layout: the client carries platform-specific service paths (the Windows SCM shim, launchd
-  # semantics) that a Linux-only lint never compiles. Keep them honest: clippy and tests on the
-  # real platforms. Actual service registration still needs the manual smoke checklist
-  # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.
+  # CLT-installed-service-and-layout: the client carries platform-specific service paths (the
+  # Windows SCM shim, launchd semantics) that a Linux-only lint never compiles. Keep them honest:
+  # clippy and tests on the real platforms. Actual service registration still needs the manual smoke
+  # checklist (README.md → "The service smoke test") — CI runners cannot exercise
+  # systemd/launchd/SCM.
   #
   # Both are required status checks (CONTRIBUTING.md → "Repository settings"), named outside its
   # required-checks markers (OPS-product-checks-in-ci-workflow §6), so these two are plain jobs
@@ -149,8 +150,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
-      # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
+      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version
+      # the Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.152
@@ -453,23 +454,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version the
-      # Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
+      # The runner of the tests of hivevm-pki and hivevm-tls without post-quantum, at the version
+      # the Dev Container installs; scripts/test-check-client-platform.sh fails where they differ.
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.152
       # The scripts source the bash floor of 4.4 (NUC-checks-run-by-nuc §6), and macOS ships 3.2.
       - name: Install bash
         run: brew install bash
-      # macOS configures 127.0.0.1 alone; hivevm-transport's named-address test connects from 127.0.0.7.
+      # macOS configures 127.0.0.1 alone; hivevm-transport's named-address test connects from
+      # 127.0.0.7.
       - name: Alias a second loopback address
         run: sudo ifconfig lo0 alias 127.0.0.7 up
       - name: Clippy and test
         run: bash scripts/check-client-platform.sh
 
-  # SRV-state-stores-contract-pair §20: the S3 store's tests, which a plain `cargo test` skips, run here against a
-  # rustfs service, its image pinned by digest. The key pair is the throwaway one of this job's
-  # own container, not a secret. The tests make a prefix of their own and leave the bucket empty.
+  # SRV-state-stores-contract-pair §20: the S3 store's tests, which a plain `cargo test` skips, run
+  # here against a rustfs service, its image pinned by digest. The key pair is the throwaway one of
+  # this job's own container, not a secret. The tests make a prefix of their own and leave the
+  # bucket empty.
   s3-store:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -487,8 +490,8 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Create the bucket
-        # The Server creates none (SRV-state-stores-contract-pair §16). curl signs the request itself; the service
-        # may still be starting, so the first attempts are allowed to fail.
+        # The Server creates none (SRV-state-stores-contract-pair §16). curl signs the request
+        # itself; the service may still be starting, so the first attempts are allowed to fail.
         run: |
           empty="$(printf '' | sha256sum | cut -d' ' -f1)"
           for _ in $(seq 1 30); do
@@ -534,8 +537,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
       - name: Start PostgreSQL with TLS
         # The connection the Server makes: TLS 1.3, the database's certificate verified against
-        # the CA made here and its name checked (SRV-state-stores-contract-pair §24). Started by `docker run`
-        # rather than as a service, so that it starts after its certificate is made.
+        # the CA made here and its name checked (SRV-state-stores-contract-pair §24). Started by
+        # `docker run` rather than as a service, so that it starts after its certificate is made.
         run: |
           set -euo pipefail
           certs="$RUNNER_TEMP/postgres-tls"
@@ -598,8 +601,8 @@ jobs:
           done
       - name: Test against PostgreSQL
         # Over TLS against the CA above; each test works in a schema of its own
-        # (SRV-state-stores-contract-pair §25). Skipped is not passed: the database is named, so every PostgreSQL
-        # test must reach it.
+        # (SRV-state-stores-contract-pair §25). Skipped is not passed: the database is named, so
+        # every PostgreSQL test must reach it.
         env:
           FLEET_TEST_POSTGRES_HOST: 127.0.0.1
           FLEET_TEST_POSTGRES_PORT: "5432"

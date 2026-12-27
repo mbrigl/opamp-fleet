@@ -1,8 +1,10 @@
-//! The certificates `opamp-fleetctl pki init` makes are all a fleet needs (OPS-operator-program-fleetctl):
+//! The certificates `opamp-fleetctl pki init` makes are all a fleet needs
+//! (OPS-operator-program-fleetctl):
 //! a Server configured from `server.toml.fragment` issues the bootstrap certificate as a PKCS#12
 //! file, `opamp-fleetctl pki p12-extract` writes its pair where `supervisor.toml.fragment` names
 //! it, and the Server admits the real Client configured from that fragment with it once its
-//! enrolment is approved, with no certificate made by anything else. The program is run as an operator runs it; the Server and the Client run in this process.
+//! enrolment is approved, with no certificate made by anything else. The program is run as an
+//! operator runs it; the Server and the Client run in this process.
 
 use std::path::Path;
 use std::process::Command;
@@ -96,8 +98,8 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
     let signer = fleet_server::trust::ca::ClientCa::from_config(&fragment.client_ca, true)
         .expect("the client CA pki init made loads");
     // The Server issues the host's bootstrap certificate from the bootstrap CA key pki init gave
-    // it, as a PKCS#12 file only (SEC-enrolment-bootstrap-or-token §3), and the operator extracts its pair where
-    // supervisor.toml.fragment names it (OPS-operator-program-fleetctl).
+    // it, as a PKCS#12 file only (SEC-enrolment-bootstrap-or-token §3), and the operator extracts
+    // its pair where supervisor.toml.fragment names it (OPS-operator-program-fleetctl).
     let bootstrap_ca = fleet_server::trust::ca::BootstrapCa::from_config(
         &fragment.enrolment,
         Some(&fragment.client_ca),

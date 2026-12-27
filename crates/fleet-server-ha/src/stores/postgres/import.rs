@@ -908,8 +908,8 @@ mod tests {
 
     /// The copy over a fixture `data_dir` carries every record into the database and the blobs
     /// into the new `data_dir`, leaves the audit record where it is as the archive and records its
-    /// last entry, leaves the old `data_dir` unchanged, and refuses a database that holds the Server's tables and a
-    /// `--data-dir` that is not empty (SRV-state-stores-contract-pair §27).
+    /// last entry, leaves the old `data_dir` unchanged, and refuses a database that holds the
+    /// Server's tables and a `--data-dir` that is not empty (SRV-state-stores-contract-pair §27).
     /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-bootstrap-or-token
     #[test]
     fn migrate_to_postgres_carries_every_record_and_leaves_the_old_data_dir() {
@@ -1061,8 +1061,8 @@ mod tests {
     }
 
     /// With S3 the copy has no new `data_dir`: it uploads into the bucket every blob a Package
-    /// entry references and the bucket lacks, and nothing else, leaves no staging object and the old
-    /// `data_dir` unchanged, and a Server on PostgreSQL and S3 then opens every entry's blob. A
+    /// entry references and the bucket lacks, and nothing else, leaves no staging object and the
+    /// old `data_dir` unchanged, and a Server on PostgreSQL and S3 then opens every entry's blob. A
     /// Package entry whose blob neither the old `data_dir` nor the bucket holds fails the copy,
     /// naming the entry, and leaves the database without the Server's tables
     /// (SRV-state-stores-contract-pair §27).

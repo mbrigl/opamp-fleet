@@ -151,9 +151,9 @@ fn client_config(
 }
 
 /// The provider of a classical stack: rustls' stock ring provider with one suite and the groups
-/// X25519, P-256 and P-384 in that order, which knows no ML-DSA. rustls 0.23.48 deprecates that provider for lacking post-quantum algorithms. That lack
-/// is what this peer stands for, and no public part of `hivevm_tls` builds a provider without
-/// ML-DSA in a build with `post-quantum`.
+/// X25519, P-256 and P-384 in that order, which knows no ML-DSA. rustls 0.23.48 deprecates that
+/// provider for lacking post-quantum algorithms. That lack is what this peer stands for, and no
+/// public part of `hivevm_tls` builds a provider without ML-DSA in a build with `post-quantum`.
 #[allow(deprecated)]
 fn classical() -> Arc<rustls::crypto::CryptoProvider> {
     use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};

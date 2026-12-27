@@ -16,10 +16,10 @@ pub struct TlsConfig {
     /// PEM private key.
     pub key_file: PathBuf,
     /// PEM bundle of the certificate authorities a **client** certificate must chain to, required
-    /// (SEC-admission-bootstrap-ca-optional). The Agent plane asks for the certificate in the TLS handshake, so a peer without
-    /// one, or with one this bundle (or the bootstrap CA of `[enrolment]`) does not verify, never
-    /// reaches a route — the package download included. An `Option` only so its absence can be
-    /// named at startup.
+    /// (SEC-admission-bootstrap-ca-optional). The Agent plane asks for the certificate in the TLS
+    /// handshake, so a peer without one, or with one this bundle (or the bootstrap CA of
+    /// `[enrolment]`) does not verify, never reaches a route — the package download included. An
+    /// `Option` only so its absence can be named at startup.
     pub client_ca_file: Option<PathBuf>,
     /// The Agent plane's ML-DSA-65 chain, PEM, beside `cert_file`: presented to a peer that names
     /// its CA and offers ML-DSA-65 (SEC-post-quantum-hybrid §35, §38). Set with
@@ -77,9 +77,10 @@ pub struct EnrolmentConfig {
     pub token_listen: Option<SocketAddr>,
 }
 
-/// The `[client_ca]` section (SEC-admission-bootstrap-ca-optional): the certificate authority this Server signs Agent CSRs
-/// with. Present is what arms the CSR flow — `AcceptsConnectionSettingsRequest` is declared only
-/// while it is, the same "declare what is actually armed" rule `[connection_offer]` follows.
+/// The `[client_ca]` section (SEC-admission-bootstrap-ca-optional): the certificate authority this
+/// Server signs Agent CSRs with. Present is what arms the CSR flow —
+/// `AcceptsConnectionSettingsRequest` is declared only while it is, the same "declare what is
+/// actually armed" rule `[connection_offer]` follows.
 ///
 /// It is deliberately *not* the listener's own certificate and key. The Baseline's own schema warns
 /// against storing a CA's private key where the server certificate lives, because compromising the
@@ -94,8 +95,9 @@ pub struct ClientCaConfig {
     /// The label of the issuing CA's private key on the `[pkcs11]` token.
     pub key_label: Option<String>,
     /// How long an issued certificate is valid. Short is the point: validity plus renewal bounds a
-    /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-bootstrap-ca-optional).
-    /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-enrolment-bootstrap-or-token).
+    /// certificate nobody noticed was stolen, and revocation ends one that was
+    /// (SEC-admission-bootstrap-ca-optional). 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`]
+    /// (SEC-enrolment-bootstrap-or-token).
     #[serde(default = "default_validity_days")]
     pub validity_days: u32,
     /// The ML-DSA client CA's certificate, PEM: what the Server signs a request for an ML-DSA-65
@@ -198,8 +200,8 @@ pub fn ml_dsa_needs_the_feature(key: &str) -> String {
 }
 
 /// The secret in `file`, which no account outside the file's group may read and no account but
-/// its owner may write: the key `key` names it in every refusal (SRV-state-stores-contract-pair §18 and
-/// 24). Group read is allowed — `0640`, or `0440` with a group of the orchestrator's choice,
+/// its owner may write: the key `key` names it in every refusal (SRV-state-stores-contract-pair §18
+/// and 24). Group read is allowed — `0640`, or `0440` with a group of the orchestrator's choice,
 /// as Kubernetes mounts a secret with `fsGroup` — and nothing for others, nor group write.
 /// Surrounding whitespace is dropped, and an empty secret is refused. The file's bytes and the
 /// secret are held in buffers wiped when they are dropped, on every path

@@ -1,5 +1,5 @@
-//! The Agent-record store on the filesystem (SRV-fleet-record-agents-hosts): the default adapter behind
-//! [`AgentStore`](crate::domain::agent_store::AgentStore).
+//! The Agent-record store on the filesystem (SRV-fleet-record-agents-hosts): the default adapter
+//! behind [`AgentStore`](crate::domain::agent_store::AgentStore).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -16,11 +16,11 @@ use crate::domain::commands::{CommandKind, CommandState, LastCommand};
 use crate::domain::configs::Pinned;
 use crate::domain::packages::PackageId;
 
-/// The default adapter (SRV-fleet-record-agents-hosts, SRV-state-stores-contract-pair): one JSON file per Agent under `<data_dir>/agents/`,
-/// owner-only — temp file plus atomic rename, loud failure on a file that does not parse or a name
-/// that is not an Instance UID. A rollout's revisions go to `<data_dir>/configurations/` first
-/// (SRV-state-stores-contract-pair §2), and the integrity queries are answered from the assignments this adapter
-/// last read or wrote.
+/// The default adapter (SRV-fleet-record-agents-hosts, SRV-state-stores-contract-pair): one JSON
+/// file per Agent under `<data_dir>/agents/`, owner-only — temp file plus atomic rename, loud
+/// failure on a file that does not parse or a name that is not an Instance UID. A rollout's
+/// revisions go to `<data_dir>/configurations/` first (SRV-state-stores-contract-pair §2), and the
+/// integrity queries are answered from the assignments this adapter last read or wrote.
 pub struct FsAgentStore {
     dir: PathBuf,
     configurations: PathBuf,
@@ -30,7 +30,8 @@ pub struct FsAgentStore {
 
 /// The on-disk envelope — **this adapter's format, not the port's**. Scalars and the
 /// effective-config text stay readable; the wire-typed fields are protobuf bytes base64-inline,
-/// the one encoding whose compatibility rules the Baseline already defines (API-protocol-held-by-two-oracles, SRV-fleet-record-agents-hosts).
+/// the one encoding whose compatibility rules the Baseline already defines
+/// (API-protocol-held-by-two-oracles, SRV-fleet-record-agents-hosts).
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     /// The envelope shape, so a future change can migrate deliberately.
@@ -54,7 +55,8 @@ struct Envelope {
     package_statuses: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     available_components: Option<String>,
-    /// What the last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6). Absent means nothing was.
+    /// What the last rollout released to this Agent (SRV-deployments-and-pinned-rollouts §6).
+    /// Absent means nothing was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     assignment: Option<AssignmentMeta>,
     /// The operator's labels (SRV-fleet-record-agents-hosts §21). Absent means none.
@@ -121,8 +123,10 @@ struct AssignmentMeta {
     removal: Option<String>,
 }
 
-/// Version 4 carries the Agent's labels and the Host it last arrived over (SRV-fleet-record-agents-hosts §16 and §21) beside SRV-deployments-and-pinned-rollouts's assignment shape, and there is **no reader for an earlier version**: an
-/// envelope this Server did not write is named rather than guessed at.
+/// Version 4 carries the Agent's labels and the Host it last arrived over
+/// (SRV-fleet-record-agents-hosts §16 and §21) beside SRV-deployments-and-pinned-rollouts's
+/// assignment shape, and there is **no reader for an earlier version**: an envelope this Server did
+/// not write is named rather than guessed at.
 const ENVELOPE_VERSION: u32 = 4;
 
 fn encode<M: Message>(message: &Option<M>) -> Option<String> {
@@ -231,8 +235,8 @@ impl Envelope {
 
 impl FsAgentStore {
     /// Opens the store in the data directory `root`, creating `agents/` owner-only — reported
-    /// effective configurations may hold credentials (SRV-fleet-record-agents-hosts), the same reasoning that guards
-    /// every other store (SRV-state-stores-contract-pair §1).
+    /// effective configurations may hold credentials (SRV-fleet-record-agents-hosts), the same
+    /// reasoning that guards every other store (SRV-state-stores-contract-pair §1).
     pub fn open(root: &std::path::Path) -> Result<Self, String> {
         let dir = root.join(super::AGENTS);
         let configurations = root.join(super::CONFIGURATIONS);
@@ -410,10 +414,10 @@ impl AgentStore for FsAgentStore {
     }
 
     /// The revisions first, then each record: a crash in between leaves revisions nothing
-    /// references, which the next load collects (SRV-state-stores-contract-pair §2). A record that cannot be
-    /// written puts every record this call already wrote back as it was, so a failure leaves the
-    /// records as they were; one that cannot be put back stays as written, and so does what the
-    /// store answers about it.
+    /// references, which the next load collects (SRV-state-stores-contract-pair §2). A record that
+    /// cannot be written puts every record this call already wrote back as it was, so a failure
+    /// leaves the records as they were; one that cannot be put back stays as written, and so does
+    /// what the store answers about it.
     fn release(
         &self,
         revisions: &[Pinned],
@@ -508,9 +512,9 @@ mod tests {
         assert!(restored[&uid].assignment.is_none());
     }
 
-    /// A record in the shape before SRV-deployments-and-pinned-rollouts — a configuration map and a package assignment side
-    /// by side — fails the load naming the file and the reason, rather than being read as an Agent
-    /// nothing was rolled out to.
+    /// A record in the shape before SRV-deployments-and-pinned-rollouts — a configuration map and a
+    /// package assignment side by side — fails the load naming the file and the reason, rather than
+    /// being read as an Agent nothing was rolled out to.
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_record_with_the_old_assignment_shape_fails_the_load_by_name() {
@@ -579,7 +583,8 @@ mod tests {
         );
     }
 
-    /// Forgetting removes the file (SRV-fleet-record-agents-hosts extended); removing the absent is not an error.
+    /// Forgetting removes the file (SRV-fleet-record-agents-hosts extended); removing the absent is
+    /// not an error.
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn remove_deletes_and_tolerates_absence() {
@@ -624,8 +629,9 @@ mod tests {
         assert!(restored.contains_key(&new) && !restored.contains_key(&old));
     }
 
-    /// The integrity questions are the store's (SRV-state-stores-contract-pair §2): what the stored assignments
-    /// pin and which revisions they reference, kept as records are written, removed and loaded.
+    /// The integrity questions are the store's (SRV-state-stores-contract-pair §2): what the stored
+    /// assignments pin and which revisions they reference, kept as records are written, removed and
+    /// loaded.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_store_answers_what_its_assignments_pin() {
@@ -702,7 +708,8 @@ mod tests {
     }
 
     /// An assignment an older Server wrote, pinning a Package whose version is not SemVer, loads
-    /// as it was: the assignment stays in force (PKG-versions-high-water-mark-floor §3), and it still pins the Package.
+    /// as it was: the assignment stays in force (PKG-versions-high-water-mark-floor §3), and it
+    /// still pins the Package.
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn an_assignment_pinning_a_non_semver_package_loads() {

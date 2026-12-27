@@ -31,11 +31,12 @@ use crate::trust::enrolment_token::{Admitted, Filing};
 use crate::trust::revocation::{CertId, Presented, Revocations};
 use crate::trust::throttle::Throttle;
 
-/// What a peer must prove to reach `/v1/opamp` (SEC-admission-bootstrap-ca-optional §1 and §6): a client certificate the
-/// handshake verified, not revoked — the whole of admission. No `Authorization` header is read; one
-/// that is sent is ignored, never refused, and no refusal carries a `WWW-Authenticate` challenge. A
-/// certificate from the bootstrap CA admits an enrolling host, and only while an operator holds the
-/// enrolment window open. Repeated failures from one peer address are throttled.
+/// What a peer must prove to reach `/v1/opamp` (SEC-admission-bootstrap-ca-optional §1 and §6): a
+/// client certificate the handshake verified, not revoked — the whole of admission. No
+/// `Authorization` header is read; one that is sent is ignored, never refused, and no refusal
+/// carries a `WWW-Authenticate` challenge. A certificate from the bootstrap CA admits an enrolling
+/// host, and only while an operator holds the enrolment window open. Repeated failures from one
+/// peer address are throttled.
 #[derive(Default)]
 pub struct Admission {
     /// The connection must have carried a certificate. The certificate itself is already verified
@@ -65,7 +66,8 @@ pub struct Proofs {
     /// The certificate itself (DER), which a bootstrap proof naming it must embed byte for byte
     /// (CLT-modes-and-gateway-bounds §25).
     pub der: Option<Arc<[u8]>>,
-    /// The host the certificate was issued to, when it names one (SEC-enrolment-bootstrap-or-token §17).
+    /// The host the certificate was issued to, when it names one
+    /// (SEC-enrolment-bootstrap-or-token §17).
     pub host: Option<String>,
     /// The certificate's subject values, which a Host made at its first report carries
     /// (SRV-fleet-record-agents-hosts §15).
@@ -93,8 +95,8 @@ impl Proofs {
         }
     }
 
-    /// The refusal of a message or a download past the limit (SEC-tls13-transports-bounded §48): the host, or the
-    /// certificate's serial and the role of the CA that issued it.
+    /// The refusal of a message or a download past the limit (SEC-tls13-transports-bounded §48):
+    /// the host, or the certificate's serial and the role of the CA that issued it.
     fn throttled_entry(
         &self,
         peer: Option<IpAddr>,
@@ -249,8 +251,9 @@ enum Failed {
 }
 
 /// What `/v1/opamp` and the package download alike hold a presented certificate (DER) to, beyond
-/// the handshake (SEC-admission-bootstrap-ca-optional §6, §18, §31 and §33): its facts read, it has not ended, and it is not
-/// revoked. Its facts, read once, or `None` where no certificate was presented.
+/// the handshake (SEC-admission-bootstrap-ca-optional §6, §18, §31 and §33): its facts read, it has
+/// not ended, and it is not revoked. Its facts, read once, or `None` where no certificate was
+/// presented.
 fn checked(
     certificate: Option<&[u8]>,
     revocations: Option<&Revocations>,
@@ -287,8 +290,9 @@ pub struct AgentCases {
 pub(crate) enum Unanswered {
     /// This instance holds no lease it can prove (SRV-instances-share-one-database §3).
     NoLease,
-    /// A plain-HTTP request on the enrolment listener whose token no longer admits its key: deleted,
-    /// ended, or past `max_hosts` — which is not said (SEC-enrolment-bootstrap-or-token §12).
+    /// A plain-HTTP request on the enrolment listener whose token no longer admits its key:
+    /// deleted, ended, or past `max_hosts` — which is not said
+    /// (SEC-enrolment-bootstrap-or-token §12).
     NoToken,
 }
 
@@ -426,7 +430,8 @@ impl AgentCases {
                 debug!("refused: an expired certificate");
                 return Err(refuse("expired", Refused::NotOfTheFleet));
             }
-            // That the certificate was revoked is not said (SEC-admission-bootstrap-ca-optional §31).
+            // That the certificate was revoked is not said
+            // (SEC-admission-bootstrap-ca-optional §31).
             Err(Failed::Revoked { serial }) => {
                 debug!("refused: a revoked certificate");
                 if let Some(audit) = &admission.audit {
@@ -450,9 +455,11 @@ impl AgentCases {
                 debug!("refused: a certificate no client CA issued directly");
                 return Err(refuse("issuer", Refused::NotOfTheFleet));
             }
-            // A bootstrap certificate opens nothing outside an enrolment window (SEC-enrolment-bootstrap-or-token §14).
-            // The handshake proved the certificate, so this is no guess and counts as no failure:
-            // hosts that wait for an operator must not throttle the members behind the same address.
+            // A bootstrap certificate opens nothing outside an enrolment window
+            // (SEC-enrolment-bootstrap-or-token §14). The handshake proved the certificate, so this
+            // is no guess and counts as no failure:
+            // hosts that wait for an operator must not throttle the members behind the same
+            // address.
             if !admission.enrolment.as_ref().is_some_and(|e| e.is_open()) {
                 debug!("refused: a bootstrap certificate outside an enrolment window");
                 record_refusal("admission.refused", "refused", "enrolment_window");
@@ -674,8 +681,9 @@ impl AgentCases {
             let proofs = proofs.clone().unwrap_or_default();
             let subject = proofs.subject(peer);
             let gateway = is_gateway(&subject, guard.revocations.as_ref());
-            // A download names no Agent, so through a Gateway it counts in the aggregate alone. Over
-            // the limit is no failure: the throttle of SEC-admission-bootstrap-ca-optional §19 is not fed.
+            // A download names no Agent, so through a Gateway it counts in the aggregate alone.
+            // Over the limit is no failure: the throttle of SEC-admission-bootstrap-ca-optional §19
+            // is not fed.
             if let Err(bucket) = agent_rate.admit(&subject, gateway, None) {
                 if let Some(audit) = &guard.audit {
                     audit.refusal(
@@ -693,13 +701,13 @@ impl AgentCases {
         Ok(proofs)
     }
 
-    /// An entry's artifact for a download, from where the range starts. The `Range` header values `range` name the start
-    /// (PKG-resume-bound-counts-waits §5): the whole artifact for no range or any other
-    /// form, and [`ArtifactRefused::PastTheEnd`] for a start at or past the end. A member certificate fetches
-    /// only what is offered to an Agent its host speaks for (PKG-signed-packages-and-delivery §2).
-    /// The download guard admitted the certificate and handed over what it proves; a request
-    /// without one exists only where no certificate is required, and is tested here no more than
-    /// at admission.
+    /// An entry's artifact for a download, from where the range starts. The `Range` header values
+    /// `range` name the start (PKG-resume-bound-counts-waits §5): the whole artifact for no range
+    /// or any other form, and [`ArtifactRefused::PastTheEnd`] for a start at or past the end. A
+    /// member certificate fetches only what is offered to an Agent its host speaks for
+    /// (PKG-signed-packages-and-delivery §2). The download guard admitted the certificate and
+    /// handed over what it proves; a request without one exists only where no certificate is
+    /// required, and is tested here no more than at admission.
     pub(crate) fn artifact(
         &self,
         proofs: Option<&Proofs>,
@@ -764,8 +772,8 @@ impl AgentCases {
         host: Option<String>,
         peer: Option<IpAddr>,
     ) -> Option<(String, String)> {
-        // Without a register nothing is revoked, so the empty list reveals nothing to anyone. With one,
-        // the list is a member's whose host is marked as a Gateway, and nobody else's.
+        // Without a register nothing is revoked, so the empty list reveals nothing to anyone. With
+        // one, the list is a member's whose host is marked as a Gateway, and nobody else's.
         match self.state.revocations() {
             None => Some(gateway_list(Vec::new(), None)),
             Some(revocations) => {
@@ -789,10 +797,11 @@ impl AgentCases {
         }
     }
 
-    /// Every floor the Server stores, for every admitted member (PKG-versions-high-water-mark-floor §15): a JSON object
-    /// that maps an Agent type to its version and its signature in hex; `None`, audited, for an
-    /// enrolling host, which is no member yet. Each Client checks the signatures itself, so the
-    /// Server serves what it stores whatever its own check found.
+    /// Every floor the Server stores, for every admitted member
+    /// (PKG-versions-high-water-mark-floor §15): a JSON object that maps an Agent type to its
+    /// version and its signature in hex; `None`, audited, for an enrolling host, which is no member
+    /// yet. Each Client checks the signatures itself, so the Server serves what it stores whatever
+    /// its own check found.
     pub(crate) fn package_floors(&self, enrolling: bool, peer: Option<IpAddr>) -> Option<String> {
         self.served_floors(enrolling, peer, |floor| {
             Some(serde_json::json!({
@@ -856,7 +865,8 @@ impl AgentCases {
 /// (SRV-state-stores-contract-pair §10). Every instance that holds the same list
 /// at the same version answers the same `ETag`; the hash keeps one version from naming two bodies,
 /// as it would when a Server of 0.8.0 beside this one registered a renewal, which moves no version
-/// (SRV-state-stores-contract-pair §10). Either way it changes with the list and survives a restart.
+/// (SRV-state-stores-contract-pair §10). Either way it changes with the list and survives a
+/// restart.
 #[must_use]
 pub(crate) fn gateway_list(certificates: Vec<ListEntry>, version: Option<u64>) -> (String, String) {
     use sha2::Digest as _;
@@ -887,8 +897,9 @@ pub fn gateway_list_of(revocations: &Revocations) -> (String, String) {
 /// One connection as the fleet sees it.
 pub(crate) struct Connection {
     transport: Transport,
-    /// Set on an enrolment connection (SEC-enrolment-bootstrap-or-token §14): the bootstrap certificate it carried,
-    /// where from, and the key its request asks to be certified, once it has sent one.
+    /// Set on an enrolment connection (SEC-enrolment-bootstrap-or-token §14): the bootstrap
+    /// certificate it carried, where from, and the key its request asks to be certified, once it
+    /// has sent one.
     enrolling: Option<Enrolling>,
     /// This connection's identity — what the duplicate detection tells connections apart by. Plain
     /// HTTP is stateless polling, so there is none to pass.
@@ -897,7 +908,8 @@ pub(crate) struct Connection {
     /// (CLT-modes-and-gateway-bounds), so all of them are marked unreachable when it goes.
     seen: Vec<InstanceUid>,
     /// What admitted the connection: re-checked before a CSR is signed, and the presented
-    /// certificate is the predecessor of one it renews (SRV-state-stores-contract-pair §9 and SEC-admission-bootstrap-ca-optional §28).
+    /// certificate is the predecessor of one it renews (SRV-state-stores-contract-pair §9 and
+    /// SEC-admission-bootstrap-ca-optional §28).
     proofs: Proofs,
     /// Where the connection comes from.
     peer: Option<IpAddr>,
@@ -1232,7 +1244,8 @@ impl AgentCases {
         // Gateway's enrolment aggregate and, once checked, by the bootstrap certificate it names
         // (CLT-modes-and-gateway-bounds §26).
         let through_gateway = self.enrolment_through_gateway(carrier, &report);
-        // Before anything else: enrolment, the CSR, and the fleet lock (SEC-tls13-transports-bounded §43).
+        // Before anything else: enrolment, the CSR, and the fleet lock
+        // (SEC-tls13-transports-bounded §43).
         if self.over_rate(
             carrier,
             Some(&report.instance_uid),
@@ -1396,9 +1409,10 @@ enum Relayed {
 }
 
 impl AgentCases {
-    /// Takes the message's token (SEC-tls13-transports-bounded) — for an enrolment request through a Gateway, from the
-    /// Gateway's enrolment aggregate and the bucket of the bootstrap certificate it names, once
-    /// checked (CLT-modes-and-gateway-bounds §26) — and records a message past the limit.
+    /// Takes the message's token (SEC-tls13-transports-bounded) — for an enrolment request through
+    /// a Gateway, from the Gateway's enrolment aggregate and the bucket of the bootstrap
+    /// certificate it names, once checked (CLT-modes-and-gateway-bounds §26) — and records a
+    /// message past the limit.
     fn over_rate(
         &self,
         carrier: &Connection,
@@ -1439,9 +1453,9 @@ impl AgentCases {
         true
     }
 
-    /// One message on an enrolment connection (SEC-enrolment-bootstrap-or-token §14). Nothing in it is read but the
-    /// certificate signing request: no Agent record is created and nothing is offered but the
-    /// issued certificate.
+    /// One message on an enrolment connection (SEC-enrolment-bootstrap-or-token §14). Nothing in it
+    /// is read but the certificate signing request: no Agent record is created and nothing is
+    /// offered but the issued certificate.
     fn enrol(
         &self,
         transport: Transport,
@@ -1454,7 +1468,8 @@ impl AgentCases {
         };
         let no_token = || self.token_refused(transport, peer);
         // A session whose bootstrap certificate was revoked a moment ago neither queues a request
-        // nor collects a certificate before its guard closes it (SEC-admission-bootstrap-ca-optional §28).
+        // nor collects a certificate before its guard closes it
+        // (SEC-admission-bootstrap-ca-optional §28).
         if let (Some(revocations), Some(bootstrap)) =
             (self.state.revocations(), enrolling.requester.bootstrap())
         {
@@ -1489,9 +1504,9 @@ impl AgentCases {
             // The capabilities say a request may be sent; nothing else is answered.
             return Ok(self.state.enrolment_answer(&report.instance_uid, None));
         };
-        // A request claiming another identity never reaches the queue (SEC-admission-bootstrap-ca-optional), nor does one
-        // proving another bootstrap certificate than the handshake's (CLT-modes-and-gateway-bounds
-        // §22).
+        // A request claiming another identity never reaches the queue
+        // (SEC-admission-bootstrap-ca-optional), nor does one proving another bootstrap certificate
+        // than the handshake's (CLT-modes-and-gateway-bounds §22).
         let request = match String::from_utf8(csr.csr.clone())
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
@@ -1727,7 +1742,9 @@ impl AgentCases {
         }
     }
 
-    /// Takes in an enrolment request, or answers it once it has been decided (SEC-enrolment-bootstrap-or-token §14 and §16): what both an enrolment connection and a Gateway's relay are answered.
+    /// Takes in an enrolment request, or answers it once it has been decided
+    /// (SEC-enrolment-bootstrap-or-token §14 and §16): what both an enrolment connection and a
+    /// Gateway's relay are answered.
     fn file(
         &self,
         enrolment: &Enrolment,
@@ -1769,8 +1786,8 @@ impl AgentCases {
                 unavailable(instance_uid, "the enrolment queue is full — retry later")
             }
             Submitted::OverShare { first } => {
-                // Audited once per certificate and window (SEC-enrolment-bootstrap-or-token): a host re-sending its
-                // refused request does not flood the record.
+                // Audited once per certificate and window (SEC-enrolment-bootstrap-or-token): a
+                // host re-sending its refused request does not flood the record.
                 if let (true, Some(audit)) = (first, self.state.audit()) {
                     let entry = Entry::new("enrolment.refused", "refused")
                         .peer(requester.peer())

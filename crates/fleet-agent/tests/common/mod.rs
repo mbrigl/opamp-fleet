@@ -6,9 +6,9 @@ use std::time::Duration;
 /// Writes a throwaway self-signed client certificate and key into `dir` and returns the `[tls]`
 /// table that names them, to be appended at the end of a `supervisor.toml`.
 ///
-/// The Client refuses to start without a client certificate (SEC-admission-bootstrap-ca-optional). The test Servers serve
-/// plaintext with an open admission and do not check it, so the files only have to exist and
-/// parse.
+/// The Client refuses to start without a client certificate (SEC-admission-bootstrap-ca-optional).
+/// The test Servers serve plaintext with an open admission and do not check it, so the files only
+/// have to exist and parse.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn client_identity(dir: &Path) -> String {
     let key = rcgen::KeyPair::generate().expect("generate a key");
@@ -29,7 +29,8 @@ pub fn client_identity(dir: &Path) -> String {
 
 /// The fleet state on `dir` with the Deployments armed, as the binary wires it: the Configuration
 /// store under `fleet-configs`, and an empty package store under `packages`, which arms the
-/// Deployments that release Configurations and Packages alike (SRV-deployments-and-pinned-rollouts).
+/// Deployments that release Configurations and Packages alike
+/// (SRV-deployments-and-pinned-rollouts).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn fleet_state(dir: &Path) -> fleet_server::fleet::AppState {
     let packages = fleet_server::domain::packages::PackageStore::open(dir.join("packages"))
@@ -68,7 +69,8 @@ pub const CHANNEL: (&str, &str) = ("channel", "e2e");
 pub const FLEET_DEPLOYMENT: &str = "fleet";
 
 /// Aims the Deployment `deployment` at `selector`, puts `configurations` into it beside what it
-/// already holds, and rolls it out (SRV-deployments-and-pinned-rollouts) — answering how many Agents the press moved.
+/// already holds, and rolls it out (SRV-deployments-and-pinned-rollouts) — answering how many
+/// Agents the press moved.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn release(
     state: &fleet_server::fleet::AppState,
@@ -98,9 +100,9 @@ pub fn release(
 }
 
 /// Releases `configurations` to every Agent the Server knows now, the way an operator does since
-/// SRV-deployments-and-pinned-rollouts: each Agent is labelled into the [`CHANNEL`] (beside the labels it has), and the
-/// [`FLEET_DEPLOYMENT`] aimed at that channel holds the Configurations and is rolled out. An Agent
-/// that appears later waits, as it would for any press.
+/// SRV-deployments-and-pinned-rollouts: each Agent is labelled into the [`CHANNEL`] (beside the
+/// labels it has), and the [`FLEET_DEPLOYMENT`] aimed at that channel holds the Configurations and
+/// is rolled out. An Agent that appears later waits, as it would for any press.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn release_to_every_agent(
     state: &fleet_server::fleet::AppState,

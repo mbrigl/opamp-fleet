@@ -1,6 +1,6 @@
-//! The Server's schema (SRV-state-stores-contract-pair §22): embedded as numbered migrations, applied by the Server
-//! itself at startup, each recorded in `fleet_schema` with the oldest Server version that
-//! understands the schema it leaves.
+//! The Server's schema (SRV-state-stores-contract-pair §22): embedded as numbered migrations,
+//! applied by the Server itself at startup, each recorded in `fleet_schema` with the oldest Server
+//! version that understands the schema it leaves.
 //!
 //! A migration only adds — tables, columns with defaults, indexes, and a default given to a column
 //! that has none. A column or table is removed only by a release after the one that stopped naming
@@ -416,10 +416,10 @@ CREATE INDEX agent_assignment_configurations_configuration
 
 /// The checkpoints of the audit record
 /// (SEC-audit-records-chained §11): each
-/// checkpoint entry's `checkpoint_seq`, at most one entry per number; the checkpoint that named each
-/// closed chain closed, so that no later one names it again; and the newest checkpoint's number and
-/// hash, which the transaction that inserts the next one compares and sets, and which a prune of
-/// the entry leaves standing.
+/// checkpoint entry's `checkpoint_seq`, at most one entry per number; the checkpoint that named
+/// each closed chain closed, so that no later one names it again; and the newest checkpoint's
+/// number and hash, which the transaction that inserts the next one compares and sets, and which a
+/// prune of the entry leaves standing.
 const AUDIT_CHECKPOINTS: &str = "
 ALTER TABLE audit_entries ADD COLUMN checkpoint_seq bigint;
 ALTER TABLE audit_chains ADD COLUMN named_closed_by bigint;
@@ -451,14 +451,14 @@ CREATE TABLE enrolment_rejected (
 );
 ";
 
-/// The count of the Agents' records (SRV-state-stores-contract-pair §22): one row, raised and lowered by the
-/// triggers on `agents` in the statement that adds or removes rows, so the Agent-record ceiling is
-/// decided from it and not from a count of every row. The triggers exist before the row is
-/// filled, and creating them locks `agents` against every addition and removal until the
-/// migration commits, so none is missed between the count and the triggers. Their functions are
-/// pinned to the schema the migration runs in, by name rather than by the search path it runs
-/// under, which may start with `"$user"`: a session of any role, whatever it names first, counts
-/// in this schema.
+/// The count of the Agents' records (SRV-state-stores-contract-pair §22): one row, raised and
+/// lowered by the triggers on `agents` in the statement that adds or removes rows, so the
+/// Agent-record ceiling is decided from it and not from a count of every row. The triggers exist
+/// before the row is filled, and creating them locks `agents` against every addition and removal
+/// until the migration commits, so none is missed between the count and the triggers. Their
+/// functions are pinned to the schema the migration runs in, by name rather than by the search path
+/// it runs under, which may start with `"$user"`: a session of any role, whatever it names first,
+/// counts in this schema.
 const AGENT_COUNT: &str = "
 CREATE TABLE agent_count (
     one boolean PRIMARY KEY DEFAULT true CHECK (one),
@@ -497,10 +497,10 @@ CREATE TRIGGER agents_removed AFTER DELETE ON agents
 INSERT INTO agent_count (agents) SELECT count(*) FROM agents;
 ";
 
-/// The blobs a sweep marked before it deletes them (SRV-state-stores-contract-pair §14): written on the session
-/// that holds the blob store's lock, read by every upload in the transaction that checks its blob,
-/// and taken away by the sweep that wrote them, `sweep`, or by any sweep once their `lease` is
-/// not live.
+/// The blobs a sweep marked before it deletes them (SRV-state-stores-contract-pair §14): written on
+/// the session that holds the blob store's lock, read by every upload in the transaction that
+/// checks its blob, and taken away by the sweep that wrote them, `sweep`, or by any sweep once
+/// their `lease` is not live.
 const BLOB_DELETIONS: &str = "
 CREATE TABLE blob_deletions (
     sha256 text PRIMARY KEY,
@@ -530,8 +530,8 @@ ALTER TABLE leases ADD COLUMN release text NOT NULL DEFAULT '0.8.0';
 pub const RELEASE_BEFORE_THE_RECORD: &str = "0.8.0";
 
 /// The first schema: one table per kind of record, the parts of a record that are many in tables of
-/// their own (SRV-state-stores-contract-pair §4–§6, §9–§11 and §21). Unsigned integers are kept as `bigint` with
-/// their bits unchanged, so every value round-trips.
+/// their own (SRV-state-stores-contract-pair §4–§6, §9–§11 and §21). Unsigned integers are kept as
+/// `bigint` with their bits unchanged, so every value round-trips.
 ///
 /// PostgreSQL's `text` and `jsonb` refuse a NUL character, which a file keeps. Text an Agent or a
 /// CSR chose — an Agent's effective configuration, a certificate's subject — is kept as `bytea`,
@@ -656,8 +656,8 @@ CREATE TABLE enrolment_requests (
 );
 ";
 
-/// The floor of each Agent type (PKG-versions-high-water-mark-floor §15): one row per type, the signature as its
-/// bytes.
+/// The floor of each Agent type (PKG-versions-high-water-mark-floor §15): one row per type, the
+/// signature as its bytes.
 const PACKAGE_FLOORS: &str = r"
 CREATE TABLE package_floors (
     agent_type text PRIMARY KEY,
@@ -685,9 +685,10 @@ CREATE TABLE leases (
 /// no two Hosts hold one
 /// (SRV-instances-share-one-database §19).
 /// It is filled from the arrays of the Hosts not marked as Gateways, as a Gateway's
-/// Host is bound none (SRV-fleet-record-agents-hosts §16); an `instance_uid` two such Hosts' arrays hold fails the
-/// migration, naming it and the Hosts, and changes nothing, for the operator to decide. A renewal's
-/// walk down its chain finds an entry's renewals by the index on the predecessor.
+/// Host is bound none (SRV-fleet-record-agents-hosts §16); an `instance_uid` two such Hosts' arrays
+/// hold fails the migration, naming it and the Hosts, and changes nothing, for the operator to
+/// decide. A renewal's walk down its chain finds an entry's renewals by the index on the
+/// predecessor.
 const HOST_BINDINGS: &str = r"
 DO $$
 DECLARE taken record;
@@ -816,8 +817,8 @@ ALTER TABLE agents ADD COLUMN takes bigint NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN holder_changes timestamptz[] NOT NULL DEFAULT '{}';
 ";
 
-/// When each audit entry was stored, by the database's clock: what its age is reckoned from when the
-/// record is pruned (SRV-state-stores-contract-pair §12). Entries stored before
+/// When each audit entry was stored, by the database's clock: what its age is reckoned from when
+/// the record is pruned (SRV-state-stores-contract-pair §12). Entries stored before
 /// take the time their line carries, read as text so that a line that is no entry keeps the time of
 /// the migration rather than stopping it.
 const AUDIT_RECORDED_AT: &str = r#"
@@ -1217,11 +1218,11 @@ mod tests {
         kept
     }
 
-    /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema drops, renames or
-    /// alters a column away, an `ALTER COLUMN` only gives a column a default (`SET DEFAULT`), and
-    /// every table it creates is one [`TABLES`] knows. The one removal is migration 20, which
-    /// drops the three columns of the contract pair and nothing else, a release after 0.8.5
-    /// stopped naming them.
+    /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema
+    /// drops, renames or alters a column away, an `ALTER COLUMN` only gives a column a default
+    /// (`SET DEFAULT`), and every table it creates is one [`TABLES`] knows. The one removal is
+    /// migration 20, which drops the three columns of the contract pair and nothing else, a release
+    /// after 0.8.5 stopped naming them.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_migration_only_adds() {

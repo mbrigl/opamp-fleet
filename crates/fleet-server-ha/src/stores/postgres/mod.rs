@@ -1,7 +1,7 @@
-//! The Server's records in one PostgreSQL database (SRV-state-stores-contract-pair): the connection every PostgreSQL
-//! adapter shares, the exclusive lock of an instance that must be alone on it, the leases every
-//! instance holds, the notifications they share, and the schema the Server applies itself
-//! (SRV-instances-share-one-database).
+//! The Server's records in one PostgreSQL database (SRV-state-stores-contract-pair): the connection
+//! every PostgreSQL adapter shares, the exclusive lock of an instance that must be alone on it, the
+//! leases every instance holds, the notifications they share, and the schema the Server applies
+//! itself (SRV-instances-share-one-database).
 //!
 //! The connection is TLS 1.3 on the *ring*-only client of `hivevm_tls`, the database's
 //! certificate verified against the public roots or the root `ca_file` names and its host name
@@ -75,9 +75,9 @@ const WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long one call — every round trip of its transaction, the wait for a connection included —
 /// may take before it fails. The Server's callers hold their own locks while a record is written
-/// (SRV-fleet-record-agents-hosts §4), so a database that stops answering holds them this long at most. The
-/// database's own timeouts below end a statement it is still working on; this one ends a call
-/// whose database, or the network to it, does not answer at all.
+/// (SRV-fleet-record-agents-hosts §4), so a database that stops answering holds them this long at
+/// most. The database's own timeouts below end a statement it is still working on; this one ends a
+/// call whose database, or the network to it, does not answer at all.
 pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// What a call that writes many records may take beyond [`CALL_TIMEOUT`], per record: a rollout
@@ -165,7 +165,8 @@ pub struct Database {
     /// sessions ended at all.
     holds_lost: Arc<std::sync::atomic::AtomicUsize>,
     holds_ended: Arc<std::sync::atomic::AtomicUsize>,
-    /// The instance id under which this instance's sweeps mark the blobs they delete (SRV-state-stores-contract-pair §14):
+    /// The instance id under which this instance's sweeps mark the blobs they delete
+    /// (SRV-state-stores-contract-pair §14):
     /// the lease it holds, or the one it is about to take; `None` for a Server that
     /// takes no lease, such as a command.
     sweeps_under: std::sync::Mutex<Option<String>>,
@@ -214,8 +215,8 @@ pub struct Opening<'a> {
     #[doc(hidden)]
     pub bound: Duration,
     /// The instance id its first lease is taken under, which its sweeps mark the blobs they delete
-    /// under until then (SRV-state-stores-contract-pair §14); `None` for a Server that takes no lease, such as a
-    /// command. Each lease it takes sets it anew.
+    /// under until then (SRV-state-stores-contract-pair §14); `None` for a Server that takes no
+    /// lease, such as a command. Each lease it takes sets it anew.
     pub instance_id: Option<String>,
 }
 
@@ -422,8 +423,8 @@ impl Database {
         self.lock.as_ref().is_some_and(SessionLock::lost)
     }
 
-    /// Applies `migrations` in one transaction (SRV-state-stores-contract-pair §22), once the schema and the
-    /// releases of the live leases are checked under the migrations' lock
+    /// Applies `migrations` in one transaction (SRV-state-stores-contract-pair §22), once the
+    /// schema and the releases of the live leases are checked under the migrations' lock
     /// (SRV-instances-share-one-database §16).
     ///
     /// # Errors
@@ -1160,9 +1161,9 @@ fn new_origin() -> Result<String, String> {
     Ok(hex::encode(bytes))
 }
 
-/// The connection's settings, every one from `[database.postgres]` (SRV-state-stores-contract-pair §24) — nothing
-/// from the environment, and nothing from a connection string. `schema`, when named, is the only
-/// schema the connection sees.
+/// The connection's settings, every one from `[database.postgres]`
+/// (SRV-state-stores-contract-pair §24) — nothing from the environment, and nothing from a
+/// connection string. `schema`, when named, is the only schema the connection sees.
 fn pg_config(
     config: &PostgresConfig,
     password: &str,
@@ -1192,10 +1193,10 @@ fn pg_config(
     pg
 }
 
-/// The TLS client of SRV-state-stores-contract-pair §24: TLS 1.3 on *ring* alone, the database's certificate
-/// verified against the public roots, or against the roots of `ca_file` alone when it names one,
-/// and its host name checked by rustls. `None` — plaintext — only where `tls = false`, which the
-/// configuration allows on a loopback IP literal alone.
+/// The TLS client of SRV-state-stores-contract-pair §24: TLS 1.3 on *ring* alone, the database's
+/// certificate verified against the public roots, or against the roots of `ca_file` alone when it
+/// names one, and its host name checked by rustls. `None` — plaintext — only where `tls = false`,
+/// which the configuration allows on a loopback IP literal alone.
 fn tls(config: &PostgresConfig) -> Result<Tls, String> {
     if !config.tls {
         return Ok(Tls::Plain);
@@ -1271,8 +1272,8 @@ pub(crate) fn unsigned(value: i64) -> u64 {
 
 #[cfg(test)]
 pub mod testing {
-    //! The database the PostgreSQL tests run against (SRV-state-stores-contract-pair §25): the one the
-    //! `FLEET_TEST_POSTGRES_*` variables name, never one the tests start. Each test works in a
+    //! The database the PostgreSQL tests run against (SRV-state-stores-contract-pair §25): the one
+    //! the `FLEET_TEST_POSTGRES_*` variables name, never one the tests start. Each test works in a
     //! schema of its own and drops it afterwards.
 
     use std::sync::Arc;
@@ -1904,8 +1905,8 @@ mod tests {
 
     /// `PGHOST`, `PGSSLMODE` and their kin, set in the Server's environment, change neither the
     /// database nor whether plaintext is allowed: the connection is built from
-    /// `[database.postgres]` alone (SRV-state-stores-contract-pair §24). The environment is the real one of a child
-    /// process.
+    /// `[database.postgres]` alone (SRV-state-stores-contract-pair §24). The environment is the
+    /// real one of a child process.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn pg_variables_change_neither_the_database_nor_plaintext() {
@@ -2078,7 +2079,8 @@ mod tests {
     }
 
     /// A database that takes the connection and never answers fails startup within the bound of
-    /// one call, naming it, rather than holding the Server forever (SRV-state-stores-contract-pair §24).
+    /// one call, naming it, rather than holding the Server forever
+    /// (SRV-state-stores-contract-pair §24).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_database_that_never_answers_fails_startup_within_the_bound() {
@@ -2211,7 +2213,8 @@ mod tests {
 
     /// A database that stops answering while the Server runs fails the one call that needs it
     /// within that call's bound, and the call after it as fast; the Server is held no longer
-    /// (SRV-state-stores-contract-pair §24). The database is reached through a proxy that is frozen mid-run.
+    /// (SRV-state-stores-contract-pair §24). The database is reached through a proxy that is frozen
+    /// mid-run.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_database_that_stops_answering_fails_the_call_within_the_bound() {
@@ -2344,8 +2347,8 @@ mod tests {
     /// The connection is what libpq calls `verify-full`: a database whose certificate a root of
     /// `ca_file` signed but that does not name `host`, or that names it but no root of
     /// `ca_file` signed, is refused before a password is sent; one that a root signed for `host`
-    /// is accepted (SRV-state-stores-contract-pair §24). Run against a listener that speaks the start of the
-    /// protocol, so it needs no database.
+    /// is accepted (SRV-state-stores-contract-pair §24). Run against a listener that speaks the
+    /// start of the protocol, so it needs no database.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn the_database_certificate_is_verified_against_its_root_and_its_host_name() {
@@ -2403,9 +2406,9 @@ mod tests {
     use fleet_server::test_support::logged;
 
     /// A Server whose lock's connection ends while it runs notices: it logs why and refuses every
-    /// call from then on, rather than writing on while a second Server may start (SRV-state-stores-contract-pair §23).
-    /// The session is ended from the database's side, as a restart or an operator
-    /// would end it.
+    /// call from then on, rather than writing on while a second Server may start
+    /// (SRV-state-stores-contract-pair §23). The session is ended from the database's side, as a
+    /// restart or an operator would end it.
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn a_server_that_loses_its_lock_logs_it_and_writes_nothing_more() {

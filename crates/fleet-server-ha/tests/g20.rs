@@ -1474,11 +1474,11 @@ fn in_list(uids: impl IntoIterator<Item = InstanceUid>) -> String {
 /// one instance is killed. Every Agent is held within 60 seconds of the last connection opened, at
 /// least 150 new Agents a second, the held rows counted apart as the Gateway's Agents and the
 /// single-Agent hosts', and none is re-keyed as a duplicate, which an Agent whose connection was
-/// ended for silence would be. Every Agent the killed instance carried is carried by the other two within `lease_secs`
-/// plus two heartbeat intervals, with one holder write each, none reconnecting before the delay it
-/// drew; a revocation committed meanwhile ends its session on either instance within
-/// `lease_renew_secs`; no notification is left unread; and a Gateway's ten pool connections from
-/// one address are refused by neither the admission throttle nor the bound on new connections.
+/// ended for silence would be. Every Agent the killed instance carried is carried by the other two
+/// within `lease_secs` plus two heartbeat intervals, with one holder write each, none reconnecting
+/// before the delay it drew; a revocation committed meanwhile ends its session on either instance
+/// within `lease_renew_secs`; no notification is left unread; and a Gateway's ten pool connections
+/// from one address are refused by neither the admission throttle nor the bound on new connections.
 /// Verifies: SRV-instances-share-one-database
 /// Verifies: G-20
 #[test]
