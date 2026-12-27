@@ -5946,7 +5946,7 @@ async fn the_operator_plane_serves_its_own_certificate_and_the_agent_plane_keeps
 }
 
 // ---- A bootstrap certificate's subject, carried into the host certificate
-// (SEC-enrolment-bootstrap-or-token) ----
+// (SEC-enrolment-bootstrap-or-token)
 
 /// A renewal through its proof — the branch a Gateway-carried renewal takes — carries the values
 /// of the certificate the proof names, not those of the certificate the connection presented.

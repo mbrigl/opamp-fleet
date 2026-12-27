@@ -9,7 +9,7 @@
 #      crates/fleet-core/tests/dependency_direction.rs lists has its module named there, as the
 #      test the_core_depends_on_no_adapter_and_no_technology asks. ROLES is read as staged.
 # The width of a comment needs no step here: the rule comments/width of nuc check holds it, and the
-# pre-commit hook runs nuc check on every commit. The pre-commit hook is pinned as nuc ships it
+# pre-commit hook runs nuc check on every commit off main. It is pinned as nuc ships it
 # (NUC-hooks-run-nuc §2), so a contributor runs this before a commit, as the README's Build, Test &
 # Run section names it. nuc gate does not run it: before a push the index holds what is not pushed,
 # and in CI it is empty. The gate runs every check whole. What is not staged is not read.
