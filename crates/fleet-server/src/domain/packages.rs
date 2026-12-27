@@ -3744,7 +3744,6 @@ mod tests {
     }
 
     // ---- What is offered, for the offer and the download alike (PKG-signed-packages-and-delivery)
-    // ----
 
     /// The artifact an offer names, as `(type, version, platform)`, read off its `download_url`.
     fn named_by(offer: &PackagesAvailable) -> (String, String, Platform) {

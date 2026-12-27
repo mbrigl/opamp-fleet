@@ -6,10 +6,11 @@
 //! | name | names | appears in |
 //! |---|---|---|
 //! | [`PRODUCT_NAME`] | the **product** | the path, the service, the package, the `PATH` symlink |
-//! | [`layout::BINARY_FILENAME`](crate::service::layout::BINARY_FILENAME) | the **program** | the
-//! file, its configuration, the archive member |
-//! | [`CLIENT_AGENT_TYPE`](crate::supervisor::agent::CLIENT_AGENT_TYPE) | the **Agent type** |
-//! `service.name` on the wire, the package Set's key |
+//! | [`BINARY_FILENAME`] | the **program** | the file, its configuration, the archive member |
+//! | [`CLIENT_AGENT_TYPE`] | the **Agent type** | `service.name` on the wire, a package Set's key |
+//!
+//! [`BINARY_FILENAME`]: crate::service::layout::BINARY_FILENAME
+//! [`CLIENT_AGENT_TYPE`]: crate::supervisor::agent::CLIENT_AGENT_TYPE
 //!
 //! The last two share the string `supervisor` and are separate constants on purpose. Keeping the
 //! program's name off [`PRODUCT_NAME`] is what lets one published package Set serve every variant

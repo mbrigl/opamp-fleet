@@ -1310,7 +1310,6 @@ mod tests {
     use hivevm_opamp::proto::{AgentToServer, AgentToServerFlags};
 
     // ---- Hosts, the effective description and label inheritance (SRV-fleet-record-agents-hosts)
-    // ----
 
     /// Whether a Selector of `pairs` matches this Agent — the one test every Selector is decided
     /// by.

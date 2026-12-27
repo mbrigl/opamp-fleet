@@ -289,7 +289,7 @@ client_ca_file = "client-ca.pem"
 # open, it may only send a certificate signing request, and the request waits until an operator
 # approves it:
 #   POST /api/v1/enrolment/window  {"open_for_secs": 3600}   opens it (1 s to 24 h); closed by
-# default
+#                                                            default
 #   GET  /api/v1/enrolments                                  lists the pending requests
 #   POST /api/v1/enrolments/<id>/approve | /reject           decides one
 # The Client logs its request's key fingerprint, which is the id listed, so an approval can be
