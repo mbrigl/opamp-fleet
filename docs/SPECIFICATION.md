@@ -283,6 +283,11 @@ Only a normalization renumbers them
    drivers, the transport, TLS, certificates, and the file and archive handling are crates that name
    nothing of this project and report their errors as types of their own, so another project can
    take them from the registry.
+9. **Q-9** — **A security decision leaves a trace.** The Server and each Client shall append every
+   decision on admission, enrolment, issuance, revocation, a remote configuration, an operator's act
+   and a package to an audit record, refusals included, and no entry shall hold a secret in any
+   form. Each entry carries the hash of the one before, so a check of the record names an entry
+   removed, changed or reordered.
 
 ## Non-Goals
 
