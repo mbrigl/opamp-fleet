@@ -13,10 +13,9 @@
 //! - the **offers**: per `instance_uid`, the Server-hosted artifacts its last recorded
 //!   `packages_available` named, indexed by host;
 //! - the **held** artifacts, one file per stored copy under `<state_dir>/gateway-packages` beside
-//! the
-//!   store, which is none of them, verified
-//!   against the offered hash before it is renamed into place, and the room reserved for the
-//!   fetches in flight and counted for the files being deleted;
+//!   the store, which is none of them, verified against the offered hash before it is renamed into
+//!   place, and the room reserved for the fetches in flight and counted for the files being
+//!   deleted;
 //! - what each artifact's fetch came to: in flight, failed (not repeated until the artifact newly
 //!   appears in an offer), too large (not repeated at all), and whether a request may still
 //!   trigger one refetch of it under the current offer.

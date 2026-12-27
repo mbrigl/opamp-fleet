@@ -14,13 +14,11 @@
 //!
 //! - **As published wherever possible.** An artifact that reaches the fleet unaltered is one whose
 //!   SHA-256 an operator can compare against the release page, and
-//! PKG-signed-packages-and-delivery's line from author to
-//!   host stays unbroken. Every artifact is verified against the checksum *upstream* published
-//!   before anything else happens to it.
+//!   PKG-signed-packages-and-delivery's line from author to host stays unbroken. Every artifact is
+//!   verified against the checksum *upstream* published before anything else happens to it.
 //! - **Repacked only where it must be.** An agent whose upstream publishes no archive a Client can
 //!   install is repacked deterministically, from its own tree alone
-//! (OPS-operator-program-fleetctl). That is the one
-//!   place the bytes change, and the tool says so.
+//!   (OPS-operator-program-fleetctl). That is the one place the bytes change, and the tool says so.
 //!
 //! Interactive by default; every prompt has a flag, so the same tool serves a pipeline:
 //!   opamp-fleetctl package fetch                          # asks for everything

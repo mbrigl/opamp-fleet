@@ -17,8 +17,7 @@
 //! - **Configurations** keep their content; each loses its Selector, and is listed with the
 //!   Selector it had, for the operator to place in a Deployment. One without an Agent type is not
 //!   carried, because the Server refuses it at startup (SRV-deployments-and-pinned-rollouts §2): it
-//! is listed, and its
-//!   file stays in the old directory for the operator to save again with a type.
+//!   is listed, and its file stays in the old directory for the operator to save again with a type.
 //! - **Agents** are carried with their labels moved into the record. A Package released through a
 //!   Deployment stays assigned through it, while both were carried. A 0.5 Server released every
 //!   Configuration by itself, never through a Deployment, so no Configuration pin has a place in

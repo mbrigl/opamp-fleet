@@ -86,15 +86,15 @@ const SCOPE: &str = "opamp-fleet-client";
 ///
 /// - `service.instance.name` is non-identifying only because the Baseline has no key for a human
 ///   instance name and identity stays `service.instance.id` (CLT-client-measures) — that is a
-/// statement about
-///   *identity*, not about what the telemetry is worth carrying. Without it every series at the
-///   receiving end is a uuid the operator cannot place against the fleet view they searched by.
+///   statement about *identity*, not about what the telemetry is worth carrying. Without it every
+///   series at the receiving end is a uuid the operator cannot place against the fleet view they
+///   searched by.
 /// - `os.type` and `host.arch` are the two halves this project calls a platform
-/// (PKG-signed-packages-and-delivery), and
-///   `os.description` is the readable form of the first. They sit on the Resource rather than on
-///   each sample because they are a property of the *host*: this Client samples its own process and
-///   the Managed Processes it holds the pids of, so every Agent in one export runs on the machine
-///   this Resource describes. Per-sample they would be a constant repeated on every data point.
+///   (PKG-signed-packages-and-delivery), and `os.description` is the readable form of the first.
+///   They sit on the Resource rather than on each sample because they are a property of the *host*:
+///   this Client samples its own process and the Managed Processes it holds the pids of, so every
+///   Agent in one export runs on the machine this Resource describes. Per-sample they would be a
+///   constant repeated on every data point.
 ///
 /// Each is reported only where the description carries it — an absent attribute says "unknown",
 /// where one carrying a placeholder would say something false.
