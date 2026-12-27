@@ -26,11 +26,12 @@ gate before a push, and in CI, as a doubt for the human. This is the rule the de
 - [ ] Given a change staged with a comment line past 100 columns, when `scripts/check-staged.sh`
       runs, then it fails as before (its self-test pins it).
 - [ ] Given `docs/CONVENTIONS.md` and the script's header, when they say where the staged checks
-      run, then they say before a commit, and no longer that the gate runs them.
+      run, then they say a contributor runs them before a commit, and name the README's command.
 
 ## Read first
 
-- Touches: `nuc.toml`, `README.md`, `scripts/check-staged.sh`, `docs/CONVENTIONS.md`
+- Touches: `nuc.toml`, `README.md`, `scripts/check-staged.sh`, `docs/CONVENTIONS.md`; its
+  self-test `scripts/test-check-staged.sh` pins the script
 - [NUC-checks-run-by-nuc §2](../../adr/NUC-checks-run-by-nuc.md) (a check that is a command of the
   README's Build, Test & Run section is no `[[check]]`), and
   [NUC-hooks-run-nuc §2](../../adr/NUC-hooks-run-nuc.md) (the pre-commit hook stays as `nuc` ships
@@ -44,5 +45,7 @@ gate before a push, and in CI, as a doubt for the human. This is the rule the de
 
 ## Mode
 
-unattended: the change is to configuration and prose, decidable by `nuc gate` and the self-test.
-Stop after two gate runs that fail on this change, and hand off with the state here.
+with the human:
+[DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)
+runs nothing unattended. Stop after two red runs of the gate on the same cause, and hand off with
+the state here.

@@ -21,7 +21,8 @@ written three times, and left them for this revision.
 - [ ] Given the two tests that read only `fleet-server` and `fleet-server-ha`, when they name the
       crates they exempt, then that list is written once, in `source`, and both read it.
 - [ ] Given a crate added under `crates/`, when the three tests run, then each fails until the
-      crate is read or exempt, as the self-test `a_check_by_path_names_every_crate` pins.
+      crate is read or exempt, since each calls `source::crates_left_out`, which the self-test
+      `a_check_by_path_names_every_crate` pins.
 
 ## Read first
 
@@ -38,5 +39,7 @@ written three times, and left them for this revision.
 
 ## Mode
 
-unattended: the change is to tests alone and decidable by `nuc gate`. Stop after two gate runs
-that fail on this change, and hand off with the state here.
+with the human:
+[DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)
+runs nothing unattended. Stop after two red runs of the gate on the same cause, and hand off with
+the state here.
