@@ -33,7 +33,7 @@ repository's configuration does and where it stops.
 
 ## The rule a test decides
 
-With a scanner: the job of the adapter's CI file fails on a finding, and its self-test plants a
+With a scanner: a gate job of the adapter's CI file fails on a finding, and its self-test plants a
 fake secret and expects the failure. Without one, the rule is review and push protection, and the
 ADR says so.
 

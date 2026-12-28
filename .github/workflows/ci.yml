@@ -28,7 +28,9 @@ permissions:
 
 # Cancel a pull request's superseded runs, as checks.yml does; runs on 'main' are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+    github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -40,11 +42,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: client-linux, os: ubuntu-latest, crate: fleet-agent, binary: target/release/supervisor }
-          - { name: client-windows, os: windows-latest, crate: fleet-agent, binary: target/release/supervisor.exe }
-          - { name: client-macos, os: macos-latest, crate: fleet-agent, binary: target/release/supervisor }
-          - { name: server-linux, os: ubuntu-latest, crate: fleet-server, binary: target/release/server }
-          - { name: server-ha-linux, os: ubuntu-latest, crate: fleet-server-ha, binary: target/release/server-ha }
+          - name: client-linux
+            os: ubuntu-latest
+            crate: fleet-agent
+            binary: target/release/supervisor
+          - name: client-windows
+            os: windows-latest
+            crate: fleet-agent
+            binary: target/release/supervisor.exe
+          - name: client-macos
+            os: macos-latest
+            crate: fleet-agent
+            binary: target/release/supervisor
+          - name: server-linux
+            os: ubuntu-latest
+            crate: fleet-server
+            binary: target/release/server
+          - name: server-ha-linux
+            os: ubuntu-latest
+            crate: fleet-server-ha
+            binary: target/release/server-ha
     steps:
       - uses: actions/checkout@v7
         with:
@@ -328,7 +345,8 @@ jobs:
           # An -Endpoint with a character no URL holds: refused before any download. A quote would
           # pass further properties; a space and a line break have no place in a URL, a final one
           # included, before which .NET's `$` would match.
-          $bads = @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx", "$endpoint`n")
+          $bads = @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx",
+                    "$endpoint`n")
           foreach ($bad in $bads) {
             $global:fetched = $false
             $global:started = $null
@@ -339,9 +357,8 @@ jobs:
           }
 
           # CLT-install-uninstall-scripts: -FleetFiles and -BootstrapPasswordFile, each refused
-          # before
-          # any download, by the check its message names: without -Endpoint, the password file
-          # without -FleetFiles, with a quote, a line break or another control character, as a
+          # before any download, by the check its message names: without -Endpoint, the password
+          # file without -FleetFiles, with a quote, a line break or another control character, as a
           # relative path that exists from the working directory, or where it names nothing of
           # its kind.
           $fleet = Join-Path $testDir 'fleet files'
@@ -358,26 +375,34 @@ jobs:
             @{ Said = '-BootstrapPasswordFile needs -FleetFiles'
                With = @{ Endpoint = $endpoint; BootstrapPasswordFile = $passFile } },
             @{ Said = "-FleetFiles $quote"
-               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" } },
-            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" } },
-            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" } },
+               With = @{ Endpoint = $endpoint
+                         FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" } },
+            @{ Said = "-FleetFiles $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" } },
+            @{ Said = "-FleetFiles $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" } },
             @{ Said = "-BootstrapPasswordFile $quote"
-               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`"" } },
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = "$passFile`"" } },
             @{ Said = "-BootstrapPasswordFile $quote"
-               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`r`n" } },
-            @{ Said = "-FleetFiles $absolute"; With = @{ Endpoint = $endpoint; FleetFiles = 'fleet files' } },
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = "$passFile`r`n" } },
+            @{ Said = "-FleetFiles $absolute"
+               With = @{ Endpoint = $endpoint; FleetFiles = 'fleet files' } },
             @{ Said = "-BootstrapPasswordFile $absolute"
                With = @{ Endpoint = $endpoint; FleetFiles = $fleet
                          BootstrapPasswordFile = 'fleet files\bootstrap.pass' } },
             @{ Said = '-FleetFiles names no directory'
-               With = @{ Endpoint = $endpoint; FleetFiles = (Join-Path $testDir 'no such directory') } },
+               With = @{ Endpoint = $endpoint
+                         FleetFiles = (Join-Path $testDir 'no such directory') } },
             @{ Said = '-BootstrapPasswordFile names no file'
                With = @{ Endpoint = $endpoint; FleetFiles = $fleet
                          BootstrapPasswordFile = (Join-Path $fleet 'no such file') } },
             @{ Said = '-FleetFiles names no directory'
                With = @{ Endpoint = $endpoint; FleetFiles = $passFile } },
             @{ Said = '-BootstrapPasswordFile names no file'
-               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = $fleet } }
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = $fleet } }
           )
           # The relative paths name what exists from here, so only the absolute-path check refuses
           # them.
@@ -478,7 +503,8 @@ jobs:
     timeout-minutes: 60
     services:
       rustfs:
-        image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+        image:
+         rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
         env:
           RUSTFS_ACCESS_KEY: fleet-ci
           RUSTFS_SECRET_KEY: fleet-ci-secret
@@ -521,7 +547,8 @@ jobs:
     # nothing on its disk (SRV-state-stores-contract-pair §1).
     services:
       rustfs:
-        image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+        image:
+         rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
         env:
           RUSTFS_ACCESS_KEY: fleet-ci
           RUSTFS_SECRET_KEY: fleet-ci-secret
@@ -548,7 +575,8 @@ jobs:
             -subj "/CN=fleet CI database CA" -keyout ca.key -out ca.pem
           openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
             -subj "/CN=localhost" -keyout server.key -out server.csr
-          printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' > ext.cnf
+          printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' \
+            > ext.cnf
           openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 \
             -extfile ext.cnf -out server.pem
           # PostgreSQL reads its key only when the server's account owns it, alone.
@@ -561,7 +589,8 @@ jobs:
             -c ssl=on -c ssl_cert_file=/tls/server.pem -c ssl_key_file=/tls/server.key \
             -c ssl_min_protocol_version=TLSv1.3
           for _ in $(seq 1 60); do
-            if docker exec postgres pg_isready --host 127.0.0.1 --username fleet --dbname fleet; then
+            if docker exec postgres pg_isready \
+              --host 127.0.0.1 --username fleet --dbname fleet; then
               exit 0
             fi
             sleep 2

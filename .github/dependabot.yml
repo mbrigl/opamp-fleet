@@ -61,7 +61,7 @@ updates:
   # The Features of the Dev Container: each is built from the digest
   # .devcontainer/devcontainer-lock.json resolves, so a new release reaches the container only when
   # the lock moves, the nuc Feature's included, which the git hooks hand their work to
-  # (NUC-hooks-run-nuc §4).
+  # (NUC-hooks-and-index-run-nuc §4).
   - package-ecosystem: "devcontainers"
     directory: "/"
     schedule:

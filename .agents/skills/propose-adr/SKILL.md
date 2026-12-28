@@ -121,12 +121,12 @@ then on, each `Verifies:` marker that cites an old ADR fails
 ([NUC-decisions-cite-tests §6](../../../docs/adr/NUC-decisions-cite-tests.md)). So the same change
 moves the citations to the successor:
 
-1. **The map.** Write a map under `.scratch/` from the `Supersedes:` fields, in the form the
-   header of the map script [`remap.sh`](../normalize/remap.sh) gives. Each old ADR gets a line
+1. **The map.** Write a map under `.scratch/` from the `Supersedes:` fields, in the form `nuc remap`
+   reads, as the `normalize` skill gives it. Each old ADR gets a line
    `<old> <successor>`. A cited clause that the successor carries under another number gets a
    line `<old>§n <successor>§m` of its own.
-2. **The move.** Check the map with `.agents/skills/normalize/remap.sh --check <map>`, then apply
-   it without `--check`. Rewrite by hand what it lists as left. The script drops an old identifier
+2. **The move.** Check the map with `nuc remap --check <map>`, then apply it without
+   `--check`. Rewrite by hand what it lists as left. `nuc remap` drops an old identifier
    from a marker that already names the successor. It reads no file under `docs/adr/`, and an
    accepted ADR keeps its citations
    ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).

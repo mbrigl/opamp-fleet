@@ -39,7 +39,7 @@ decides. The template ships none: the container has no engine and no socket.
 
 No mount of the host's Docker socket: the Dev Container check of NUC-container-hides-host-daemon
 decides it, whichever option is chosen. For Compose, a test that the services the toolchain needs
-are named in the Compose file; for an engine inside, a smoke test in the job of the adapter's CI
+are named in the Compose file; for an engine inside, a smoke test in a gate job of the adapter's CI
 file that starts one container.
 
 ## Sensors

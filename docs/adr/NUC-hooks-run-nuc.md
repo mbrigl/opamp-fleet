@@ -1,7 +1,7 @@
 # NUC-hooks-run-nuc: The git hooks are the reference shims of `nuc`, pinned by their blobs, that hand each hook to `nuc` where it is installed and only warn and guard `main` where it is not
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-11-17
+- **Status:** ⚪ superseded by NUC-hooks-and-index-run-nuc
+- **Date:** 2026-12-28
 - **Deciders:** NUC maintainer
 - **Applies to:** the git hooks under `.githooks/` and the blob list beside them, `nuc.toml`, the installation of `nuc` in `.devcontainer/` and in the CI job that runs a hook (`.github/workflows/checks.yml` on GitHub), the rules `hooks/pin` and `hooks/toml`, `.agents/lib/pin.sh`, and the rule `devcontainer/nuc`
 

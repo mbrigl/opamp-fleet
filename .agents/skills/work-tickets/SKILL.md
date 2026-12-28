@@ -30,19 +30,21 @@ Two roles: the **dispatcher** claims tickets and starts the sessions that work t
    - Check the paths it touches against the tree first, and correct them in the ticket file. A
      path goes stale where the behaviour it serves does not.
    - Then read the ADRs that bind them through
-     `nuc sense binding-adrs` `--sections`,
-     with a `--path` for each. Read the rest of each ADR by the sections the sensor names.
+     `nuc sense binding-adrs` `--compact`,
+     with a `--path` for each, and `--adr <ID>` for each prose ADR that binds the work. Read the
+     rest of each ADR by the sections the sensor names.
 2. Turn each acceptance criterion into a failing test at the seam the ticket names, then make it
    pass, along the golden path of [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md). Note
    for the hand-off how each new test was seen to fail: before the change, or with the change
    taken out again. A test that pins behaviour that must stay
    ([§5](../../../AGENTS.md#5-quality-bar--definition-of-done)) passes before the change and
    after it, and the note names it a pin.
-3. A session that changes a public type or one platform's code also builds what the workspace
-   build skips, such as fuzz targets and the other platforms.
-4. Stop where the *Mode* says. A session past its stop writes what it found and where it stands
-   into the ticket file, commits it on the branch, and hands off instead of trying on.
-5. Done when `nuc gate` is green. The change
+3. Stop where the *Mode* says. Stop also after the third review round of the ticket, and hand the
+   human the choice of another round, a split, or a drop
+   ([NUC-changes-take-three-lanes §4](../../../docs/adr/NUC-changes-take-three-lanes.md)). A
+   session past its stop writes what it found and where it stands into the ticket file, commits it
+   on the branch, and hands off instead of trying on.
+4. Done when `nuc gate` is green. The change
    deletes the ticket file in the same branch, and the hand-off draft under `.scratch/` says
    which ticket it lands and carries the *Doubts*.
    - The session runs `nuc gate` from its worktree's root, and never behind `&`. A

@@ -47,8 +47,8 @@
     // required here.
     "ghcr.io/devcontainers/features/rust:1": {},
     // nuc — the binary the git hooks under .githooks/ hand their work to; without it
-    // they run no check and only guard main (NUC-hooks-run-nuc §4, §7). The Feature verifies the
-    // binary against the checksums of its release.
+    // they run no check and only guard main (NUC-hooks-and-index-run-nuc §4, §7). The Feature
+    // verifies the binary against the checksums of its release.
     "ghcr.io/hivevm/features/nuc:0": {}
   },
 
@@ -112,7 +112,7 @@
   "postStartCommand": {
     "hooks": "git config core.hooksPath .githooks",
     "merge": "git config merge.ff false && git config pull.ff only",
-    "index": "git config merge.adr-index.driver '.githooks/merge-adr-index %O %A %B %S %X %Y'",
+    "index": "git config merge.adr-index.driver 'nuc hook merge-adr-index %O %A %B %S %X %Y'",
     "otlp": ".devcontainer/forward-otlp.sh"
   },
 

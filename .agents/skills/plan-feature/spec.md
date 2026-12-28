@@ -64,7 +64,7 @@
 ## ADR impact
 
 <!-- Which ADRs bind this work (by identifier, `NUC-` ones included, as
-     nuc sense binding-adrs --sections --path lists them), and whether it needs a new
+     nuc sense binding-adrs --compact --path lists them), and whether it needs a new
      `proposed` ADR before implementation starts
      ([NUC-decisions-are-proposed-then-accepted §2](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
      "None" is an answer; write why. -->

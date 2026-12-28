@@ -12,9 +12,9 @@ name: Release
 #
 # The artifacts are packed by this project's own `opamp-fleetctl package pack`, so each Client
 # archive is also a valid package artifact for a fleet self-update
-# (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle) — the file an operator downloads
-# is the file they hand the Server. The operator tool's archives are not packages of the fleet: they
-# are downloaded, never uploaded (OPS-operator-program-fleetctl §4).
+# (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle) — the file an operator
+# downloads is the file they hand the Server. The operator tool's archives are not packages of the
+# fleet: they are downloaded, never uploaded (OPS-operator-program-fleetctl §4).
 #
 # Every published asset is a subject of one build-provenance attestation, made and verified in
 # `publish` before the release exists, and each shipped program has a CycloneDX SBOM per target
@@ -111,7 +111,9 @@ jobs:
             | jq -r '.packages[] | select(.name == "fleet-agent") | .version')
           echo "Cargo.toml says $version"
           case "$version" in
-            "" | *[!0-9.]* ) echo "::error::$version is not a release version (MAJOR.MINOR.PATCH)"; exit 1 ;;
+            "" | *[!0-9.]* )
+              echo "::error::$version is not a release version (MAJOR.MINOR.PATCH)"
+              exit 1 ;;
           esac
 
           # A hand-pushed tag still releases, but only if the two agree — this is the drift
@@ -131,12 +133,12 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # Nothing is built until it is certain this number is still free. A version that already
-      # carries a tag or a release has been shipped, and the answer is to bump `Cargo.toml` — never
-      # to move a tag or replace an artifact somebody may already hold
+      # carries a tag or a release has been shipped, and the answer is to bump `Cargo.toml` —
+      # never to move a tag or replace an artifact somebody may already hold
       # (OPS-cargo-decides-product-version). Both are asked because either can exist alone: a draft
       # release reserves a tag name without the tag being pushed, and a tag can be pushed without a
-      # release ever being cut. This also runs on a dry run — whether a version can be released does
-      # not depend on whether this run intends to.
+      # release ever being cut. This also runs on a dry run — whether a version can be released
+      # does not depend on whether this run intends to.
       - name: This version has not been released yet
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,7 +149,8 @@ jobs:
           taken=""
 
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
-          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" \
+            | base64 -w0)"
           export GIT_CONFIG_VALUE_0
           on=$(git ls-remote --tags origin "refs/tags/$tag" | cut -f1)
           if [ -n "$on" ]; then
@@ -166,7 +169,9 @@ jobs:
           fi
 
           if [ -n "$taken" ]; then
-            echo "::error::$version has already been released — raise [workspace.package] version in Cargo.toml and release that (OPS-cargo-decides-product-version)"
+            msg="$version has already been released — raise [workspace.package] version in"
+            msg="$msg Cargo.toml and release that (OPS-cargo-decides-product-version)"
+            echo "::error::$msg"
             exit 1
           fi
           echo "$tag is free"
@@ -178,7 +183,8 @@ jobs:
           set -euo pipefail
           tag="version/${{ steps.read.outputs.version }}"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
-          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" \
+            | base64 -w0)"
           export GIT_CONFIG_VALUE_0
           # The guard above proved the tag is free; the push is what proves it still is, since it
           # is refused rather than forced if a concurrent run got there first.
@@ -196,8 +202,11 @@ jobs:
           full=$(./target/debug/supervisor --version | awk '{print $NF}')
           echo "the binary reports $full"
           version='${{ steps.read.outputs.version }}'
-          if [ "${{ steps.read.outputs.publish }}" = "true" ] && [ "${full%%+*}" != "$version" ]; then
-            echo "::error::the binary reports ${full%%+*} but the release is $version — the tag is not on this commit (OPS-cargo-decides-product-version)"
+          if [ "${{ steps.read.outputs.publish }}" = "true" ] \
+            && [ "${full%%+*}" != "$version" ]; then
+            msg="the binary reports ${full%%+*} but the release is $version — the tag is not on"
+            msg="$msg this commit (OPS-cargo-decides-product-version)"
+            echo "::error::$msg"
             exit 1
           fi
           # The name carries the base version; the full string, build metadata and all, is what an
@@ -239,14 +248,16 @@ jobs:
           # The fifth field says whether they ship for the target. They are built for
           # the same triple, without the glibc floor (OPS-releases-glibc-floor-installers §7).
           while read -r triple os arch tool server; do
-            cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5 --features "$PQ"
+            cargo cyclonedx --describe binaries --target "$triple" \
+              --format json --spec-version 1.5 --features "$PQ"
             keep crates/fleet-agent supervisor "${ARTIFACT}_${v}_${os}_${arch}"
             if [ "$tool" = true ]; then
               keep crates/fleet-tools opamp-fleetctl "${OPERATOR_TOOL}_${v}_${os}_${arch}"
             fi
             rm -f crates/*/*_bin.cdx.json
             if [ "$server" = true ]; then
-              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5 --features "$PQ"
+              cargo cyclonedx --describe binaries --target "$triple" \
+                --format json --spec-version 1.5 --features "$PQ"
               keep crates/fleet-server server "server_${v}_${os}_${arch}"
               keep crates/fleet-server-ha server-ha "server-ha_${v}_${os}_${arch}"
               rm -f crates/*/*_bin.cdx.json
@@ -286,16 +297,56 @@ jobs:
           # cargo-zigbuild against glibc 2.28, so they run on any Linux of their architecture with
           # that glibc or a newer one. The Server is a plain build for its image, whose glibc the
           # release chooses (OPS-releases-glibc-floor-installers §1, §14).
-          - { target: x86_64-unknown-linux-gnu, cargo: zigbuild, floor: ".2.28", runner: ubuntu-latest, os: linux, arch: amd64, suffix: "", native: true, operator_tool: true }
-          - { target: aarch64-unknown-linux-gnu, cargo: zigbuild, floor: ".2.28", runner: ubuntu-24.04-arm, os: linux, arch: arm64, suffix: "", native: true, operator_tool: true }
-          - { target: aarch64-apple-darwin, cargo: build, floor: "", runner: macos-latest, os: darwin, arch: arm64, suffix: "", native: true, operator_tool: true }
+          - target: x86_64-unknown-linux-gnu
+            cargo: zigbuild
+            floor: ".2.28"
+            runner: ubuntu-latest
+            os: linux
+            arch: amd64
+            suffix: ""
+            native: true
+            operator_tool: true
+          - target: aarch64-unknown-linux-gnu
+            cargo: zigbuild
+            floor: ".2.28"
+            runner: ubuntu-24.04-arm
+            os: linux
+            arch: arm64
+            suffix: ""
+            native: true
+            operator_tool: true
+          - target: aarch64-apple-darwin
+            cargo: build
+            floor: ""
+            runner: macos-latest
+            os: darwin
+            arch: arm64
+            suffix: ""
+            native: true
+            operator_tool: true
           # Cross-compiled from the arm64 runner, which Apple's toolchain does natively — steadier
           # than depending on an Intel macOS runner label (OPS-releases-glibc-floor-installers).
           # Nothing here can run it, so the version assertions below are skipped for this one row.
-          - { target: x86_64-apple-darwin, cargo: build, floor: "", runner: macos-latest, os: darwin, arch: amd64, suffix: "", native: false, operator_tool: true }
+          - target: x86_64-apple-darwin
+            cargo: build
+            floor: ""
+            runner: macos-latest
+            os: darwin
+            arch: amd64
+            suffix: ""
+            native: false
+            operator_tool: true
           # No operator tool for Windows: it would need its own way to keep a key readable by its
           # owner alone (OPS-operator-program-fleetctl).
-          - { target: x86_64-pc-windows-msvc, cargo: build, floor: "", runner: windows-latest, os: windows, arch: amd64, suffix: ".exe", native: true, operator_tool: false }
+          - target: x86_64-pc-windows-msvc
+            cargo: build
+            floor: ""
+            runner: windows-latest
+            os: windows
+            arch: amd64
+            suffix: ".exe"
+            native: true
+            operator_tool: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -333,23 +384,31 @@ jobs:
       # Every shipped program carries ML-DSA-65: the post-quantum feature, off in a default build
       # (SEC-post-quantum-hybrid §29).
       - name: Build the Client
-        run: cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
+        run: |
+          cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor \
+            --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
       # A host build: it runs here, on this runner, to pack the artifacts.
       - name: Build the packer
         run: cargo build --release -p fleet-tools --bin opamp-fleetctl --locked
       # A target build: the program this row publishes (OPS-operator-program-fleetctl §2).
       - name: Build the operator tool
         if: matrix.operator_tool
-        run: cargo ${{ matrix.cargo }} --release -p fleet-tools --bin opamp-fleetctl --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
+        run: |
+          cargo ${{ matrix.cargo }} --release -p fleet-tools --bin opamp-fleetctl \
+            --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
       # A target build: the Server, which ships in the image and nowhere else, without the floor
       # (OPS-releases-glibc-floor-installers §14).
       - name: Build the Server
         if: matrix.os == 'linux'
-        run: cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked --features post-quantum
+        run: |
+          cargo build --release -p fleet-server --bin server \
+            --target ${{ matrix.target }} --locked --features post-quantum
       # As the Server: a target build, for its image alone (SRV-ha-server-own-crate §7).
       - name: Build the HA Server
         if: matrix.os == 'linux'
-        run: cargo build --release -p fleet-server-ha --bin server-ha --target ${{ matrix.target }} --locked --features post-quantum
+        run: |
+          cargo build --release -p fleet-server-ha --bin server-ha \
+            --target ${{ matrix.target }} --locked --features post-quantum
       # What a Linux host runs asks for no glibc newer than 2.28
       # (OPS-releases-glibc-floor-installers §1).
       - name: The Linux binaries keep to the glibc floor
@@ -361,7 +420,8 @@ jobs:
       - name: The binary agrees with the name it will be given
         if: matrix.native
         run: |
-          reported=$(./target/${{ matrix.target }}/release/supervisor${{ matrix.suffix }} --version | awk '{print $NF}')
+          reported=$(./target/${{ matrix.target }}/release/supervisor${{ matrix.suffix }} \
+            --version | awk '{print $NF}')
           expected='${{ needs.version.outputs.full }}'
           if [ "$reported" != "$expected" ]; then
             echo "::error::this target reports $reported, the release is $expected"
@@ -370,7 +430,8 @@ jobs:
       - name: The operator tool agrees with the name it will be given
         if: matrix.native && matrix.operator_tool
         run: |
-          reported=$(./target/${{ matrix.target }}/release/opamp-fleetctl --version | awk '{print $NF}')
+          reported=$(./target/${{ matrix.target }}/release/opamp-fleetctl --version \
+            | awk '{print $NF}')
           expected='${{ needs.version.outputs.full }}'
           if [ "$reported" != "$expected" ]; then
             echo "::error::this target's operator tool reports $reported, the release is $expected"
@@ -422,7 +483,8 @@ jobs:
           # `[a-z0-9-]` (CLT-installed-service-and-layout) and a prerelease version spells itself
           # with a hyphen, so a hyphen-separated name does not parse back
           # (OPS-releases-glibc-floor-installers).
-          name="${ARTIFACT}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
+          name="${ARTIFACT}_${{ needs.version.outputs.version }}"
+          name="${name}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # The packer names the single member after the program — `supervisor`, which is
           # what a Client looks for in a package it is offered — and prints the SHA-256 on stdout.
           # The *file* is named after the Set (OPS-releases-glibc-floor-installers); the member
@@ -444,7 +506,8 @@ jobs:
         if: matrix.operator_tool
         run: |
           set -euo pipefail
-          name="${OPERATOR_TOOL}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
+          name="${OPERATOR_TOOL}_${{ needs.version.outputs.version }}"
+          name="${name}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # One member, `opamp-fleetctl`, with its executable mode; the checksum joins SHA256SUMS
           # like every other asset's.
           sha=$(./target/release/opamp-fleetctl package pack \
@@ -524,14 +587,15 @@ jobs:
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
           rpm -qp --requires "$STEM.rpm" | grep -q '^/usr/sbin/useradd'
-          # CLT-service-accounts-sysusers-network §4: both packages carry the account's declaration,
-          # and the post-install applies it.
+          # CLT-service-accounts-sysusers-network §4: both packages carry the account's
+          # declaration, and the post-install applies it.
           grep -q 'systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf' <<<"$scripts"
           rpm -qpl "$STEM.rpm" | grep -qx '/usr/lib/sysusers.d/opamp-fleet.conf'
           dpkg-deb -c "$STEM.deb" | grep -q ' \./usr/lib/sysusers\.d/opamp-fleet\.conf$'
           # And the arch inside the package is the ecosystem's, not the file name's
           # (CLT-installed-service-and-layout).
-          test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
+          test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = \
+            "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
 
       - name: Install the WiX Toolset
         if: matrix.os == 'windows'
@@ -682,8 +746,9 @@ jobs:
         run: |
           set -euo pipefail
           ls -l image
+          buildkit=moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
           docker buildx create --name release --driver docker-container \
-            --driver-opt image=moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea \
+            --driver-opt "image=$buildkit" \
             --use
           docker buildx build \
             --file packaging/container/Containerfile \
@@ -726,12 +791,16 @@ jobs:
             exit 1
           fi
 
-          test "$(inspect '{{json .Config.Entrypoint}}')" = '["/usr/local/bin/server${{ matrix.suffix }}"]'
-          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.title"}}')" = 'opamp-fleet-server${{ matrix.suffix }}'
+          test "$(inspect '{{json .Config.Entrypoint}}')" \
+            = '["/usr/local/bin/server${{ matrix.suffix }}"]'
+          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.title"}}')" \
+            = 'opamp-fleet-server${{ matrix.suffix }}'
           test "$(inspect '{{json .Config.ExposedPorts}}')" = '{"4320/tcp":{},"4321/tcp":{}}'
           test "$(inspect '{{json .Config.Healthcheck}}')" = 'null'
-          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.version"}}')" = '${{ needs.version.outputs.version }}'
-          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.version"}}')" \
+            = '${{ needs.version.outputs.version }}'
+          test "$(inspect '{{index .Config.Labels "org.opencontainers.image.revision"}}')" \
+            = "$GITHUB_SHA"
 
           # The data directory belongs to the account the Server runs as. A container that never
           # started has no volume mounted, so its export is the image's own filesystem.
@@ -750,7 +819,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
+          printf '%s' "$GH_TOKEN" \
+            | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
           v='${{ needs.version.outputs.version }}'
           base=$(sed -n 's/^FROM \(.*\) AS base$/\1/p' packaging/container/Containerfile)
           image="$IMAGE${{ matrix.suffix }}"
@@ -835,7 +905,9 @@ jobs:
       - name: Log in to the registry
         env:
           GH_TOKEN: ${{ github.token }}
-        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
+        run: >-
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username '${{ github.actor }}'
+          --password-stdin
       # OPS-releases-glibc-floor-installers §9: the image's own attestation, over the index digest
       # `image` pushed, stored in the registry beside it. No storage record: that needs a permission
       # OPS-releases-glibc-floor-installers does not grant, and GitHub keeps one for
@@ -862,7 +934,8 @@ jobs:
         run: |
           set -euo pipefail
           cd artifacts
-          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh install.ps1 *.yaml SHA256SUMS; do
+          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh install.ps1 *.yaml \
+            SHA256SUMS; do
             gh attestation verify "$f" --repo "${{ github.repository }}" \
               --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
               --deny-self-hosted-runners > /dev/null
@@ -894,7 +967,8 @@ jobs:
             digest="${image#*@}"
             tag="${image%@*}:${{ needs.version.outputs.version }}"
             docker buildx imagetools create --tag "$tag" "$image"
-            tagged=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)
+            tagged=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' \
+              | jq -r .digest)
             if [ "$tagged" != "$digest" ]; then
               echo "::error::$tag names $tagged, the attested image is $digest"
               exit 1
@@ -907,10 +981,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd artifacts
+          # Pieces of the notes' table and code blocks that would not fit a line of this file; the
+          # heredoc expands them.
+          version='${{ needs.version.outputs.version }}'
+          download="https://github.com/${{ github.repository }}/releases/download/version/$version"
+          endpoint='wss://<server>:4320/v1/opamp'
+          take_host='the `.deb`, `.rpm` or `.msi`, or `install.sh`, `install.ps1` and winget, below'
+          want_keys="make the fleet's certificates, a signing key and signed packages"
+          want_ha='run the Server on PostgreSQL or S3, or as several instances'
+          operator_plane='# the Operator plane: add --cacert, and -u <user> or a .netrc'
+          selector='{"selector": {"channel": "stable"}}'
+          sign='package sign --key fleet-signing.pk8 --agent-type supervisor'
           cat > notes.md <<EOF
-          Client ${{ needs.version.outputs.version }} for Linux, macOS and Windows, the operator tool
-          \`${{ env.OPERATOR_TOOL }}\` for Linux and macOS, and the Server as two images, each tagged
-          \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`:
+          Client ${{ needs.version.outputs.version }} for Linux, macOS and Windows, the operator
+          tool \`${{ env.OPERATOR_TOOL }}\` for Linux and macOS, and the Server as two images, each
+          tagged \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`:
 
           - \`${{ env.IMAGE }}@${{ needs.image.outputs.digest }}\`
             keeps its state in files;
@@ -918,25 +1003,27 @@ jobs:
             keeps it on PostgreSQL or S3 too, and runs as several instances.
 
           The assets come in five kinds, and picking the wrong one is the only way to get this wrong
-          (CLT-installed-service-and-layout, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
+          (CLT-installed-service-and-layout, OPS-operator-program-fleetctl,
+          OPS-releases-glibc-floor-installers):
 
           | you want to | take |
           |---|---|
-          | install this on a host | the \`.deb\`, \`.rpm\` or \`.msi\`, or \`install.sh\`, \`install.ps1\` and winget, below |
+          | install this on a host | $take_host |
           | update a fleet from its Server | the \`${{ env.ARTIFACT }}_*.tar.gz\` |
-          | make the fleet's certificates, a signing key and signed packages | the \`${{ env.OPERATOR_TOOL }}_*.tar.gz\` for your machine |
+          | $want_keys | the \`${{ env.OPERATOR_TOOL }}_*.tar.gz\` for your machine |
           | check what a binary is built from | the \`<stem>.cdx.json\` |
           | run the Server with its state in files | the image \`${{ env.IMAGE }}\`, by its digest |
-          | run the Server on PostgreSQL or S3, or as several instances | the image \`${{ env.IMAGE_HA }}\`, by its digest |
+          | $want_ha | the image \`${{ env.IMAGE_HA }}\`, by its digest |
 
           ## The operator tool
 
-          \`${{ env.OPERATOR_TOOL }}_${{ needs.version.outputs.version }}_<os>_<arch>.tar.gz\` holds one program,
-          \`${{ env.OPERATOR_TOOL }}\`, for the machine you operate the fleet from — Linux or macOS, amd64 or
-          arm64. It is downloaded, never uploaded to a Server: it is not a package of the fleet, and
-          no Client installs it. \`${{ env.OPERATOR_TOOL }} pki\` makes the fleet's certificates and
-          \`${{ env.OPERATOR_TOOL }} package\` fetches, packs and signs packages; the keys they make belong
-          on this machine, not on the Server host (OPS-operator-program-fleetctl).
+          \`${{ env.OPERATOR_TOOL }}_${{ needs.version.outputs.version }}_<os>_<arch>.tar.gz\` holds
+          one program, \`${{ env.OPERATOR_TOOL }}\`, for the machine you operate the fleet from —
+          Linux or macOS, amd64 or arm64. It is downloaded, never uploaded to a Server: it is not a
+          package of the fleet, and no Client installs it. \`${{ env.OPERATOR_TOOL }} pki\` makes
+          the fleet's certificates and \`${{ env.OPERATOR_TOOL }} package\` fetches, packs and signs
+          packages; the keys they make belong on this machine, not on the Server host
+          (OPS-operator-program-fleetctl).
 
           \`\`\`console
           tar xzf ${{ env.OPERATOR_TOOL }}_${{ needs.version.outputs.version }}_linux_amd64.tar.gz
@@ -944,18 +1031,20 @@ jobs:
           \`\`\`
 
           It replaces \`opamp-package-fetch\`, \`opamp-package-sign\` and the Server's \`pki init\`,
-          \`pki server-cert\` and \`pki bootstrap-cert\`, with no alias: \`opamp-package-fetch …\` is
-          now \`${{ env.OPERATOR_TOOL }} package fetch …\`, \`opamp-package-sign <command> …\` is
+          \`pki server-cert\` and \`pki bootstrap-cert\`, with no alias: \`opamp-package-fetch …\`
+          is now \`${{ env.OPERATOR_TOOL }} package fetch …\`,
+          \`opamp-package-sign <command> …\` is
           \`${{ env.OPERATOR_TOOL }} package <command> …\`, and \`server pki <command> …\` is
           \`${{ env.OPERATOR_TOOL }} pki <command> …\` with the same options; the Server keeps
           \`server pki status --config\`. A script that uploads a release's \`*_<version>_*.tar.gz\`
-          now also catches the operator tool's archives: select \`${{ env.ARTIFACT }}_<version>_*.tar.gz\`.
+          now also catches the operator tool's archives: select
+          \`${{ env.ARTIFACT }}_<version>_*.tar.gz\`.
 
           ## The Server
 
-          The Server ships as an image and nowhere else: the binary the release built and checked for
-          this version, on \`gcr.io/distroless/cc-debian13:nonroot\`, with no shell, running as UID
-          and GID 65532 (OPS-releases-glibc-floor-installers).
+          The Server ships as an image and nowhere else: the binary the release built and checked
+          for this version, on \`gcr.io/distroless/cc-debian13:nonroot\`, with no shell, running as
+          UID and GID 65532 (OPS-releases-glibc-floor-installers).
 
           An installation whose \`server.toml\` names \`[database] store = "postgres"\` or
           \`[blobs] store = "s3"\` takes \`${{ env.IMAGE_HA }}\`; every other one takes
@@ -975,8 +1064,8 @@ jobs:
           Its data directory is the volume \`/var/lib/opamp-fleet\`, and both planes listen on
           \`0.0.0.0\` inside the container, \`4320\` for the fleet and \`4321\` for operators. Off
           the loopback the Server requires TLS and \`[rest.auth]\`, so an image started with nothing
-          mounted names what is missing and stops. Certificates, keys and every secret are mounted as
-          files. There is no \`HEALTHCHECK\`: probe \`4320\` over TCP. \`<stem>.cdx.json\` for
+          mounted names what is missing and stops. Certificates, keys and every secret are mounted
+          as files. There is no \`HEALTHCHECK\`: probe \`4320\` over TCP. \`<stem>.cdx.json\` for
           \`server_${{ needs.version.outputs.version }}_linux_<arch>\` is the SBOM of the binary in
           the image of that architecture, and
           \`server-ha_${{ needs.version.outputs.version }}_linux_<arch>\` of the one in the HA
@@ -987,8 +1076,8 @@ jobs:
 
           Every asset is a subject of one build-provenance attestation, made by this repository's
           release workflow on a GitHub-hosted runner and recorded in the public Sigstore log
-          (OPS-releases-glibc-floor-installers). Verify \`SHA256SUMS\` with the GitHub CLI, then every file you downloaded
-          against it:
+          (OPS-releases-glibc-floor-installers). Verify \`SHA256SUMS\` with the GitHub CLI, then
+          every file you downloaded against it:
 
           \`\`\`console
           gh attestation verify SHA256SUMS --repo ${{ github.repository }} \\
@@ -996,8 +1085,8 @@ jobs:
           sha256sum -c --ignore-missing SHA256SUMS   # shasum -a 256 -c on macOS
           \`\`\`
 
-          The same \`gh attestation verify <file>\`, with the same two options, checks any single asset
-          directly. Each image carries an attestation of its own:
+          The same \`gh attestation verify <file>\`, with the same two options, checks any single
+          asset directly. Each image carries an attestation of its own:
 
           \`\`\`console
           gh attestation verify oci://${{ env.IMAGE }}@${{ needs.image.outputs.digest }} \\
@@ -1008,19 +1097,22 @@ jobs:
             --signer-workflow ${{ github.repository }}/.github/workflows/release.yml
           \`\`\`
 
-          Each \`<stem>.cdx.json\` is the CycloneDX SBOM of the program in \`<stem>.tar.gz\` and of the
-          installers of the same stem, for that target: every crate the binary is built from, from the
-          committed lockfile. Feed it to your vulnerability scanner. A script that downloads
-          \`${{ env.ARTIFACT }}_<version>_*\` without an extension now also picks up the SBOMs.
+          Each \`<stem>.cdx.json\` is the CycloneDX SBOM of the program in \`<stem>.tar.gz\` and of
+          the installers of the same stem, for that target: every crate the binary is built from,
+          from the committed lockfile. Feed it to your vulnerability scanner. A script that
+          downloads \`${{ env.ARTIFACT }}_<version>_*\` without an extension now also picks up the
+          SBOMs.
 
           ## Installing on a host
 
-          The installers deliver the binary and then run \`supervisor service install\`
-          themselves — the same install every platform gets, not a second one. \`supervisor\` is the
+          The installers deliver the binary and then run \`supervisor service install\` themselves
+          — the same install every platform gets, not a second one. \`supervisor\` is the
           **program**; what lands on your \`PATH\` is \`opamp-fleet\`, the **product**, as a symlink
-          through the layout's \`current\` pointer, so the command always answers for the version the
-          service runs (CLT-service-accounts-sysusers-network). **They register the service and leave it stopped**: a Client with no configuration would dial the development
-          default and manage nothing (CLT-service-accounts-sysusers-network), so starting it is the last step and it is yours.
+          through the layout's \`current\` pointer, so the command always answers for the version
+          the service runs (CLT-service-accounts-sysusers-network). **They register the service and
+          leave it stopped**: a Client with no configuration would dial the development default and
+          manage nothing (CLT-service-accounts-sysusers-network), so starting it is the last step
+          and it is yours.
 
           On Linux, \`install.sh\` does the download, the check and the install in one line: it
           picks this release's \`.deb\` or \`.rpm\` for the host, checks it against the SHA-256
@@ -1028,8 +1120,8 @@ jobs:
           install\` with the options given (CLT-install-uninstall-scripts):
 
           \`\`\`console
-          curl -fsSL https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.sh | sudo sh
-          curl -fsSL https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.sh \\
+          curl -fsSL $download/install.sh | sudo sh
+          curl -fsSL $download/install.sh \\
             | sudo sh -s -- --endpoint wss://<server>:4320/v1/opamp --fleet-files /root/fleet
           \`\`\`
 
@@ -1037,29 +1129,30 @@ jobs:
 
           \`\`\`console
           # Debian, Ubuntu
-          sudo apt install ./${{ env.ARTIFACT }}_${{ needs.version.outputs.version }}_linux_amd64.deb
+          sudo apt install ./${{ env.ARTIFACT }}_${version}_linux_amd64.deb
           # RHEL, Fedora, openSUSE
-          sudo dnf install ./${{ env.ARTIFACT }}_${{ needs.version.outputs.version }}_linux_amd64.rpm
+          sudo dnf install ./${{ env.ARTIFACT }}_${version}_linux_amd64.rpm
 
           sudo opamp-fleet service install --interactive
           sudo systemctl start opamp-fleet
           \`\`\`
 
-          \`--interactive\` asks for the endpoint, the private CA, the client certificate and its key,
-          and the package verification key. The Server admits a host by its client certificate alone,
-          so a new host is given a bootstrap certificate and enrols on an operator's approval;
-          \`docs/manual/setup.md\` walks through the certificates and the enrolment. In a provisioning
-          run, \`service install --endpoint wss://<server>:4320/v1/opamp\` writes the endpoint alone,
-          and the service refuses to start until \`[tls] cert_file\` and \`key_file\` are added to the
-          file. Neither form overwrites a configuration that is already there.
+          \`--interactive\` asks for the endpoint, the private CA, the client certificate and its
+          key, and the package verification key. The Server admits a host by its client certificate
+          alone, so a new host is given a bootstrap certificate and enrols on an operator's
+          approval; \`docs/manual/setup.md\` walks through the certificates and the enrolment. In a
+          provisioning run, \`service install --endpoint wss://<server>:4320/v1/opamp\` writes the
+          endpoint alone, and the service refuses to start until \`[tls] cert_file\` and
+          \`key_file\` are added to the file. Neither form overwrites a configuration that is
+          already there.
 
           On Windows the \`.msi\` asks for the installation folder and the endpoint. That folder
           holds the program; the configuration and the state go to \`%ProgramData%\opamp-fleet\`,
-          which is what an uninstall leaves behind (CLT-installed-service-and-layout). The same file installs unattended,
-          which is how Intune, Group Policy and SCCM deploy it:
+          which is what an uninstall leaves behind (CLT-installed-service-and-layout). The same file
+          installs unattended, which is how Intune, Group Policy and SCCM deploy it:
 
           \`\`\`console
-          msiexec /i ${{ env.ARTIFACT }}_${{ needs.version.outputs.version }}_windows_amd64.msi /qn ^
+          msiexec /i ${{ env.ARTIFACT }}_${version}_windows_amd64.msi /qn ^
             INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
             ENDPOINT="wss://<server>:4320/v1/opamp"
           \`\`\`
@@ -1070,12 +1163,12 @@ jobs:
           (CLT-install-uninstall-scripts):
 
           \`\`\`console
-          Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.ps1
-          powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Endpoint wss://<server>:4320/v1/opamp
+          Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 $download/install.ps1
+          powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Endpoint $endpoint
           \`\`\`
 
-          As with \`--endpoint\`, the service refuses to start until \`[tls] cert_file\` and \`key_file\`
-          are added to \`%ProgramData%\opamp-fleet\supervisor.toml\`.
+          As with \`--endpoint\`, the service refuses to start until \`[tls] cert_file\` and
+          \`key_file\` are added to \`%ProgramData%\opamp-fleet\supervisor.toml\`.
 
           With winget, once the manifest of this release is in the community repository, the same
           properties pass with \`--custom\`; the three \`OpAMPFleet.Agent*.yaml\` files of this
@@ -1090,39 +1183,42 @@ jobs:
 
           ## Updating a fleet
 
-          Hand the \`${{ env.ARTIFACT }}_*.tar.gz\` artifacts to a Server under its release number for a
-          Client self-update (CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version) — the commit this build carries,
+          Hand the \`${{ env.ARTIFACT }}_*.tar.gz\` artifacts to a Server under its release number
+          for a Client self-update (CLT-self-update-one-lifecycle,
+          OPS-cargo-decides-product-version) — the commit this build carries,
           \`${{ needs.version.outputs.full }}\`, is provenance and is not compared.
 
-          Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\` and
-          this release's version, with one entry per platform. The Server offers each Agent the entry
-          built for the machine it reported (PKG-signed-packages-and-delivery), so a mixed fleet updates from one Package.
-          Each file is named \`<name>_<version>_<os>_<arch>.tar.gz\` (OPS-releases-glibc-floor-installers), and the last two
-          fields are exactly the pair an Agent reports as \`os.type\` and \`host.arch\`, so the upload
-          reads them out of the name. Then put the Package in a Deployment, sign every entry with your
-          package signing key, and roll it out; nothing reaches the fleet before that last call
-          (PKG-signed-packages-and-delivery). The Deployment below reaches the hosts whose \`channel\` is \`stable\`: set it in a
-          host's \`[attributes]\`, or as a Server label with \`PUT /api/v1/agents/<uid>/labels\`. The
-          signatures come from the operator tool above:
+          Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\`
+          and this release's version, with one entry per platform. The Server offers each Agent the
+          entry built for the machine it reported (PKG-signed-packages-and-delivery), so a mixed
+          fleet updates from one Package. Each file is named \`<name>_<version>_<os>_<arch>.tar.gz\`
+          (OPS-releases-glibc-floor-installers), and the last two fields are exactly the pair an
+          Agent reports as \`os.type\` and \`host.arch\`, so the upload reads them out of the name.
+          Then put the Package in a Deployment, sign every entry with your package signing key, and
+          roll it out; nothing reaches the fleet before that last call
+          (PKG-signed-packages-and-delivery). The Deployment below reaches the hosts whose
+          \`channel\` is \`stable\`: set it in a host's \`[attributes]\`, or as a Server label with
+          \`PUT /api/v1/agents/<uid>/labels\`. The signatures come from the operator tool above:
 
           \`\`\`console
-          api="https://<server>:4321/api/v1"   # the Operator plane: add --cacert, and -u <user> or a .netrc
+          api="https://<server>:4321/api/v1"   $operator_plane
           v=${{ needs.version.outputs.version }}
           curl -X PUT -H 'Content-Type: application/json' -d '{}' "\$api/packages/supervisor/\$v"
-          curl -X PUT -H 'Content-Type: application/json' -d '{"selector": {"channel": "stable"}}' "\$api/deployments/stable"
+          curl -X PUT -H 'Content-Type: application/json' -d '$selector' "\$api/deployments/stable"
           curl -X PUT "\$api/deployments/stable/packages/supervisor/\$v?replace=true"
           for f in ${{ env.ARTIFACT }}_\${v}_*.tar.gz; do
             p=\${f%.tar.gz}; arch=\${p##*_}; os=\${p%_*}; os=\${os##*_}
             curl -X PUT --data-binary @"\$f" "\$api/packages/supervisor/\$v/entries/\$os/\$arch"
-            sig=\$(${{ env.OPERATOR_TOOL }} package sign --key fleet-signing.pk8 --agent-type supervisor --version "\$v" "\$f")
+            sig=\$(${{ env.OPERATOR_TOOL }} $sign --version "\$v" "\$f")
             curl -X PUT -H 'Content-Type: application/json' -d "{\\"signature\\": \\"\$sig\\"}" \\
                  "\$api/deployments/stable/signatures/supervisor/\$v/\$os/\$arch"
           done
           curl -X POST "\$api/deployments/stable/rollout"
           \`\`\`
 
-          Each Client archive holds the Client under the name it is installed as, so it needs no repacking:
-          the SHA-256 in \`SHA256SUMS\` is the one an Agent verifies (PKG-signed-packages-and-delivery).
+          Each Client archive holds the Client under the name it is installed as, so it needs no
+          repacking: the SHA-256 in \`SHA256SUMS\` is the one an Agent verifies
+          (PKG-signed-packages-and-delivery).
 
           Unpacking one by hand gives a binary that runs — the Linux and macOS archives carry an
           executable mode, so there is no \`chmod +x\` step. This is also the install path on macOS,
@@ -1134,9 +1230,10 @@ jobs:
           ./supervisor service start
           \`\`\`
 
-          The installers carry no code signature: Windows will show an unknown publisher, and \`rpm\` reports no
-          signature. Every asset is attested, and \`SHA256SUMS\` covers every asset above; each image
-          is attested by its digest.
+          The installers carry no code signature: Windows will show an unknown publisher, and
+          \`rpm\` reports no signature.
+          Every asset is attested, and \`SHA256SUMS\` covers every asset above; each image is
+          attested by its digest.
           EOF
           gh release create "version/${{ needs.version.outputs.version }}" \
             --repo "${{ github.repository }}" \

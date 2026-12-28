@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** every ADR under `docs/adr/`, `nuc sense review-binding`, `nuc sense binding-adrs`, the map script `.agents/skills/normalize/remap.sh` and its self-test, and the skills `propose-adr` and `normalize`
+- **Applies to:** every ADR under `docs/adr/`, `nuc sense review-binding`, `nuc sense binding-adrs`, `nuc remap`, and the skills `propose-adr` and `normalize`
 
 ## Context
 
@@ -125,8 +125,8 @@ None.
 
 ## Enforcement
 
-`.agents/skills/normalize/test-remap.sh` cites this ADR. It holds that a map moves every
-reference exactly once (clause 8).
+The tests of `nuc-tools` hold that `nuc remap` moves every reference of a map exactly once
+(clause 8).
 
 These sensors fail nothing:
 

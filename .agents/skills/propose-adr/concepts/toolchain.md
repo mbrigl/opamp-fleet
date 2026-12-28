@@ -36,22 +36,22 @@ The sensors come in three kinds:
 
 Whichever fits, the ADR names the build, test, and lint commands of the README; the `[[check]]`
 table of `nuc.toml` for each, which `nuc gate` runs in the hooks and in CI; the steps that set
-the toolchain up in the one job of the adapter's CI file, `checks.yml` on GitHub, before it runs
+the toolchain up in the gate job of the adapter's CI file, `checks.yml` on GitHub, before it runs
 the gate; and, for each column of the table below, a tool or "none" and why, and where
-it runs. The project adds no job. Where it needs a matrix, such as one per operating system, the
-job becomes one, and the required checks of `CONTRIBUTING.md` name its check runs,
-`checks (ubuntu-latest)`, and not the job. A matrix runs every template check once per entry, so
-its entries stay on Linux runners, or the project accepts the cost. On GitHub, the job has no
-`name:`, since `github/check-lists` holds the required checks to its id. A workflow that
-publishes, such as a release, is named as not a gate, in the form the rule `github/check-lists`
-reads.
+it runs. A further job is a gate job with its share of the checks by `--only <label>`. Where it
+needs a matrix, such as one per operating system, the gate job becomes one, and the required checks
+of `CONTRIBUTING.md` name its check runs, `checks (ubuntu-latest)`, and not the job. A matrix
+runs every check of its job once per entry, so its entries stay on Linux runners, or the project
+accepts the cost. On GitHub, each gate job has no `name:`, since `github/check-lists` holds the
+required checks to its id. A workflow that publishes, such as a release, is named as not a gate,
+in the form the rule `github/check-lists` reads.
 
 ## Does not fit
 
 - The build, test, or lint commands as steps of the CI file: they run in CI and never in the
   pre-push hook.
 - A sensor that runs only in someone's head: it is a rule in prose.
-- A slow suite in the one job: it gates every push; it runs on a schedule of its own.
+- A slow suite in a gate job: it gates every push; it runs on a schedule of its own.
 
 ## The rule a test decides
 
