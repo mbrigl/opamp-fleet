@@ -50,7 +50,9 @@ with its files:
 
 Confirm the start condition of
 [NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)
-before anything is written. When the last normalization is recent, say so before starting.
+before anything is written, and that of
+[NUC-template-work-is-paced §3](../../../docs/adr/NUC-template-work-is-paced.md): one
+normalization per minor of the template, in a derived project after it took up that minor.
 Report the inventory to the human: the ADRs in force, the dead ones and their final successors,
 the criteria, and, for an adoption, each decision found outside a record with where it was found.
 
@@ -60,11 +62,11 @@ the criteria, and, for an adoption, each decision found outside a record with wh
    each drafted, shown, and written once confirmed. What no longer holds goes, criteria are
    sharpened, and `G-n` and `Q-n` run from 1 in the order listed.
 2. Write the criteria map, one line `OLD NEW` per identifier, `-` for a criterion that goes.
-   The map script moves a criterion only in Markdown and on a marker line. Before applying the
+   `nuc remap` moves a criterion only in Markdown and on a marker line. Before applying the
    map, list the other citations with `git grep -nwE '<old identifiers>' -- ':!*.md'`, and note
    each that a fixture does not explain.
-3. Apply the map with [`remap.sh`](remap.sh): `.agents/skills/normalize/remap.sh <map file>`, the
-   map outside the tree or under `.scratch/`; its header gives the form of the lines. Rewrite by
+3. Apply the map with `nuc remap <map file>`, the map outside the tree or under `.scratch/`, one
+   line `OLD NEW` per identifier, `OLD§n NEW§m` per clause, and `#` before a comment. Rewrite by
    hand what it lists as left, and the citations noted in the step before.
 4. Name every accepted ADR whose basis the change moves, and why. The human judges that list.
 5. Run `nuc gate`, commit on the normalization's
@@ -109,8 +111,8 @@ human has agreed the cut.
 3. Delete the old files, and rewrite both tables of the index.
 4. Write the ADR map, one line per old identifier, `OLD NEW`: a dead ADR maps to its final
    successor, or to `-` where it has none, and a split names each successor. A successor that is
-   itself mapped is refused, so a map has no chain. Check it with `remap.sh --check`, apply it
-   with `remap.sh`, and rewrite by hand what it lists as left; `--check` then reports nothing.
+   itself mapped is refused, so a map has no chain. Check it with `nuc remap --check`, apply
+   it with `nuc remap`, and rewrite by hand what it lists as left; `--check` then reports nothing.
    Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
    [`propose-adr` section 5](../propose-adr/SKILL.md#5-the-acceptance-of-a-superseding-adr) say.
    Under `--check`, exit 1 means a move or a refusal:
@@ -118,7 +120,7 @@ human has agreed the cut.
    - A refusal prints nothing on stdout and its reason on stderr.
    - A reference left follows `remap: references left to rewrite by hand:` on stderr, even when
      exit 1 reports a move.
-5. Make the tests cite the new identifiers where `remap.sh` did not reach, and update
+5. Make the tests cite the new identifiers where `nuc remap` did not reach, and update
    [`docs/ARCHITECTURE.md`](../../../docs/ARCHITECTURE.md) where the cut changed what it cites.
 6. Run `nuc gate`.
 

@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-26, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-26, due after 150 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date, leaves out those a closed spec covers, and says when
 > the next is due

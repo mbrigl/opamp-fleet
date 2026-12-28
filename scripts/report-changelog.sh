@@ -12,7 +12,7 @@
 # proto/ or static/, its build.rs or its Cargo.toml; Cargo.lock, which a dependency's fix moves; or
 # packaging/. A merge commit counts for the CHANGELOG.md it touches, never as such a commit. A
 # change no deployment sees answers the sensor in its pull request, on the line 'CHANGELOG.md:'
-# under Documents and decisions (.agents/skills/review/handoff.md). It reports and never fails.
+# under Related (.agents/skills/review/handoff.md). It reports and never fails.
 #
 # Pure bash + git + grep. Usage:
 #     scripts/report-changelog.sh [--root <dir>] [base [head]]

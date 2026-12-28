@@ -42,7 +42,8 @@
 #      before a number and after an identifier, and 'clause N of' an identifier. The base's own text
 #      is the template's, and only its clause numbers are read. An identifier that names no ADR is
 #      the rule docs/adr-refs' of nuc check. Superseded and rejected ADRs are not read,
-#      nor is the template, nor are the git hooks, pinned as nuc ships them (NUC-hooks-run-nuc §2).
+#      nor is the template, nor are the git hooks, pinned as nuc ships them
+#      (NUC-hooks-and-index-run-nuc §2).
 #
 # Pure bash + coreutils/grep/sed/awk/find, plus git to enumerate the repository's files
 # (the floor of NUC-checks-run-by-nuc §6).

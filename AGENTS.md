@@ -38,9 +38,10 @@ Before any non-trivial work, the agent must read the decisions that bind it. Of 
 read only what the work needs.
 
 1. **The ADRs.** The agent must run
-   `nuc sense binding-adrs` `--sections`, with a
+   `nuc sense binding-adrs` `--compact`, with a
    `--path` for each path the work will touch while nothing has changed yet. It must read what
-   the sensor prints and match the prose it lists against the work by hand.
+   the sensor prints, match the prose ADRs it lists against the work, and print each that binds by
+   `--adr <ID>`.
    - Accepted ADRs are binding
      ([NUC-decisions-are-proposed-then-accepted §5](docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
      A `proposed` ADR binds the work that implements it. Rejected and superseded ADRs explain
@@ -178,7 +179,8 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
   [NUC-decisions-cite-tests §6](docs/adr/NUC-decisions-cite-tests.md).
 - **Never weaken the suite to make it pass.** A flaky test is a defect, not noise. Nobody may
   retry it or re-run it until green.
-- **Review in a fresh context before handing off.** Skill: `review`.
+- **Review in a fresh context before handing off,** as the lane of the change says
+  ([NUC-changes-take-three-lanes §1](docs/adr/NUC-changes-take-three-lanes.md)). Skill: `review`.
   - The session that wrote a change must not review it.
   - The reviewer must get the diff, the task, the doubts, and the standards. It must not get the
     reasoning.

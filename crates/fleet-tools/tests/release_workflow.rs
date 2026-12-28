@@ -15,6 +15,41 @@ fn workflow() -> String {
     without_comments(&text)
 }
 
+/// `text` with each line that the workflow wraps to stay within 100 columns joined again: a
+/// shell line that ends in a lone ` \` takes the next line, its indentation dropped, in place
+/// of the backslash. A line that ends in `\\` is no continuation.
+fn logical_lines(text: &str) -> String {
+    let mut out = String::new();
+    let mut pending: Option<String> = None;
+    for line in text.lines() {
+        let joined = match pending.take() {
+            Some(head) => head + line.trim_start(),
+            None => line.to_string(),
+        };
+        let continues = joined.ends_with(" \\") && !joined.ends_with("\\\\");
+        if continues {
+            pending = Some(joined[..joined.len() - 1].to_string());
+        } else {
+            out.push_str(&joined);
+            out.push('\n');
+        }
+    }
+    if let Some(rest) = pending {
+        out.push_str(&rest);
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn a_wrapped_line_is_read_as_one() {
+    let text = "    run: |\n      cargo build \\\n        --locked\n      echo a \\\\\n";
+    assert_eq!(
+        logical_lines(text),
+        "    run: |\n      cargo build --locked\n      echo a \\\\\n"
+    );
+}
+
 /// `text` without its YAML comments, so that a word a comment holds, such as an ADR's identifier
 /// or the version beside a pinned action, is never read as a key or a value. A comment is a line
 /// that starts with `#`, or the rest of a line from a ` #` outside quotes. A line of a block scalar
@@ -97,21 +132,27 @@ fn a_comment_is_dropped_and_a_block_scalars_lines_are_kept() {
     );
 }
 
-/// The rows of the build matrix: each `- { key: value, … }` line, as a map.
+/// The rows of the build matrix: each block mapping whose first key is `target`, as a map.
 fn matrix_rows(workflow: &str) -> Vec<BTreeMap<String, String>> {
-    workflow
-        .lines()
-        .map(str::trim)
-        .filter_map(|line| line.strip_prefix("- { ")?.strip_suffix(" }"))
-        .map(|row| {
-            row.split(", ")
-                .map(|pair| {
-                    let (key, value) = pair.split_once(": ").expect("key: value");
-                    (key.to_string(), value.trim_matches('"').to_string())
-                })
-                .collect()
-        })
-        .collect()
+    let pair = |text: &str| {
+        let (key, value) = text.split_once(": ").expect("key: value");
+        (key.to_string(), value.trim_matches('"').to_string())
+    };
+    let mut rows: Vec<BTreeMap<String, String>> = Vec::new();
+    let mut keys_at: Option<usize> = None;
+    for line in workflow.lines() {
+        let indent = line.len() - line.trim_start().len();
+        let text = line.trim();
+        if let Some(first) = text.strip_prefix("- target: ") {
+            rows.push(BTreeMap::from([pair(&format!("target: {first}"))]));
+            keys_at = Some(indent + 2);
+        } else if keys_at == Some(indent) && text.contains(": ") {
+            rows.last_mut().expect("a row").extend([pair(text)]);
+        } else {
+            keys_at = None;
+        }
+    }
+    rows
 }
 
 /// The build job's step called `name`: its lines from `- name:` up to the next step.
@@ -141,7 +182,7 @@ fn glob(pattern: &str, name: &str) -> bool {
 // Verifies: OPS-operator-program-fleetctl
 #[test]
 fn the_operator_tool_is_built_for_four_targets_and_its_version_asserted_where_it_runs() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     let rows = matrix_rows(&workflow);
     assert_eq!(rows.len(), 5, "the Client's five rows");
     let mut tool: Vec<&str> = rows
@@ -205,7 +246,8 @@ fn each_archive_is_named_like_the_clients_packed_by_the_tool_and_checksummed() {
     assert!(pack.contains("if: matrix.operator_tool"), "{pack}");
     assert!(
         pack.contains(
-            "name=\"${OPERATOR_TOOL}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz\""
+            "name=\"${OPERATOR_TOOL}_${{ needs.version.outputs.version }}\"\n          \
+             name=\"${name}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz\""
         ),
         "{pack}"
     );
@@ -484,7 +526,8 @@ fn the_publish_job_attests_and_verifies_every_asset_before_it_publishes() {
     // Each of them verifies as an operator verifies it, or nothing is published.
     let verify = step(publish, "Every asset verifies");
     assert!(verify.contains("set -euo pipefail"), "{verify}");
-    let verified = words_after(verify, "for f in ");
+    let verify_lines = logical_lines(verify);
+    let verified = words_after(&verify_lines, "for f in ");
     assert_eq!(
         verified[..PUBLISHED.len() - 1],
         PUBLISHED[..PUBLISHED.len() - 1]
@@ -509,7 +552,7 @@ fn the_publish_job_attests_and_verifies_every_asset_before_it_publishes() {
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     let sbom = job(&workflow, "sbom");
     assert!(sbom.contains("    needs: version\n"), "{sbom}");
     assert!(
@@ -806,7 +849,7 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn both_linux_rows_build_the_server_and_assert_its_version() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     let linux: Vec<_> = matrix_rows(&workflow)
         .into_iter()
         .filter(|row| row["os"] == "linux")
@@ -870,7 +913,7 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_sbom_job_describes_the_server_for_both_linux_targets() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     let write = step(job(&workflow, "sbom"), "Write the SBOMs");
     assert!(
         write.contains(
@@ -897,7 +940,7 @@ fn the_sbom_job_describes_the_server_for_both_linux_targets() {
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_linux_rows_build_the_client_and_the_operator_tool_against_the_glibc_floor() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     let rows = matrix_rows(&workflow);
     for row in &rows {
         let linux = row["os"] == "linux";
@@ -1015,8 +1058,12 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
         .and_then(|rest| rest.split("--use").next())
         .expect("a builder of its own");
     assert!(create.contains("--driver docker-container"), "{create}");
-    let pinned = create
-        .split("--driver-opt image=moby/buildkit:v")
+    assert!(
+        create.contains("--driver-opt \"image=$buildkit\""),
+        "{create}"
+    );
+    let pinned = build
+        .split("\n          buildkit=moby/buildkit:v")
         .nth(1)
         .and_then(|rest| rest.split_whitespace().next())
         .unwrap_or_else(|| panic!("no pinned BuildKit image: {create}"));
@@ -1363,7 +1410,7 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
 /// Verifies: SEC-post-quantum-hybrid, SRV-ha-server-own-crate
 #[test]
 fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
-    let workflow = workflow();
+    let workflow = logical_lines(&workflow());
     for (name, bin) in [
         ("Build the Client", "-p fleet-agent --bin supervisor"),
         (
@@ -1376,7 +1423,8 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
         let build = step(&workflow, name);
         let run = build
             .lines()
-            .find(|line| line.trim_start().starts_with("run: cargo "))
+            .map(str::trim_start)
+            .find(|line| line.starts_with("run: cargo ") || line.starts_with("cargo "))
             .unwrap_or_else(|| panic!("{name} runs cargo: {build}"));
         assert!(run.contains(bin), "{run}");
         let words: Vec<&str> = run.split_whitespace().collect();

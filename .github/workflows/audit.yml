@@ -1,8 +1,9 @@
 name: Security audit
 
-# Runs `cargo deny check` (README → "Build, Test & Run") against the locked dependency graph — the
-# supply-chain gate of specification Q-3. It fails on a known advisory, a licence outside the list,
-# a source outside crates.io, or a banned crate; reviewed advisories are recorded in `deny.toml`.
+# Runs `cargo deny check` (README → "Build, Test & Run") against the locked dependency graph —
+# the supply-chain gate of specification Q-3. It fails on a known advisory, a licence outside the
+# list, a source outside crates.io, or a banned crate; reviewed advisories are recorded in
+# `deny.toml`.
 #
 # Two kinds of trigger, because two kinds of thing change: the dependency graph (a Cargo.toml/lock
 # edit) and the advisory database itself. The schedule is what catches a newly disclosed advisory in
@@ -23,7 +24,8 @@ on:
       - "deny.toml"
       - ".github/workflows/audit.yml"
   schedule:
-    - cron: "17 6 * * 6" # Weekly, Saturday 06:17 UTC; pushes touching the lockfile run it in between.
+    # Weekly, Saturday 06:17 UTC; pushes touching the lockfile run it in between.
+    - cron: "17 6 * * 6"
 
 # A failing scheduled run is reported the way GitHub reports any failed workflow: a red run, and a
 # notification to whoever last edited the schedule. The project keeps no issue tracker for it.

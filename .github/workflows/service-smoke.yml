@@ -53,14 +53,14 @@ jobs:
         # and `sysadminctl -roleAccount` as the refusal of a missing process account says. The
         # runner's `sudo` asks no password, as on Linux.
         # Every platform: the install a script runs after the package
-        # (SEC-enrolment-bootstrap-or-token §30) enrols with a `bootstrap.p12` and its password file
-        # from `--fleet-files`, against a Server in the test, and the service it registers reaches
-        # that Server on the issued certificate; a wrong password fails the install before anything
-        # is written. And the self-update (CLT-self-update-one-lifecycle §23, §27): the installed
-        # service takes a signed package of a newer Client, exits with code 10, and the manager
-        # starts the new version, which commits; a version that leaves on every start is started
-        # again until the Client points `current` back, and the version it went back to reports the
-        # update failed.
+        # (SEC-enrolment-bootstrap-or-token §30) enrols with a `bootstrap.p12` and its password
+        # file from `--fleet-files`, against a Server in the test, and the service it registers
+        # reaches that Server on the issued certificate; a wrong password fails the install before
+        # anything is written. And the self-update (CLT-self-update-one-lifecycle §23, §27): the
+        # installed service takes a signed package of a newer Client, exits with code 10, and the
+        # manager starts the new version, which commits; a version that leaves on every start is
+        # started again until the Client points `current` back, and the version it went back to
+        # reports the update failed.
         os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
@@ -76,6 +76,8 @@ jobs:
       # of the links root places (CLT-service-accounts-sysusers-network §20 and §21), which the
       # unprivileged run in CI covers for every other account. Git Bash on Windows, whose runner
       # shell is elevated.
-      - name: Install, start, kill, restart, update, roll back, stop, uninstall; the account, the privileges, and the process account
+      - name: >-
+          Install, start, kill, restart, update, roll back, stop, uninstall; the account, the
+          privileges, and the process account
         shell: bash
         run: bash scripts/check-service-smoke.sh

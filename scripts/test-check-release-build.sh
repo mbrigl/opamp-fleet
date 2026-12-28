@@ -251,7 +251,7 @@ check "ci.yml runs the release builds by the crate of each entry, and passes no 
 declare -A label=([fleet-agent]="Release build of the Client" [fleet-server]="Release build of the Server"
   [fleet-server-ha]="Release build of the HA Server")
 for program in fleet-agent fleet-server fleet-server-ha; do
-  check "ci.yml builds $program" grep -qE -- "crate: ${program}[ ,}]" "$wf"
+  check "ci.yml builds $program" grep -qE -- "crate: ${program}([ ,}]|$)" "$wf"
   check "nuc.toml declares the build of $program with --changed" \
     declared "${label[$program]}" bash scripts/check-release-build.sh --changed "$program"
 done

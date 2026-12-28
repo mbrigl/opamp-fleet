@@ -157,8 +157,8 @@ expect 2 "a head that does not resolve: exit 2" "$r" "'no-such-ref' does not res
 
 # The sensor's answer and its wiring, in this repository: the hand-off form asks for the
 # line the sensor's report names, and the local gate runs the sensor beside its self-test.
-check "the hand-off form has a 'CHANGELOG.md:' line under Documents and decisions" \
-  grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Documents and decisions/,/^## /p' \
+check "the hand-off form has a 'CHANGELOG.md:' line under Related" \
+  grep -q -- '^- CHANGELOG\.md: ' <(sed -n '/^## Related/,/^## /p' \
     "$ROOT/.agents/skills/review/handoff.md")
 check "nuc.toml declares the sensor, which reads its default base" \
   declared "Changelog sensor" bash scripts/report-changelog.sh
