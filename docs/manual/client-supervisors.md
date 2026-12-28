@@ -166,7 +166,7 @@ that.
 
 `collector` and `command` know nothing about the agent they run, so their blocks say everything.
 Every other kind is a **wrapper**: it knows its agent's program, layout and invocation. This release
-carries no wrapper.
+carries one wrapper, [`glpi`](#type--glpi), for the GLPI Agent.
 
 - A block of a wrapper takes no key the wrapper supplies. Such a key is refused by name, in the file
   and in an offered set, before any process is touched.
@@ -279,6 +279,31 @@ FLB_LOG_LEVEL = "info"
 
 `fluent-bit-conf` is the name of the Configuration on the Server, and so the name of the file.
 
+## `type = "glpi"`
+
+For the GLPI inventory agent, a wrapper. Its block is the same two lines on Linux and Windows:
+
+```toml
+[[supervisor]]
+type = "glpi"
+name = "glpi"
+```
+
+| The kind holds | Why |
+|---|---|
+| the program, its place in the tree, four Perl `-I` paths, and how the script is named | They differ between Linux and Windows, and nobody decides them. |
+| `--daemon --no-fork` | Without the first, the agent runs its tasks once and exits into a restart loop. Without the second, it detaches and leaves a pid that ends at once. |
+| `--no-task=deploy` | No GLPI server can make the agent run installers, whatever the Configuration says. |
+| its state in the Supervisor's `data/` directory | It stays outside `program/`, which a package swap replaces whole. |
+
+- The Configuration still chooses the GLPI server. That server drives the agent's other tasks as
+  its account.
+- Where the Server must not choose it, list the Supervisor in `remote_config_disabled`. It then
+  runs on the `glpi-agent-conf` you place in its `config/` directory.
+- The [GLPI Agent recipe](glpi-agent.md) delivers a third party's release, runs it as a foreground
+  daemon, and configures it from the Server. The artifact is
+  [`docs/artifacts/glpi-agent.md`](../artifacts/glpi-agent.md).
+
 ## How a block names its program
 
 `binary` and `command` take a **bare file name**, such as `otelcol-contrib`. It names a file in
@@ -287,7 +312,8 @@ and every Agent declares `AcceptsPackages` while `[packages] verification_key` i
 
 - A path separator — `/usr/local/bin/otelcol`, `./x`, `bin/x` — fails the start, naming the rule.
 - The name is **not** looked up in `$PATH`. The first copy arrives by package like every later one.
-- To manage a program a package manager installed, repack it and deliver it from the Server.
+- To manage a program a package manager installed, repack it and deliver it from the Server. The
+  [GLPI Agent recipe](glpi-agent.md) shows that for a real agent.
 - The start log names the program each Supervisor resolved to.
 
 ## Path placeholders
