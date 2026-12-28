@@ -348,6 +348,8 @@ Two consequences:
 - **The account's limits are the fleet's.** Under an account other than root, these fail:
   - an inventory agent's full inventory and its deploy task;
   - an input without a `sudo` rule;
+  - an Icinga 2 `check_icmp` from the delivered tree
+    ([Icinga 2](icinga2.md#limits-worth-knowing-before-you-start));
   - a listener on a port below 1024;
   - a log receiver reading `root:adm` files.
 

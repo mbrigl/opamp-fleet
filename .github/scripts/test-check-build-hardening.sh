@@ -124,8 +124,8 @@ repo() {
   done
   for crate_root in crates/hivevm-nofollow/src/lib.rs crates/fleet-agent/src/lib.rs \
                     crates/fleet-agent/src/main.rs crates/fleet-agent/src/bin/stub_agent.rs \
-                    crates/fleet-agent/src/bin/stub_crasher.rs crates/fleet-server/src/main.rs \
-                    crates/fleet-server-ha/src/main.rs; do
+                    crates/fleet-agent/src/bin/stub_crasher.rs crates/fleet-agent/src/bin/stub_icinga2.rs \
+                    crates/fleet-server/src/main.rs crates/fleet-server-ha/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"
     printf '//! A crate whose unsafe is documented.\n\npub mod a;\n' > "$dir/$crate_root"
   done

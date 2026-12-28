@@ -75,6 +75,7 @@ ALLOW_UNSAFE=(
   crates/fleet-agent/src/main.rs
   crates/fleet-agent/src/bin/stub_agent.rs
   crates/fleet-agent/src/bin/stub_crasher.rs
+  crates/fleet-agent/src/bin/stub_icinga2.rs
   crates/fleet-server/src/main.rs
   crates/fleet-server-ha/src/main.rs
 )

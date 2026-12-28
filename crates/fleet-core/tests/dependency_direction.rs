@@ -379,6 +379,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("main", Root),
             ("bin::stub_agent", Root),
             ("bin::stub_crasher", Root),
+            ("bin::stub_icinga2", Root),
             ("supervisor", Root),
             ("service::enrol", Root),
             ("service::runtime", Root),
@@ -454,6 +455,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::collector", Plugin),
             ("supervisor::command", Plugin),
             ("supervisor::endpoint", Adapter),
+            ("supervisor::icinga2", Plugin),
             // The core's side of the Plugin port, over the process runner.
             ("supervisor::host", Adapter),
             // A Plugin's roots and the file operations in them, through the no-follow adapter.
@@ -526,6 +528,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("fetch", Adapter),
             // A library's error with the causes it leaves to `source()`, as the program prints it.
             ("error", Adapter),
+            ("fetch::debian", Adapter),
             ("fetch::upstream", Adapter),
             ("gpgv", Adapter),
             ("package", Adapter),
@@ -1356,6 +1359,11 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
         "fleet-agent",
         "bin::stub_crasher",
         "a stand-in agent that crashes, for the integration tests; no part of the Client",
+    ),
+    (
+        "fleet-agent",
+        "bin::stub_icinga2",
+        "a stand-in Icinga 2 for the icinga2 kind's tests; no part of the Client",
     ),
     (
         "fleet-agent",

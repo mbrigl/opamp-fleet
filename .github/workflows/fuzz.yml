@@ -49,6 +49,10 @@ jobs:
           - ml_dsa_certificate
           - ml_dsa_renewal_proof
           - connect_answer
+          - deb_release
+          - deb_index
+          - deb_alternatives
+          - elf_needed
     env:
       SECONDS_PER_TARGET: ${{ github.event_name == 'schedule' && '900' || '60' }}
     steps:
