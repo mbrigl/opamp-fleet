@@ -57,7 +57,7 @@ number of changes without a spec.
    - A change that a closed spec covers does not count, since the spec's own revision surveyed it.
      A spec is closed by the commit that deletes its `spec.md`. `nuc sense revision-due`
      decides which changes a spec covers, and the tests of `nuc-tools` hold the cases.
-   - The number ships as 50. The project may set it on the line. The sensor must not hold it.
+   - The number ships as 150. The project may set it on the line. The sensor must not hold it.
 5. **Reported.** The count is reported and must not block a merge. Once it is reached, a revision
    runs over the modules those changes touched and moves the date.
 <!-- Clause 6 was removed, and its number stays unused. -->
@@ -117,7 +117,7 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 - Negative: a feature spec stays open one session longer.
 - Negative: the revision costs a session that ships no behaviour.
 - Negative: the revision files tickets, and nothing obliges anyone to work them.
-- Negative: at 50 changes a revision reads more changes at once, and drift waits longer.
+- Negative: at 150 changes a revision reads more changes at once, and drift waits longer.
 - Negative: a real flaw that has not yet caused a mistake waits in a hand-off until it does.
 - Negative: a commit is a coarse measure of drift. A project that squashes reaches the number more
   slowly.

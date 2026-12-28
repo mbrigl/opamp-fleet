@@ -68,8 +68,8 @@ through merged pull requests.
 6. **Hooks.** The git hooks under `.githooks/` must enforce each rule of this ADR that a file
    decides.
    - Where `nuc` is not installed, they must enforce only the rules on `main` that
-     [NUC-hooks-run-nuc §7](NUC-hooks-run-nuc.md) names. The checks and the review of the pull
-     request hold the rest.
+     [NUC-hooks-and-index-run-nuc §7](NUC-hooks-and-index-run-nuc.md) names. The checks and the
+     review of the pull request hold the rest.
    - An agent must not bypass a hook: no `--no-verify`, no git without the hooks, no hand-moved
      `origin/main`, and no hand-written record of a green tree.
    - Where the harness ADR grants the push of a claim, that push may skip the pre-push hook.
@@ -80,11 +80,13 @@ through merged pull requests.
    - A tool's own configuration enforces no rule, and no rule may rest on it. It may close a path
      for its own agent as defence in depth.
 8. **Hand-off.** The hand-off of a branch is a commit with an empty diff at its head.
+   `nuc branch handoff` writes it from its draft where the head is the commit the last review saw.
    - Its trailers `Reviewed-tree:` and `Reviewed-base:` name the tree and the merge base the last
      review saw.
    - Its one `Measures:` line must read
      `- Measures: checks <n> s | review rounds <n> | repeats <n> | tokens <n> + <n> cached`. The
-     line may end in `tokens -` instead. Then `nuc sense work-measures` reads every field.
+     line may end in `tokens -` instead where `nuc measure` reads no transcript of the branch. Then
+     `nuc sense work-measures` reads every field.
    - The review binds while the head keeps that tree and base, so a fold keeps it. A change of the
      base needs a review of the whole branch.
    - A fix made after the last review needs no further review in two cases. The hand-off must name
@@ -95,8 +97,10 @@ through merged pull requests.
      - the host's issue templates;
      - documents under `docs/`, except `docs/plan/` and the set of
        [NUC-documents-are-fixed §1](NUC-documents-are-fixed.md).
-   - A light review reads the diff, the task, the doubts, and the check output. Every other change
-     gets the full review.
+   - A take-up of a release gets a light review too.
+   - A light review reads the diff, the task, the doubts, and the check output. A routine change
+     gets no review, and every other change the full review
+     ([NUC-changes-take-three-lanes §1](NUC-changes-take-three-lanes.md)).
 
 **Out of scope:**
 

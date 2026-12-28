@@ -55,16 +55,16 @@ adapter.
    - The template must declare ShellCheck on every script of clause 6.
    - It must declare each self-test of clause 6.
    - `nuc gate` runs every declared check on every run.
-3. **Hooks and CI.** The git hooks are the pinned shims of `nuc`, which NUC-hooks-run-nuc decides.
+3. **Hooks and CI.** The git hooks are the pinned shims of `nuc`, which NUC-hooks-and-index-run-nuc
+   decides.
    - Where `nuc` is installed, the hooks run the checks by `nuc gate` before a commit, a merge, and
      a push.
-   - CI must run them by `nuc gate --ci` in the one job of NUC-host-is-an-adapter §4.
-   - The required checks of `CONTRIBUTING.md` must name that job.
-   - Where `nuc` is not installed, the hooks run no check, and the CI job runs them on the pull
-     request (NUC-hooks-run-nuc §7).
+   - CI must run them by `nuc gate --ci` in the gate jobs of NUC-host-is-an-adapter §4.
+   - The required checks of `CONTRIBUTING.md` must name them.
+   - Where `nuc` is not installed, the hooks run no check, and the gate jobs run them on the pull
+     request (NUC-hooks-and-index-run-nuc §7).
    - The hooks' other refusals are NUC-main-only-via-pr §6.
-4. **Sensors.** A sensor of the list runs as `nuc sense <name>` and in `nuc gate`. The template
-   must ship a sensor the list does not carry as a script of clause 6.
+4. **Sensors.** A sensor of the list runs as `nuc sense <name>` and in `nuc gate`.
    - A sensor must not fail on what it counts until a decision turns it into a check.
    - The self-test of a sensor script must cite this ADR.
 5. **On instruction.** Two kinds of the template's scripts must run only on a human's
@@ -96,7 +96,7 @@ adapter.
   (NUC-base-is-fixed §3);
 - which test cites a decision (NUC-decisions-cite-tests);
 - what each rule of the list decides, which the ADRs of `nuc-tools` decide;
-- what a hook needs and does without `nuc` (NUC-hooks-run-nuc).
+- what a hook needs and does without `nuc` (NUC-hooks-and-index-run-nuc).
 
 ## Latitude
 
@@ -156,7 +156,7 @@ Neither needs an ADR.
 - Positive: one implementation of every rule, the same in the hooks, in CI, and in every project.
 - Positive: a project's own checks run in the same gate, declared in one file.
 - Positive: the hooks and CI run the same list, so a green push predicts a green pull request.
-- Negative: no check runs without `nuc`. Without it, only the CI job holds a change.
+- Negative: no check runs without `nuc`. Without it, only the gate jobs hold a change.
 - Negative: a change to a rule of the template is a release of `nuc`. A template that needs a new
   check waits for it, or declares it as a `[[check]]`.
 - Negative: `nuc gate` runs every declared check on every run, since a table names no inputs. A
@@ -171,13 +171,13 @@ Neither needs an ADR.
 ## Enforcement
 
 - The rule `github/check-lists` holds that each job of a workflow runs `nuc gate --ci` and no check
-  of its own (clause 3). It holds that the required checks name that job. The rule
-  `checks/declared` holds that the job runs each declared check (clause 2).
+  of its own (clause 3). It holds that the required checks name each gate job. The rule
+  `checks/declared` holds that some gate job runs each declared check (clause 2).
 - The declared ShellCheck lints every script of clause 6. The rule `shell/mode` holds the mode of
   each script of a skill (clause 6).
 - The self-tests of the skills and of the adapter run in `nuc gate` as declared checks (clauses 2,
   5, and 6).
-- The enforcement of NUC-hooks-run-nuc holds the hooks to their shims (clause 3).
+- The enforcement of NUC-hooks-and-index-run-nuc holds the hooks to their shims (clause 3).
 
 **Not mechanically decidable:** the review holds these judgements:
 

@@ -74,7 +74,8 @@ release it carries in its README.
 
 A project may choose:
 
-- which releases it takes up, and when; it may skip releases;
+- which releases it takes up, and when; it may skip releases, and takes up a patch only as
+  [NUC-template-work-is-paced §2](NUC-template-work-is-paced.md) says;
 - how it merges the other files of a release: by hand or by patch;
 - a templating tool on top of the tags, such as one that pins a tag at creation.
 
