@@ -11,9 +11,9 @@
       "integrity": "sha256:c0ec86ca53160fc71bbf9810d9c87848bf57d235c926e02f56d86da9601928d2"
     },
     "ghcr.io/hivevm/features/nuc:0": {
-      "version": "0.16.2",
-      "resolved": "ghcr.io/hivevm/features/nuc@sha256:28da382bbabd8a01f59114e894ce5c07731ba2616ea7b2f5695eaea16b268666",
-      "integrity": "sha256:28da382bbabd8a01f59114e894ce5c07731ba2616ea7b2f5695eaea16b268666"
+      "version": "0.16.4",
+      "resolved": "ghcr.io/hivevm/features/nuc@sha256:2b4f26c215b21bd48cfac243d3e51c13c04b288ddb77ac155db05d0e6cd4a7ee",
+      "integrity": "sha256:2b4f26c215b21bd48cfac243d3e51c13c04b288ddb77ac155db05d0e6cd4a7ee"
     }
   }
 }
