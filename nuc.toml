@@ -76,11 +76,29 @@ not_gates = [
 
 # The lanes of a change by its paths (NUC-changes-take-three-lanes §1): a change of routine paths
 # alone gets no review, and one that touches a risky path gets a review of its design note first.
-# The template names no risky path, since its releases change its own files and a take-up is
-# normal; a project names its own risky paths.
+# The project's risky paths are those where a defect reaches security, persistence, the protocol,
+# or the supply chain. Cargo.lock stays normal: cargo-deny and audit.yml hold a dependency's move.
 [lanes]
 routine = [".devcontainer/devcontainer-lock.json"]
-risky = []
+risky = [
+  # Cryptography, TLS, and path handling that follows no symbolic link.
+  "crates/hivevm-pki/",
+  "crates/hivevm-tls/",
+  "crates/hivevm-nofollow/",
+  # The Protocol Baseline (API-protocol-held-by-two-oracles).
+  "crates/hivevm-opamp/proto/",
+  # The trust anchor: CA, enrolment, tokens, revocation, signing.
+  "crates/fleet-server/src/trust/",
+  # Persistence: the records, the audit log, checkpoints, PostgreSQL and S3.
+  "crates/fleet-server/src/stores/",
+  "crates/fleet-server-ha/src/stores/",
+  # The Client's privileged side: service accounts, rights, package installs.
+  "crates/fleet-agent/src/service/",
+  "crates/fleet-agent/src/packages/",
+  # The supply chain: release, signing, installers, image.
+  ".github/workflows/release.yml",
+  "packaging/",
+]
 
 # The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
 # under .agents/ and .github/scripts/, and ShellCheck on those scripts.
