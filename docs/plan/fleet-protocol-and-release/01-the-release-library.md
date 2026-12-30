@@ -49,8 +49,7 @@ This is the tracer bullet for a new crate: it finds every list in the tree that 
 
 ## Blocked by
 
-- No ticket. The human's decision on the paths in accepted ADRs, in the spec's *Existing behaviour*,
-  comes first.
+- None (can start immediately)
 
 ## Mode
 
@@ -58,3 +57,6 @@ with the human:
 [DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)
 runs nothing unattended. Stop after two red runs of the gate on the same cause, and hand off with
 the state here.
+
+The session does not start before the human has decided on the paths in accepted ADRs, as the spec's
+*Existing behaviour* asks.
