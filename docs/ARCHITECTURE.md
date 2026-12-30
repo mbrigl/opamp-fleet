@@ -74,7 +74,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Twelve crates in one workspace
-([DEV-crates-cut-by-concern](adr/DEV-crates-cut-by-concern.md)):
+([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
   ([DEV-shared-communication-libraries §1](adr/DEV-shared-communication-libraries.md),
@@ -126,7 +126,7 @@ Twelve crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
-  `hivevm-tls` ([DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md),
+  `hivevm-tls` ([DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md),
   [DEV-shared-communication-libraries §11](adr/DEV-shared-communication-libraries.md)). In
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
   `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
@@ -204,7 +204,8 @@ Twelve crates in one workspace
   named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
   ([DEV-shared-communication-libraries §10](adr/DEV-shared-communication-libraries.md),
-  [DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md)). Its root reads PEM
+  [DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md)). Its root
+  reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it:
   `client_builder`, and `server_builder`, which offers no P-384 for the key exchange
@@ -226,8 +227,9 @@ Twelve crates in one workspace
   anchor ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-crates-cut-by-concern §7](adr/DEV-crates-cut-by-concern.md),
-  [DEV-crates-cut-by-concern §9](adr/DEV-crates-cut-by-concern.md)). Its root is the
+  ([DEV-client-server-own-repositories §7](adr/DEV-client-server-own-repositories.md),
+  [DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md)). Its root is
+  the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it, with the lengths of an
   ML-DSA-65 public key and signature in every build — read with
@@ -240,7 +242,7 @@ Twelve crates in one workspace
   skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
   CA's certificate and a key the program read: the crate opens no file. Every failure is the one
   error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
-  ([DEV-crates-cut-by-concern §11](adr/DEV-crates-cut-by-concern.md)). As in every
+  ([DEV-client-server-own-repositories §11](adr/DEV-client-server-own-repositories.md)). As in every
   library, a variant carries its cause as its `source()` and leaves it out of its message; a
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
@@ -267,7 +269,7 @@ Twelve crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
   named by nothing of this project, naming no workspace crate
-  ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
+  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md),
   [CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)): a
   directory held
   by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
@@ -280,7 +282,7 @@ Twelve crates in one workspace
   each of the Client's `*at` calls is in one of the two.
 - **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
   nothing of this project, naming no workspace crate
-  ([DEV-crates-cut-by-concern §4](adr/DEV-crates-cut-by-concern.md),
+  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md),
   [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)): a `.tar.gz`, a
   `.7z`, encrypted with a key or not, and a `.zip`, one member or a whole tree, within bounds, and
   the 7z Unix-mode convention, in its root; the links a tree keeps, which `opamp-fleetctl` packs

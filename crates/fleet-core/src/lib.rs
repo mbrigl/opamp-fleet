@@ -1,5 +1,6 @@
 //! What the Server and the Client implement identically that is this project's own rather than
-//! OpAMP's (DEV-crates-cut-by-concern): the `supervisor.*` attribute keys (`attributes`), the
+//! OpAMP's (DEV-client-server-own-repositories): the `supervisor.*` attribute keys (`attributes`),
+//! the
 //! version this build reports and its grammar, the platform vocabulary, when a certificate counts
 //! as ending and what a certificate is called (OPS-operator-program-fleetctl), and the bootstrap
 //! certificate's PKCS#12 file (SEC-enrolment-bootstrap-or-token), and the host a
@@ -13,10 +14,10 @@
 //! an audit record's hash chain with the read once more and the check of a torn end's repair that
 //! both verify commands share (`audit_chain`). It also holds what only the Client and the
 //! operator tool share: the reading of a password file (`password`) and a bootstrap identity opened
-//! from a PKCS#12 file (`identity`) (DEV-crates-cut-by-concern §4). The protocol is in
+//! from a PKCS#12 file (`identity`) (DEV-client-server-own-repositories §4). The protocol is in
 //! `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the connections below it in
 //! `hivevm-transport`, TLS in `hivevm-tls`, and keys, requests and certificates in `hivevm-pki`
-//! (DEV-crates-cut-by-concern).
+//! (DEV-client-server-own-repositories).
 
 #![forbid(unsafe_code)]
 

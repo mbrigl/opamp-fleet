@@ -5,8 +5,9 @@ name: Release
 # operator tool `opamp-fleetctl` for Linux and macOS beside it (OPS-operator-program-fleetctl).
 #
 # The version comes from `[workspace.package] version` in Cargo.toml and this workflow creates the
-# `version/*` tag from it (OPS-cargo-decides-product-version) — *before* it builds, so
-# OPS-cargo-decides-product-version's `build.rs` finds a tag on HEAD and bakes the same number into
+# `version/*` tag from it (OPS-each-program-stamps-its-version) — *before* it builds, so
+# OPS-each-program-stamps-its-version's `build.rs` finds a tag on HEAD and bakes the same number
+# into
 # the binary with its commit metadata. The binary learns its version as any build does; this
 # workflow decides the number and types the tag.
 #
@@ -85,7 +86,7 @@ jobs:
     needs: advisories
     runs-on: ubuntu-latest
     permissions:
-      # Pushing the tag (OPS-cargo-decides-product-version). Read alone would be enough for
+      # Pushing the tag (OPS-each-program-stamps-its-version). Read alone would be enough for
       # everything else here.
       contents: write
     outputs:
@@ -117,7 +118,7 @@ jobs:
           esac
 
           # A hand-pushed tag still releases, but only if the two agree — this is the drift
-          # OPS-cargo-decides-product-version accepts and refuses to resolve silently.
+          # OPS-each-program-stamps-its-version accepts and refuses to resolve silently.
           if [ "${{ github.event_name }}" = "push" ]; then
             tagged="${GITHUB_REF_NAME#version/}"
             if [ "$tagged" != "$version" ]; then
@@ -135,7 +136,8 @@ jobs:
       # Nothing is built until it is certain this number is still free. A version that already
       # carries a tag or a release has been shipped, and the answer is to bump `Cargo.toml` —
       # never to move a tag or replace an artifact somebody may already hold
-      # (OPS-cargo-decides-product-version). Both are asked because either can exist alone: a draft
+      # (OPS-each-program-stamps-its-version). Both are asked because either can exist alone: a
+      # draft
       # release reserves a tag name without the tag being pushed, and a tag can be pushed without a
       # release ever being cut. This also runs on a dry run — whether a version can be released
       # does not depend on whether this run intends to.
@@ -170,7 +172,7 @@ jobs:
 
           if [ -n "$taken" ]; then
             msg="$version has already been released — raise [workspace.package] version in"
-            msg="$msg Cargo.toml and release that (OPS-cargo-decides-product-version)"
+            msg="$msg Cargo.toml and release that (OPS-each-program-stamps-its-version)"
             echo "::error::$msg"
             exit 1
           fi
@@ -205,7 +207,7 @@ jobs:
           if [ "${{ steps.read.outputs.publish }}" = "true" ] \
             && [ "${full%%+*}" != "$version" ]; then
             msg="the binary reports ${full%%+*} but the release is $version — the tag is not on"
-            msg="$msg this commit (OPS-cargo-decides-product-version)"
+            msg="$msg this commit (OPS-each-program-stamps-its-version)"
             echo "::error::$msg"
             exit 1
           fi
@@ -1185,7 +1187,7 @@ jobs:
 
           Hand the \`${{ env.ARTIFACT }}_*.tar.gz\` artifacts to a Server under its release number
           for a Client self-update (CLT-self-update-one-lifecycle,
-          OPS-cargo-decides-product-version) — the commit this build carries,
+          OPS-each-program-stamps-its-version) — the commit this build carries,
           \`${{ needs.version.outputs.full }}\`, is provenance and is not compared.
 
           Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\`

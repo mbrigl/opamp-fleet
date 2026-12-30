@@ -1,6 +1,6 @@
 # OPS-each-program-stamps-its-version: Each program's version stands in one reviewed file of its own repository, its build script stamps it with git's provenance through `hivevm-release`, and the commit is compared nowhere
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-30
 - **Deciders:** Markus Brigl
 - **Applies to:** `Cargo.toml` `[workspace.package] version` and the `version` of each library, the manifest a Client is built from, `crates/fleet-core/build.rs`, `crates/fleet-core/src/version.rs`, `crates/hivevm-release/`, the `build.rs` of every crate that produces a program (`crates/fleet-agent/`, `crates/fleet-server/`, `crates/fleet-server-ha/`, `crates/fleet-tools/` and the project the Client's builder writes), the `version` job of `.github/workflows/release.yml`, and every surface that states, compares or displays a version

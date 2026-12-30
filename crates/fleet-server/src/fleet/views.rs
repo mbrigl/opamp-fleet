@@ -1,7 +1,7 @@
 //! The views of the fleet: the Agents each Host carries (SRV-fleet-record-agents-hosts §24), the
 //! views of an Agent and of the whole fleet, the list of Agents a page at a time
 //! (API-lists-paged-by-cursor §3–§8), and the version a reader of the fleet table is shown
-//! (OPS-cargo-decides-product-version). Its entry points are methods of `AppState`.
+//! (OPS-each-program-stamps-its-version). Its entry points are methods of `AppState`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -404,14 +404,14 @@ pub struct AgentView {
     /// than showing a blank row.
     pub service_instance_name: String,
     /// The release the Agent reports — `MAJOR.MINOR.PATCH`, with the pre-release when it is not a
-    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed
+    /// release build (OPS-each-program-stamps-its-version). This is what belongs in a column headed
     /// "Version"; the commit the build came from is [`service_build`](Self::service_build). A
     /// reported value that is not a version at all is passed through unchanged, since a Foreign
     /// Agent numbers itself however it likes.
     pub service_version: String,
     /// Exactly what the Agent reported, commit metadata and all — the answer to "which build is on
     /// that host", which is a question a fleet exists to answer
-    /// (OPS-cargo-decides-product-version).
+    /// (OPS-each-program-stamps-its-version).
     pub service_build: String,
     /// The reported `os.description` (e.g. "Ubuntu 24.04.2 LTS"), falling back to `os.type`.
     pub os: String,
@@ -671,7 +671,7 @@ impl AgentView {
             service_name: shown.service_name,
             service_instance_name: shown.instance_name,
             // What the Agent said, and what a reader of a table wants out of it
-            // (OPS-cargo-decides-product-version).
+            // (OPS-each-program-stamps-its-version).
             service_version: shown.version,
             service_build: shown.build,
             os: shown.os,
@@ -963,8 +963,8 @@ mod tests {
     /// What an Agent's listed record is sorted, filtered and searched by and what its view shows
     /// are one derivation: the service name, the instance name, the version, the OS (its
     /// description, else its type), the platform and the configuration status agree
-    /// (API-lists-paged-by-cursor, OPS-cargo-decides-product-version).
-    /// Verifies: API-lists-paged-by-cursor, OPS-cargo-decides-product-version
+    /// (API-lists-paged-by-cursor, OPS-each-program-stamps-its-version).
+    /// Verifies: API-lists-paged-by-cursor, OPS-each-program-stamps-its-version
     #[test]
     fn an_agents_listed_record_and_its_view_show_the_same_values() {
         let dir = tempfile::tempdir().expect("tempdir");

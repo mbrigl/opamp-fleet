@@ -3,7 +3,7 @@
 //! authority that signs it with a CA's certificate and key. The program reads the key and hands
 //! it over.
 
-// DEV-crates-cut-by-concern §5, OPS-operator-program-fleetctl §5.
+// DEV-client-server-own-repositories §5, OPS-operator-program-fleetctl §5.
 
 use rcgen::{
     CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyUsagePurpose, SerialNumber,

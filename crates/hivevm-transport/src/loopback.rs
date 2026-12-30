@@ -27,7 +27,7 @@ pub fn check_url(url: &str) -> Result<(), UrlError> {
 
 /// Why [`check_url`] refuses a URL.
 // Written by hand rather than derived with `thiserror`: a build without a feature has no
-// dependency (DEV-shared-communication-libraries §11, DEV-crates-cut-by-concern §11).
+// dependency (DEV-shared-communication-libraries §11, DEV-client-server-own-repositories §11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum UrlError {

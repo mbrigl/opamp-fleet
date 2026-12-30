@@ -11,7 +11,8 @@
 //! Supervisor will look for it, and its tests open what it wrote with that same module.
 //!
 //! It is part of the operator tool, which lives in its own crate for that reason
-//! (DEV-crates-cut-by-concern, OPS-operator-program-fleetctl): nothing the Server or Client
+//! (DEV-client-server-own-repositories, OPS-operator-program-fleetctl): nothing the Server or
+//! Client
 //! runtime does depends on it, and a managed host never runs it. `fetch` is [`crate::fetch`]; the
 //! rest is here.
 //!

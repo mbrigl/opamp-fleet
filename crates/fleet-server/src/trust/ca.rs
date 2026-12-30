@@ -1471,7 +1471,7 @@ mod tests {
     /// A CA key file that cannot be read or holds no key, and a certificate that cannot serve as
     /// a CA, are refused naming their file: the Server reads the key itself and hands it to
     /// `hivevm-pki`, whose errors name no file.
-    /// Verifies: OPS-operator-program-fleetctl, DEV-crates-cut-by-concern
+    /// Verifies: OPS-operator-program-fleetctl, DEV-client-server-own-repositories
     #[test]
     fn a_ca_key_file_and_a_non_ca_certificate_are_named_when_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

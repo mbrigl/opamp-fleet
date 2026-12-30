@@ -131,7 +131,8 @@ none. Few entries that hold beat many that are skimmed; which go is
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.
 - **A program prints a library's error only through its `with_causes`** — a library's error
-  leaves its cause to `source()` (DEV-crates-cut-by-concern §11), so `{e}` or `to_string()` on
+  leaves its cause to `source()` (DEV-client-server-own-repositories §11), so `{e}` or `to_string()`
+  on
   it in a program drops the cause the operator needs.
   `a_crate_claims_every_library_error_that_leaves_a_cause` decides that each program's list
   claims every such type it compiles; no structural test sees the type at a format site, so

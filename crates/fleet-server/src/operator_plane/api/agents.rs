@@ -20,14 +20,14 @@ pub(super) struct AgentResponse {
     /// than showing a blank row.
     service_instance_name: String,
     /// The release the Agent reports — `MAJOR.MINOR.PATCH`, with the pre-release when it is not a
-    /// release build (OPS-cargo-decides-product-version). This is what belongs in a column headed
+    /// release build (OPS-each-program-stamps-its-version). This is what belongs in a column headed
     /// "Version"; the commit the build came from is [`service_build`](Self::service_build). A
     /// reported value that is not a version at all is passed through unchanged, since a Foreign
     /// Agent numbers itself however it likes.
     service_version: String,
     /// Exactly what the Agent reported, commit metadata and all — the answer to "which build is on
     /// that host", which is a question a fleet exists to answer
-    /// (OPS-cargo-decides-product-version).
+    /// (OPS-each-program-stamps-its-version).
     service_build: String,
     /// The reported `os.description` (e.g. "Ubuntu 24.04.2 LTS"), falling back to `os.type`.
     os: String,

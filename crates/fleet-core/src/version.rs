@@ -1,7 +1,8 @@
-//! Taking a version string apart (OPS-cargo-decides-product-version).
+//! Taking a version string apart (OPS-each-program-stamps-its-version).
 //!
 //! A version this project produces looks like `1.2.3`, `1.2.3+a1b2c3d`, or `1.2.3-dev+a1b2c3d`
-//! (OPS-cargo-decides-product-version). Three different questions get asked of that one string, and
+//! (OPS-each-program-stamps-its-version). Three different questions get asked of that one string,
+//! and
 //! they do not want the same answer:
 //!
 //! - *Which release is this?* — the base and, when present, the pre-release. A `-dev` build is not
@@ -17,7 +18,7 @@
 //! This lives in `fleet-core` rather than in either end: the Client writes these strings and the
 //! Server displays them, so one implementation keeps the two from drifting. It is this project's
 //! grammar, not OpAMP's, which is why it is not in the `hivevm-opamp` crate
-//! (DEV-crates-cut-by-concern).
+//! (DEV-client-server-own-repositories).
 //!
 //! [`current`] is the other half of that: the version *this build* reports. `build.rs` computes it
 //! and bakes it in, and every surface on either end reads it here rather than `CARGO_PKG_VERSION`,
@@ -25,12 +26,13 @@
 
 /// The version this build reports, e.g. `1.2.3+a1b2c3d` or `1.2.3-dev+b4e5f6a`.
 ///
-/// The one place either binary states its version (OPS-cargo-decides-product-version): the OpAMP
+/// The one place either binary states its version (OPS-each-program-stamps-its-version): the OpAMP
 /// `service.version` attribute, both CLIs' `--version` output, and the install layout of
 /// CLT-service-accounts-sysusers-network all call this.
 ///
 /// It is resolved at compile time by this crate's `build.rs` — the base from `Cargo.toml`
-/// (OPS-cargo-decides-product-version), the `-dev` marker and the commit short-hash from git — so a
+/// (OPS-each-program-stamps-its-version), the `-dev` marker and the commit short-hash from git — so
+/// a
 /// binary carries the answer rather than looking for a repository that is not there when it runs.
 #[must_use]
 pub fn current() -> &'static str {
@@ -132,7 +134,7 @@ pub const MAX_SEMVER_LEN: usize = 64;
 ///
 /// [`parse`] already holds the core and both identifier sets to SemVer. The one rule it does not
 /// check is added here: a numeric pre-release identifier has no leading zero (SemVer 2.0.0 §9).
-/// `parse` itself keeps its shape, because OPS-cargo-decides-product-version defines it. A value
+/// `parse` itself keeps its shape, because OPS-each-program-stamps-its-version defines it. A value
 /// longer than [`MAX_SEMVER_LEN`] is not taken either.
 #[must_use]
 pub fn is_semver(raw: &str) -> bool {
@@ -177,7 +179,7 @@ pub fn written_as_semver(upstream: &str) -> Option<String> {
 }
 
 /// The identifying part of a version string — everything except the build metadata — or `None`
-/// when the value is not a version (OPS-cargo-decides-product-version).
+/// when the value is not a version (OPS-each-program-stamps-its-version).
 ///
 /// `1.2.3+a1b2c3d` yields `1.2.3`; `1.2.3-dev+a1b2c3d` yields `1.2.3-dev`.
 #[must_use]
@@ -275,7 +277,7 @@ fn cmp_numeric(a: &str, b: &str) -> std::cmp::Ordering {
 mod tests {
     use super::*;
 
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn takes_apart_the_shapes_this_project_produces() {
         let release = parse("1.2.3").expect("a release");
@@ -295,9 +297,9 @@ mod tests {
         assert_eq!(dev.identity(), "0.1.1-dev");
     }
 
-    /// The failure that prompted OPS-cargo-decides-product-version: a package uploaded as the
+    /// The failure that prompted OPS-each-program-stamps-its-version: a package uploaded as the
     /// release number against a binary that reports the commit it was built from.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn a_release_matches_the_build_that_carries_it() {
         assert!(same_release("0.1.1", "0.1.1+799e36a"));
@@ -308,7 +310,7 @@ mod tests {
     }
 
     /// SemVer precedence (§11), the ordering the self-update's anti-downgrade check reads.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn precedence_orders_versions_by_semver_rules() {
         use std::cmp::Ordering;
@@ -344,9 +346,10 @@ mod tests {
         assert_eq!(precedence("", "1.0.0"), None);
     }
 
-    /// The distinction the pre-release exists for (OPS-cargo-decides-product-version), kept at the
+    /// The distinction the pre-release exists for (OPS-each-program-stamps-its-version), kept at
+    /// the
     /// gate that can enforce it.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn a_development_build_is_not_the_release_it_heads_for() {
         assert!(!same_release("0.1.1", "0.1.1-dev+799e36a"));
@@ -354,7 +357,7 @@ mod tests {
         assert!(same_release("0.1.1-dev+799e36a", "0.1.1-dev+deadbee"));
     }
 
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn different_releases_never_match() {
         assert!(!same_release("0.1.1", "0.1.2"));
@@ -363,7 +366,7 @@ mod tests {
 
     /// A Server, or a program reporting about itself, can send values that are not versions at
     /// all. This parser says so rather than guessing.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn what_is_not_a_version_is_refused() {
         for not_a_version in [
@@ -392,7 +395,7 @@ mod tests {
     /// (CLT-service-accounts-sysusers-network), so a pre-release or
     /// build metadata that smuggles a path separator or `..` is not a version. Parsing it away is
     /// the gate that stops a crafted Server offer from escaping `versions/`.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn a_version_that_would_escape_a_path_is_refused() {
         for traversal in [
@@ -418,10 +421,10 @@ mod tests {
         assert!(parse("1.2.3-rc.1+build.7").is_some());
     }
 
-    /// The baked string has the shape OPS-cargo-decides-product-version prescribes — and, since
+    /// The baked string has the shape OPS-each-program-stamps-its-version prescribes — and, since
     /// both live here, it is checked with the parser the rest of the project judges it by rather
     /// than a second grammar.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn the_baked_version_has_the_prescribed_shape() {
         let full = current();
@@ -482,7 +485,7 @@ mod tests {
     }
 
     /// SemVer rejects leading zeros, and so does the version `build.rs` produces.
-    // Verifies: OPS-cargo-decides-product-version
+    // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn leading_zeros_are_not_a_version() {
         assert!(parse("01.2.3").is_none());

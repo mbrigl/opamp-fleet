@@ -3,7 +3,7 @@ name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway-bounds)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this
 # one. The operator tools are not here at all: they are `crates/fleet-tools`
-# (DEV-crates-cut-by-concern).
+# (DEV-client-server-own-repositories).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -48,14 +48,15 @@ hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on
-# (DEV-crates-cut-by-concern §7). With `pkcs12`, a bootstrap file's certificate is written as
+# (DEV-client-server-own-repositories §7). With `pkcs12`, a bootstrap file's certificate is written
+# as
 # PEM and the reason it does not open is told apart.
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The unpackers of a package's artifact, without the packers: the Client never turns on `pack`
-# (DEV-crates-cut-by-concern §4).
+# (DEV-client-server-own-repositories §4).
 hivevm-archive.workspace = true
 # The file operations that follow no link and the private directories of the state
-# (DEV-crates-cut-by-concern §4, CLT-service-accounts-sysusers-network).
+# (DEV-client-server-own-repositories §4, CLT-service-accounts-sysusers-network).
 hivevm-nofollow.workspace = true
 # CLT-installed-service-and-layout, CLT-service-accounts-sysusers-network: service lifecycle and the
 # content hash in the install layout's manifest.
@@ -172,7 +173,7 @@ maintainer-scripts = "../../packaging/linux"
 
 [package.metadata.generate-rpm]
 name = "opamp-fleet"
-# One `Release`, forever: OPS-cargo-decides-product-version releases a version once, so there is
+# One `Release`, forever: OPS-each-program-stamps-its-version releases a version once, so there is
 # never a second build of one.
 release = "1"
 assets = [
@@ -201,7 +202,7 @@ post_trans_script = "../../packaging/linux/posttrans"
 
 [dev-dependencies]
 # The tests issue certificates of either kind; only they turn on `issue`
-# (DEV-crates-cut-by-concern §7). The one test build carries ML-DSA-65; a test of a default
+# (DEV-client-server-own-repositories §7). The one test build carries ML-DSA-65; a test of a default
 # build's refusal passes the capability as absent (SEC-post-quantum-hybrid §6).
 hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # The one test build's TLS carries the hybrid key exchange and ML-DSA-65
@@ -220,7 +221,7 @@ plist = "1"
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `hivevm-archive`'s (DEV-crates-cut-by-concern).
+# `hivevm-archive`'s (DEV-client-server-own-repositories).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the

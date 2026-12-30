@@ -15,7 +15,7 @@
 //!   [`offers_x25519mlkem768`] answers whether the provider offers it.
 
 // DEV-shared-communication-libraries §3, DEV-shared-communication-libraries §10,
-// DEV-crates-cut-by-concern §9; SEC-post-quantum-hybrid; SEC-post-quantum-hybrid;
+// DEV-client-server-own-repositories §9; SEC-post-quantum-hybrid; SEC-post-quantum-hybrid;
 // SEC-post-quantum-hybrid §4.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]

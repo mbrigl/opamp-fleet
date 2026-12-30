@@ -1,7 +1,7 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
 //! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as
-//! DEV-crates-cut-by-concern §3 has code both an end and the operator tool would implement
+//! DEV-client-server-own-repositories §3 has code both an end and the operator tool would implement
 //! identically live, and clause 18 has a measurement that finds one written twice move it there.
 //! The Server's token adapter, the operator program's, and the operator program's test token all
 //! use it, and none restates the curve, the error text, the module's context and its
@@ -45,9 +45,10 @@ fn code(source: &str) -> String {
         .join("\n")
 }
 
-/// DEV-crates-cut-by-concern §3, DEV-crates-cut-by-concern §5: one PKCS#11 adapter, which every
+/// DEV-client-server-own-repositories §3, DEV-client-server-own-repositories §5: one PKCS#11
+/// adapter, which every
 /// token user calls.
-/// Verifies: DEV-crates-cut-by-concern
+/// Verifies: DEV-client-server-own-repositories
 #[test]
 fn every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

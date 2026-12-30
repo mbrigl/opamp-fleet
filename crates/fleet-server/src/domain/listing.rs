@@ -251,7 +251,7 @@ pub struct DisplayValues {
     pub instance_name: String,
     /// The `service.version` the Agent reported.
     pub build: String,
-    /// The version a reader is shown (OPS-cargo-decides-product-version).
+    /// The version a reader is shown (OPS-each-program-stamps-its-version).
     pub version: String,
     /// `os.description`, or `os.type` where no description is reported.
     pub os: String,
@@ -330,7 +330,7 @@ pub fn display_values(
 }
 
 /// The version a reader of the fleet table wants: the release, without the commit the build came
-/// from (OPS-cargo-decides-product-version).
+/// from (OPS-each-program-stamps-its-version).
 ///
 /// A value that is not a version is returned as it stands. `service.version` is whatever an Agent
 /// puts there, and a Foreign Agent numbers itself however its own project does — trimming a string
@@ -676,10 +676,10 @@ mod tests {
         assert_eq!(map["host.ip"], "10.0.0.7, 192.168.1.140");
     }
 
-    /// OPS-cargo-decides-product-version: the fleet table shows the release, and the build stays
+    /// OPS-each-program-stamps-its-version: the fleet table shows the release, and the build stays
     /// reachable beside it. A Foreign Agent that numbers itself in its own way is shown as it
     /// reported.
-    /// Verifies: OPS-cargo-decides-product-version
+    /// Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn the_displayed_version_drops_the_commit_and_keeps_the_pre_release() {
         assert_eq!(display_version("0.1.1+799e36a"), "0.1.1");

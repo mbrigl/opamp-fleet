@@ -9,7 +9,8 @@ use std::path::Path;
 
 use libfuzzer_sys::fuzz_target;
 
-// `fleet-tools` has no library (DEV-crates-cut-by-concern §6), so the parsers are compiled in by
+// `fleet-tools` has no library (DEV-client-server-own-repositories §6), so the parsers are compiled
+// in by
 // their path. This target calls two of them.
 #[allow(
     dead_code,

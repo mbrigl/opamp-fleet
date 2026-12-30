@@ -1,6 +1,6 @@
 # OPS-cargo-decides-product-version: `Cargo.toml` decides the product's version, the internal crate's build stamps it with git's provenance, and the commit is compared nowhere
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by OPS-each-program-stamps-its-version
 - **Date:** 2026-10-03
 - **Deciders:** Markus Brigl
 - **Applies to:** `Cargo.toml` `[workspace.package] version`, `crates/fleet-core/build.rs`, `crates/fleet-core/src/version.rs`, the `version` job of `.github/workflows/release.yml`, and every surface that states, compares or displays a version

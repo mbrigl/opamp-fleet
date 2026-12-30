@@ -237,7 +237,7 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 /// the running one, proves it with `self-check`, moves `current`, and asks to be restarted — and
 /// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`. The
 /// new version says so only once it has committed.
-/// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version, G-10, G-11
+/// Verifies: CLT-self-update-one-lifecycle, OPS-each-program-stamps-its-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     clients_built().await;
@@ -249,7 +249,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     // (SRV-deployments-and-pinned-rollouts).
     //
     // Offered the way an operator uploads a release: the number on the archive, without the commit
-    // the build carries (OPS-cargo-decides-product-version). The staged binary reports the full
+    // the build carries (OPS-each-program-stamps-its-version). The staged binary reports the full
     // string and must still be recognised as this release — the failure that ADR exists for.
     let (newer, version) = newer_client();
     let artifact = std::fs::read(newer).expect("read the newer client binary");
@@ -596,7 +596,7 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
 /// was orphaned and the next Client spawned a duplicate. Here every managed process that ran before
 /// a restart is dead afterwards. Linux-only: it reads `/proc/<pid>` to tell a process apart from
 /// its successor.
-/// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
+/// Verifies: CLT-self-update-one-lifecycle, OPS-each-program-stamps-its-version
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn managed_processes_stop_cleanly_on_the_self_update_restart() {

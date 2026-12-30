@@ -2037,7 +2037,7 @@ mod tests {
             .store_package(&InstalledPackage {
                 name: "opamp-client".to_string(),
                 // What the Server was told to offer: the release, without the build metadata this
-                // binary carries (OPS-cargo-decides-product-version).
+                // binary carries (OPS-each-program-stamps-its-version).
                 version: fleet_core::version::parse(fleet_core::version::current())
                     .expect("this build's version parses")
                     .identity()

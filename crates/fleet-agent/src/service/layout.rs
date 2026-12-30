@@ -13,7 +13,7 @@
 //! The directory name is Elastic Agent's `<component>-<version>-<hash>` scheme: always the bare
 //! version base and the commit short-hash, never the pre-release — whether a directory holds a
 //! release or a dev build is answered by the manifest inside it, which records the full
-//! OPS-cargo-decides-product-version version string and the binary's SHA-256 (what a future
+//! OPS-each-program-stamps-its-version version string and the binary's SHA-256 (what a future
 //! self-update verifies against). The service's program is `<root>/current/supervisor`, so
 //! switching versions never re-registers the service.
 
@@ -257,7 +257,7 @@ impl HeldLayout {
     }
 }
 
-/// The version-directory name for a full OPS-cargo-decides-product-version version string:
+/// The version-directory name for a full OPS-each-program-stamps-its-version version string:
 /// `supervisor-<MAJOR.MINOR.PATCH>-<hash>` — never the pre-release
 /// (CLT-service-accounts-sysusers-network).
 #[must_use]

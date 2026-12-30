@@ -229,7 +229,8 @@ impl AgentState {
         if let Some(installed) = &self.local.installed_package {
             // Not string equality: the record holds the version the operator uploaded (`1.2.3`)
             // and this binary calls itself `1.2.3+a1b2c3d`. The same comparison the self-update
-            // probe makes before a version is ever pointed at (OPS-cargo-decides-product-version).
+            // probe makes before a version is ever pointed at
+            // (OPS-each-program-stamps-its-version).
             if !fleet_core::version::same_release(&installed.version, running) {
                 warn!(
                     recorded = %installed.version, running = %running,
@@ -537,7 +538,7 @@ impl Local {
             .or_else(|| {
                 // The *identity* of what this binary reports, not the whole string: a version
                 // recorded by an install carries the operator's spelling, without the build
-                // metadata this binary appends (OPS-cargo-decides-product-version), and the two
+                // metadata this binary appends (OPS-each-program-stamps-its-version), and the two
                 // have to read alike in the fleet view. Nothing is lost — metadata takes no part in
                 // a comparison.
                 self.expected_package.as_ref().and_then(|_| {

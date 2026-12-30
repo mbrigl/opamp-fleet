@@ -1,7 +1,7 @@
 //! `hivevm-opamp-connect`'s endpoint on the listener of `hivevm-transport`
 //! (DEV-shared-communication-libraries §5): the WebSocket sessions under the cap and in a drain,
 //! and the pace floors on WebSocket messages and writes. The tests that reach only plain routes are
-//! in `hivevm-transport`'s tests, under their names (DEV-crates-cut-by-concern §10).
+//! in `hivevm-transport`'s tests, under their names (DEV-client-server-own-repositories §10).
 
 use std::net::SocketAddr;
 use std::time::Duration;
