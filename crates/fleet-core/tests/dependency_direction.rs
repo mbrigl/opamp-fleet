@@ -2143,6 +2143,8 @@ fn breaks_the_stamp(path: &str, krate: &str, manifest: &toml::Table) -> Vec<Stri
         }
     }
     let mut found = Vec::new();
+    // The keys hivevm-release is named under, a rename included, which a feature names it by.
+    let mut keys = vec!["hivevm-release".to_owned()];
     for (prefix, table) in tables {
         for kind in [
             "dependencies",
@@ -2158,6 +2160,9 @@ fn breaks_the_stamp(path: &str, krate: &str, manifest: &toml::Table) -> Vec<Stri
                 .into_iter()
                 .flatten()
             {
+                if names(name, entry, "hivevm-release") {
+                    keys.push(name.clone());
+                }
                 if !build && names(name, entry, "hivevm-release") && turns_build_on(entry) {
                     found.push(format!(
                         "{path}: [{prefix}{kind}] {name} turns on build of hivevm-release"
@@ -2174,10 +2179,10 @@ fn breaks_the_stamp(path: &str, krate: &str, manifest: &toml::Table) -> Vec<Stri
     for (feature, named) in features.into_iter().flatten() {
         for name in named.as_array().into_iter().flatten() {
             let name = name.as_str().unwrap_or_default();
-            if krate != "hivevm-release"
-                && name.starts_with("hivevm-release")
-                && name.ends_with("/build")
-            {
+            let key = name
+                .strip_suffix("/build")
+                .map(|key| key.strip_suffix('?').unwrap_or(key));
+            if krate != "hivevm-release" && key.is_some_and(|key| keys.iter().any(|k| k == key)) {
                 found.push(format!("{path}: the feature {feature} turns on {name}"));
             }
         }
@@ -2214,6 +2219,7 @@ fn the_stamp_reaches_only_build_scripts() {
 #[test]
 fn the_stamp_rule_finds_build_outside_build_dependencies_and_git2_elsewhere() {
     let manifest: toml::Table = "[features]\nall = [\"hivevm-release/build\"]\n\
+         renamed = [\"r?/build\"]\nother = [\"hivevm-release-extra/build\"]\n\
          [dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
          [dev-dependencies]\nr = { package = \"hivevm-release\", path = \"x\", features = [\"build\"] }\n\
          [build-dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
@@ -2234,6 +2240,7 @@ fn the_stamp_rule_finds_build_outside_build_dependencies_and_git2_elsewhere() {
             "m: [target.cfg(unix).dependencies] hivevm-release turns on build of hivevm-release",
             "m: [workspace.dependencies] hivevm-release turns on build of hivevm-release",
             "m: the feature all turns on hivevm-release/build",
+            "m: the feature renamed turns on r?/build",
         ]
     );
     let own: toml::Table = "[features]\nbuild = [\"dep:git2\"]\n[dependencies]\ngit2 = { version = \"0.22\", optional = true }\n"
