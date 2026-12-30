@@ -17,7 +17,9 @@ change installs after it, and the other way round.
 - [ ] Given the end-to-end tests of a package update and of a self-update, when they run, then they
       pass unchanged.
 - [ ] Given a crate but `fleet-protocol` whose Rust code spells a statement's prefix, the signature
-      attribute or a `supervisor.` key, when the structural tests run, then they fail.
+      attribute or a `supervisor.` key, when the structural tests run, then they fail. The Client's
+      one statement of the Agent type and the prefix, which the next criterion compares, is exempt
+      by name in the test.
 - [ ] Given the Agent type and the prefix `supervisor.` the Client states, when one differs from
       `fleet-protocol`, then a test fails. The operator tool takes the Agent type from
       `fleet-protocol` and states it nowhere else as such.

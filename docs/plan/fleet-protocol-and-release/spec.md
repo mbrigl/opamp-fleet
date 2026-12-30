@@ -105,8 +105,8 @@ This is step 1 of
   this work. Each ticket also reads the ADRs that name the old path of what it moves.
 - No new ADR before this step, but for one that the human may choose for ticket 06. The bundled UI
   states the Agent type and the signature attribute, which
-  [DEV-client-server-own-repositories §12](../../adr/DEV-client-server-own-repositories.md) does not
-  allow. The human decides before ticket 06 starts whether a Server answer hands the UI both values
-  or a successor of clause 12 adds them to its exceptions.
+  [DEV-client-server-own-repositories §12](../../adr/DEV-client-server-own-repositories.md)
+  does not allow. The human decides before ticket 06 starts whether a Server answer hands the UI
+  both values or a successor of clause 12 adds them to its exceptions.
 - Step 2 waits for a successor of
   [DEV-shared-communication-libraries §11](../../adr/DEV-shared-communication-libraries.md).
