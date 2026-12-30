@@ -40,6 +40,9 @@ hivevm-archive = { workspace = true, features = ["pack"] }
 # The reads of an administrator's file that follow no link, and the private directories the `pki`
 # commands create (DEV-client-server-own-repositories §4).
 hivevm-nofollow.workspace = true
+# The version grammar and its ordering, and the platform tokens
+# (DEV-client-server-own-repositories §4).
+hivevm-release.workspace = true
 # The PKCS#11 primitives the Server and the operator program share
 # (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }

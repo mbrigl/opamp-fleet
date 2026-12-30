@@ -1560,7 +1560,7 @@ fn parse_marks(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
         serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if let Some((agent_type, version)) = marks
         .iter()
-        .find(|(_, version)| !fleet_core::version::is_semver(version))
+        .find(|(_, version)| !hivevm_release::version::is_semver(version))
     {
         return Err(format!(
             "the mark of {agent_type:?} is {version:?}, which is not SemVer"
@@ -1578,7 +1578,7 @@ impl crate::supervisor::ports::HighWaterMarks for HighWaterFile {
     }
 
     fn raise(&self, agent_type: &str, version: &str) {
-        if !fleet_core::version::is_semver(version) {
+        if !hivevm_release::version::is_semver(version) {
             return;
         }
         let mut guard = self.marks.lock().expect("marks lock");
@@ -1587,7 +1587,7 @@ impl crate::supervisor::ports::HighWaterMarks for HighWaterFile {
             return;
         };
         let higher = marks.get(agent_type).is_none_or(|mark| {
-            fleet_core::version::precedence(version, mark) == Some(std::cmp::Ordering::Greater)
+            hivevm_release::version::precedence(version, mark) == Some(std::cmp::Ordering::Greater)
         });
         if !higher {
             return;

@@ -336,7 +336,7 @@ pub fn display_values(
 /// puts there, and a Foreign Agent numbers itself however its own project does — trimming a string
 /// this Server does not understand would be inventing a version rather than showing one.
 fn display_version(reported: &str) -> String {
-    fleet_core::version::identity(reported)
+    hivevm_release::version::identity(reported)
         .unwrap_or(reported)
         .to_string()
 }

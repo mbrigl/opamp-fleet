@@ -24,8 +24,11 @@ fleet-server = { path = "../fleet-server" }
 # The feature above, the TLS of the connections to the stores and the lengths of a signature.
 hivevm-pki.workspace = true
 hivevm-tls.workspace = true
-# The order of two versions, which a floor and a package are compared by.
+# The lengths of a signature, which a floor is stored with.
 fleet-core.workspace = true
+# The order of two versions, which a floor, a package and the schema's oldest Server are compared by
+# (DEV-client-server-own-repositories §4).
+hivevm-release.workspace = true
 # The calls on the operating system both programs compile from one file.
 libc.workspace = true
 # The protocol's types, which the records and the lease name.

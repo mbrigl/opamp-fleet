@@ -418,7 +418,7 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
         "the failure says the offered version did not stay up: {error:?}"
     );
     assert!(
-        fleet_core::version::same_release(&has, &version_of(&client)),
+        hivevm_release::version::same_release(&has, &version_of(&client)),
         "the host has the version that ran before the update: {has:?}"
     );
     assert!(
@@ -567,7 +567,7 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
         "the failure says the offered version did not reach the Server in time: {error:?}"
     );
     assert!(
-        fleet_core::version::same_release(&has, &version_of(&client)),
+        hivevm_release::version::same_release(&has, &version_of(&client)),
         "the host has the version that ran before the update: {has:?}"
     );
     assert_eq!(
@@ -1272,7 +1272,7 @@ async fn a_set_at_the_running_version_reaches_nobody() {
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     let full = version_of(&client);
-    let running = fleet_core::version::identity(&full)
+    let running = hivevm_release::version::identity(&full)
         .unwrap_or_else(|| panic!("{full:?} is not a version"))
         .to_string();
 

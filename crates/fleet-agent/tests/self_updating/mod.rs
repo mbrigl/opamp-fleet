@@ -393,7 +393,7 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
 /// version it was built as.
 fn identity_of(binary: PathBuf, version: &str) -> (PathBuf, String) {
     let full = version_of(&binary);
-    let identity = fleet_core::version::identity(&full)
+    let identity = hivevm_release::version::identity(&full)
         .unwrap_or_else(|| panic!("{full:?} is not a version"))
         .to_string();
     assert!(

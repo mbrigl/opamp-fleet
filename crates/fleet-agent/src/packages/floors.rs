@@ -104,7 +104,7 @@ pub fn verifies_pair(
     {
         return false;
     }
-    fleet_core::version::is_semver(&floor.version)
+    hivevm_release::version::is_semver(&floor.version)
         && fleet_core::package::pair::verify_pair(
             &fleet_core::package::floor_statement(agent_type, &floor.version),
             &[ed25519, ml_dsa].concat(),
@@ -131,7 +131,7 @@ pub fn verifies(key: &[u8], agent_type: &str, floor: &Floor) -> bool {
     let Ok(signature) = hex::decode(&floor.signature) else {
         return false;
     };
-    fleet_core::version::is_semver(&floor.version)
+    hivevm_release::version::is_semver(&floor.version)
         && hivevm_pki::read::ed25519_verifies(
             key,
             &fleet_core::package::floor_statement(agent_type, &floor.version),
@@ -279,7 +279,7 @@ impl FloorFile {
         for (agent_type, floor) in verified {
             match kept.get(&agent_type).map(|held| {
                 (
-                    fleet_core::version::precedence(&floor.version, &held.version),
+                    hivevm_release::version::precedence(&floor.version, &held.version),
                     held.version.clone(),
                 )
             }) {
@@ -362,7 +362,7 @@ fn parse_kept(bytes: &[u8]) -> Result<Floors, String> {
     let floors = parse(bytes)?;
     if let Some((agent_type, floor)) = floors
         .iter()
-        .find(|(_, floor)| !fleet_core::version::is_semver(&floor.version))
+        .find(|(_, floor)| !hivevm_release::version::is_semver(&floor.version))
     {
         return Err(format!(
             "the floor of {agent_type:?} is {:?}, which is not SemVer",

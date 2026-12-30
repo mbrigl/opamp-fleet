@@ -71,8 +71,8 @@ deny.toml             # cargo-deny: advisories, licences, sources and banned cra
 .config/nextest.toml  # cargo-nextest, the runner of the workspace's tests: no retry, and the
                       # serial group DEV-tests-nextest-sensor-chromium names, empty while no test needs it
 crates/               # the libraries hivevm-opamp, hivevm-opamp-connect, hivevm-transport, hivevm-tls,
-                      # hivevm-pki, hivevm-nofollow, hivevm-archive · fleet-core · fleet-server ·
-                      # fleet-agent · fleet-tools
+                      # hivevm-pki, hivevm-nofollow, hivevm-archive, hivevm-release · fleet-core ·
+                      # fleet-server · fleet-agent · fleet-tools
 config/               # annotated example configuration files (server.toml, supervisor.toml)
 packaging/            # what the release packs with: Linux maintainer scripts, WiX, Containerfile
 fuzz/                 # the fuzz targets of every parser that reads untrusted bytes

@@ -29,6 +29,8 @@ fleet-core = { path = "../crates/fleet-core" }
 # (SEC-post-quantum-hybrid §2).
 hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }
 hivevm-archive = { path = "../crates/hivevm-archive" }
+# The platform tokens a release listing is read by (DEV-client-server-own-repositories §4).
+hivevm-release = { path = "../crates/hivevm-release" }
 # With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source
 # `connect_answer` includes by `#[path]`; that source names `tokio`, `tokio-tungstenite` and
 # `zeroize` itself (CLT-proxy-tunnel-in-fleet-transport §6).

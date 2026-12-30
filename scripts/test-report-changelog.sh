@@ -105,6 +105,10 @@ r="$(repo transport)"
 change "$r" crates/hivevm-transport/src/lib.rs "fix(transport): a bracketed host is read alike"
 expect 0 "a fix to hivevm-transport's src/: listed" "$r" "fix(transport): a bracketed host is read alike"
 
+r="$(repo release)"
+change "$r" crates/hivevm-release/src/version.rs "fix(release): a pre-release orders by its fields"
+expect 0 "a fix to hivevm-release's src/: listed" "$r" "fix(release): a pre-release orders by its fields"
+
 r="$(repo ui)"
 change "$r" crates/fleet-server/static/app.js "fix(server): the page shows the version"
 expect 0 "a fix to a crate's static/: listed" "$r" "fix(server): the page shows the version"

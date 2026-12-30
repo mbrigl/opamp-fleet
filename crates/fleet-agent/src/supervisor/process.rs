@@ -2189,7 +2189,7 @@ fn find_semver(text: &str) -> Option<String> {
     text.split_whitespace().find_map(|token| {
         let token = token.strip_prefix(['v', 'V']).unwrap_or(token);
         let token = token.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
-        fleet_core::version::is_semver(token).then(|| token.to_string())
+        hivevm_release::version::is_semver(token).then(|| token.to_string())
     })
 }
 

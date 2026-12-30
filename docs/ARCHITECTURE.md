@@ -73,7 +73,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Twelve crates in one workspace
+Thirteen crates in one workspace
 ([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -290,9 +290,18 @@ Twelve crates in one workspace
   feature `pack`, which only the operator tool turns on, the packers of a `.tar.gz` and a `.7z`
   (`pack`). Its errors name no setting of this project: the Client and the tool word a missing or
   wrong key as `[packages] archive_key`.
+- **`hivevm-release`** — what names a build of a program, publishable on its own and named by
+  nothing of this project, naming no workspace crate
+  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md)): the
+  version grammar, its ordering and a release's identity (`version`,
+  [OPS-each-program-stamps-its-version §9](adr/OPS-each-program-stamps-its-version.md)), which
+  every program and a Plugin through the port compare versions by, and the spellings of an
+  operating system and an architecture with the token a Platform is stored as (`platform`,
+  [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). A refused token
+  is its `TokenError`, which the Server and the operator tool print as they did before.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
-  (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
+  (`attributes`), the version this build reports (`version`), the
   statements a package signature and a floor cover, with the one download range both ends serve
   (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check

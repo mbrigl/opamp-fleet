@@ -30,8 +30,8 @@ fuzz_target!(|data: &[u8]| {
                 // A platform read out of an asset name is canonical, so the artifact is stored
                 // under the Platform an Agent reports (PKG-signed-packages-and-delivery §6).
                 if let Some((os, arch)) = upstream::platform_of(name, prefix) {
-                    assert_eq!(fleet_core::platform::os_token(&os), Ok(os.clone()));
-                    assert_eq!(fleet_core::platform::arch_token(&arch), Ok(arch.clone()));
+                    assert_eq!(hivevm_release::platform::os_token(&os), Ok(os.clone()));
+                    assert_eq!(hivevm_release::platform::arch_token(&arch), Ok(arch.clone()));
                 }
             }
         }

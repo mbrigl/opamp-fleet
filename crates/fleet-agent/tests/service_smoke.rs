@@ -528,7 +528,7 @@ fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_d
             (status == "Installed"
                 && has == newer.1
                 && agent.connected
-                && fleet_core::version::same_release(&agent.service_version, &newer.1))
+                && hivevm_release::version::same_release(&agent.service_version, &newer.1))
             .then_some(())
         },
         || {
@@ -585,7 +585,7 @@ fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_d
         "the rolled-back version runs as the service"
     );
     assert!(
-        fleet_core::version::same_release(
+        hivevm_release::version::same_release(
             &agent(&state).expect("the Agent").service_version,
             &newer.1
         ),

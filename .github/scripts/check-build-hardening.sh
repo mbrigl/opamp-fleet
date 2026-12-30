@@ -62,6 +62,7 @@ FORBID_UNSAFE=(
   crates/hivevm-opamp/src/lib.rs
   crates/hivevm-opamp-connect/src/lib.rs
   crates/hivevm-pki/src/lib.rs
+  crates/hivevm-release/src/lib.rs
   crates/hivevm-tls/src/lib.rs
   crates/hivevm-transport/src/lib.rs
   crates/fleet-core/src/lib.rs

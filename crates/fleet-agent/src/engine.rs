@@ -2717,7 +2717,7 @@ mod tests {
         assert_eq!(package.error_message, on_probation_until());
         assert_eq!(
             package.agent_has_version,
-            fleet_core::version::identity(fleet_core::version::current()).expect("identity")
+            hivevm_release::version::identity(fleet_core::version::current()).expect("identity")
         );
         assert_eq!(
             package.server_offered_version,

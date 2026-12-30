@@ -294,7 +294,7 @@ fn upsert_attr(attrs: &mut Vec<KeyValue>, attr: &KeyValue) {
 /// OpenTelemetry semantic-convention value for `os.type` (Rust says "macos", the convention
 /// "darwin").
 pub(super) fn os_type() -> &'static str {
-    fleet_core::platform::canonical_os(std::env::consts::OS)
+    hivevm_release::platform::canonical_os(std::env::consts::OS)
 }
 
 /// OpenTelemetry semantic-convention value for `host.arch` — the convention says `amd64`/`arm64`
@@ -306,5 +306,5 @@ pub(super) fn os_type() -> &'static str {
 /// a Managed Process's attributes are folded over the Supervisor's, so `amd64` overwrote `x86_64`
 /// and any Selector written against one of them stopped matching.
 fn host_arch() -> &'static str {
-    fleet_core::platform::canonical_arch(std::env::consts::ARCH)
+    hivevm_release::platform::canonical_arch(std::env::consts::ARCH)
 }

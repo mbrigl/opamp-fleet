@@ -57,6 +57,9 @@ tempfile = "3"
 p12-keystore.workspace = true
 pkcs12.workspace = true
 der.workspace = true
+# The baked version's test reads it with the version grammar
+# (DEV-client-server-own-repositories §4).
+hivevm-release.workspace = true
 # The tests sign the Ed25519 half of what the pair check verifies with `ring`.
 ring.workspace = true
 # The ML-DSA-65 test that needs both crates issues its certificates with `hivevm-pki`, on its own
