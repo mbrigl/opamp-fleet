@@ -1,0 +1,20 @@
+[package]
+name = "hivevm-release"
+description = "What names a build of a program: a Semantic Versioning grammar with its ordering and the identity of a release, and the spellings of an operating system and an architecture"
+# The application's version (DEV-client-server-own-repositories §1).
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["version", "semver", "release", "platform"]
+categories = ["parser-implementations"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+# No dependency but the derive of its errors: the grammar and the table are text alone
+# (DEV-client-server-own-repositories §4).
+[dependencies]
+# The error of a platform token (DEV-client-server-own-repositories §11).
+thiserror.workspace = true

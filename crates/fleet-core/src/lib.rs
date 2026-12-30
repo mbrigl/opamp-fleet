@@ -1,8 +1,7 @@
 //! What the Server and the Client implement identically that is this project's own rather than
 //! OpAMP's (DEV-client-server-own-repositories): the `supervisor.*` attribute keys (`attributes`),
-//! the
-//! version this build reports and its grammar, the platform vocabulary, when a certificate counts
-//! as ending and what a certificate is called (OPS-operator-program-fleetctl), and the bootstrap
+//! the version this build reports, when a certificate counts as ending and what a certificate is
+//! called (OPS-operator-program-fleetctl), and the bootstrap
 //! certificate's PKCS#12 file (SEC-enrolment-bootstrap-or-token), and the host a
 //! certificate that names none is taken for (CLT-modes-and-gateway-bounds), and the proofs a
 //! renewal and an enrolment request carry in their CSR (CLT-modes-and-gateway-bounds §18, §20 and
@@ -35,7 +34,6 @@ pub mod password;
 #[cfg(feature = "pkcs11")]
 pub mod pkcs11;
 pub mod pkcs12;
-pub mod platform;
 pub mod rate;
 pub mod renewal;
 pub mod revocation_list;

@@ -926,6 +926,7 @@ dependencies = [
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libc",
@@ -984,6 +985,7 @@ dependencies = [
  "hivevm-archive",
  "hivevm-opamp",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libfuzzer-sys",
@@ -1016,6 +1018,7 @@ dependencies = [
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libc",
@@ -1390,6 +1393,13 @@ dependencies = [
  "x509-cert",
  "x509-parser",
  "zeroize",
+]
+
+[[package]]
+name = "hivevm-release"
+version = "0.8.18"
+dependencies = [
+ "thiserror 2.0.24",
 ]
 
 [[package]]

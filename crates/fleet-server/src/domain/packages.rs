@@ -57,8 +57,8 @@ impl Platform {
     /// but lowercase letters, digits, and `_`.
     pub fn new(os: &str, arch: &str) -> Result<Self, String> {
         Ok(Platform {
-            os: fleet_core::platform::os_token(os)?,
-            arch: fleet_core::platform::arch_token(arch)?,
+            os: hivevm_release::platform::os_token(os).map_err(|e| e.to_string())?,
+            arch: hivevm_release::platform::arch_token(arch).map_err(|e| e.to_string())?,
         })
     }
 
@@ -233,7 +233,7 @@ impl PackageId {
     /// Whether the version is SemVer (PKG-versions-high-water-mark-floor §2). A Package for which
     /// it is not was stored by an older Server: it is no candidate, and nothing is written to it.
     pub fn is_semver(&self) -> bool {
-        fleet_core::version::is_semver(&self.version)
+        hivevm_release::version::is_semver(&self.version)
     }
 
     /// What an operator reads: the Agent type **and** its version. Never the wire name — that one
@@ -1594,7 +1594,7 @@ impl PackageStore {
                 ));
             }
             let running = reported_service_version(description)
-                .filter(|version| fleet_core::version::parse(version).is_some());
+                .filter(|version| hivevm_release::version::parse(version).is_some());
             return Err(match (running, claimed_version(set, installed)) {
                 (Some(runs), Some(has)) => format!(
                     "set {id} is not an upgrade for this Agent, which runs {runs:?}; its package \
@@ -1898,13 +1898,13 @@ fn upgrades(
 ) -> bool {
     use std::cmp::Ordering;
     let greater = |has: &str| {
-        fleet_core::version::precedence(&set.id.version, has) == Some(Ordering::Greater)
+        hivevm_release::version::precedence(&set.id.version, has) == Some(Ordering::Greater)
     };
     // An unorderable `service.version` says nothing at all — it is dropped here rather than
     // refusing, so what remains is either a version to be greater than or no statement.
     let runs = installed_package_version(description).or_else(|| {
         reported_service_version(description)
-            .filter(|running| fleet_core::version::parse(running).is_some())
+            .filter(|running| hivevm_release::version::parse(running).is_some())
     });
     match runs {
         // What runs, by the Supervisor's word or the program's own, in both directions.
@@ -1927,7 +1927,7 @@ fn installed_package_version(description: Option<&AgentDescription>) -> Option<&
         &description?.non_identifying_attributes,
         fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
     )
-    .filter(|version| fleet_core::version::parse(version).is_some())
+    .filter(|version| hivevm_release::version::parse(version).is_some())
 }
 
 /// What an Agent claims to have installed under this Package's Agent type, if it claims anything:
@@ -3387,6 +3387,21 @@ mod tests {
             ),
             None,
             "no platform and no type fits nothing"
+        );
+    }
+
+    /// A platform token that cannot be canonical is refused with the words the Server answered
+    /// before the token moved to `hivevm_release` (DEV-client-server-own-repositories §11).
+    /// Verifies: DEV-client-server-own-repositories
+    #[test]
+    fn a_refused_platform_token_keeps_its_message() {
+        assert_eq!(
+            Platform::new("linux", "a/b"),
+            Err("arch \"a/b\" may hold only lowercase letters, digits, and '_'".to_string())
+        );
+        assert_eq!(
+            Platform::new("seventeen_letters", "amd64"),
+            Err("os \"seventeen_letters\" must be 1–16 characters".to_string())
         );
     }
 

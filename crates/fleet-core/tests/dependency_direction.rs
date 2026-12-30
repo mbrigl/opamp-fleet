@@ -199,6 +199,16 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "hivevm-release",
+        &[
+            ("", Root),
+            // The version grammar, its ordering and a release's identity.
+            ("version", Core),
+            // The spellings of an operating system and an architecture.
+            ("platform", Core),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -237,7 +247,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("pkcs11", Adapter),
             // The first line of a password file, read by a reader the program hands in.
             ("password", Core),
-            ("platform", Core),
             ("rate", Core),
             ("renewal", Core),
             // The shape of the Gateways' revocation list, which the Server writes and a Gateway
@@ -602,6 +611,7 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_transport", "hivevm-transport"),
     ("hivevm_nofollow", "hivevm-nofollow"),
     ("hivevm_archive", "hivevm-archive"),
+    ("hivevm_release", "hivevm-release"),
     ("fleet_core", "fleet-core"),
 ];
 
@@ -1632,7 +1642,8 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
     ),
     ("hivevm-nofollow", &[]),
     ("hivevm-archive", &[]),
-    ("fleet-core", &["hivevm-pki"]),
+    ("hivevm-release", &[]),
+    ("fleet-core", &["hivevm-pki", "hivevm-release"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
@@ -1644,6 +1655,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("hivevm_transport", "hivevm-transport"),
     ("hivevm_nofollow", "hivevm-nofollow"),
     ("hivevm_archive", "hivevm-archive"),
+    ("hivevm_release", "hivevm-release"),
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
@@ -2519,6 +2531,35 @@ fn the_neutral_crates_name_nothing_of_this_project() {
     assert!(
         found.is_empty(),
         "a neutral crate names this project: {found:#?}"
+    );
+}
+
+/// The version grammar and the platform names have left `fleet-core` for `hivevm-release`: its
+/// shipped `version` holds the baked version alone, it has no `platform`, and its root re-exports
+/// neither (DEV-client-server-own-repositories §10, §17).
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn fleet_core_keeps_the_baked_version_alone() {
+    let src = crates_dir().join("fleet-core").join("src");
+    assert!(
+        !src.join("platform.rs").exists() && !src.join("platform").exists(),
+        "fleet-core still has a platform module"
+    );
+    let version = source::shipped(&fs::read_to_string(src.join("version.rs")).unwrap())
+        .expect("the source parses");
+    let items: Vec<String> = version
+        .items
+        .iter()
+        .map(|item| match item {
+            syn::Item::Fn(function) => format!("fn {}", function.sig.ident),
+            other => other.to_token_stream().to_string(),
+        })
+        .collect();
+    assert_eq!(items, ["fn current"], "fleet_core::version holds more");
+    let root = fs::read_to_string(src.join("lib.rs")).unwrap();
+    assert!(
+        !root.contains("hivevm_release") && !root.contains("mod platform"),
+        "fleet-core's root names hivevm_release or platform"
     );
 }
 
@@ -5146,6 +5187,7 @@ const PRODUCTS: &[&str] = &[
     "hivevm-transport",
     "hivevm-nofollow",
     "hivevm-archive",
+    "hivevm-release",
     "fleet-core",
     "fleet-server",
     "fleet-server-ha",

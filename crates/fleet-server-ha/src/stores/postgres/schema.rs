@@ -886,16 +886,16 @@ CREATE INDEX agents_derived_missing ON agents (instance_uid) WHERE derived_from 
 #[must_use]
 pub fn server_version() -> &'static str {
     let current = fleet_core::version::current();
-    fleet_core::version::parse(current).map_or(current, |version| version.base)
+    hivevm_release::version::parse(current).map_or(current, |version| version.base)
 }
 
 /// The order of two `MAJOR.MINOR.PATCH` versions; one that does not parse is above every other,
 /// so a schema naming it is never taken for one this Server understands.
 fn compare(a: &str, b: &str) -> Ordering {
-    fleet_core::version::precedence(a, b).unwrap_or_else(|| {
+    hivevm_release::version::precedence(a, b).unwrap_or_else(|| {
         match (
-            fleet_core::version::is_semver(a),
-            fleet_core::version::is_semver(b),
+            hivevm_release::version::is_semver(a),
+            hivevm_release::version::is_semver(b),
         ) {
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
@@ -1129,7 +1129,7 @@ mod tests {
                 "numbered from 1 without a gap"
             );
             assert!(
-                fleet_core::version::is_semver(migration.oldest_server),
+                hivevm_release::version::is_semver(migration.oldest_server),
                 "{}",
                 migration.oldest_server
             );

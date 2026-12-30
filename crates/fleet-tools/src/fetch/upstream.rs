@@ -75,8 +75,8 @@ pub fn platform_of(name: &str, prefix: &str) -> Option<(String, String)> {
         .strip_suffix(".tar.gz")?
         .split_once('_')?;
     Some((
-        fleet_core::platform::os_token(os).ok()?,
-        fleet_core::platform::arch_token(arch).ok()?,
+        hivevm_release::platform::os_token(os).ok()?,
+        hivevm_release::platform::arch_token(arch).ok()?,
     ))
 }
 

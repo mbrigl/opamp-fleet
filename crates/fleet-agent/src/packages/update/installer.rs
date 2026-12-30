@@ -702,7 +702,7 @@ pub fn install(
     //
     // A Package version is SemVer (PKG-versions-high-water-mark-floor §2), which is held to the
     // same identifier set.
-    if !fleet_core::version::is_semver(version) {
+    if !hivevm_release::version::is_semver(version) {
         return Err(refused(
             state_dir,
             version,
@@ -723,7 +723,7 @@ pub fn install(
     // Rollback to the *previous* version is a separate mechanism — the crash-loop pointer move
     // ([`on_start`]) — not a Server-offered older version.
     let running = fleet_core::version::current();
-    if fleet_core::version::precedence(version, running) == Some(std::cmp::Ordering::Less) {
+    if hivevm_release::version::precedence(version, running) == Some(std::cmp::Ordering::Less) {
         return Err(refused(
             state_dir,
             version,
@@ -739,7 +739,7 @@ pub fn install(
     // to above; an old build numbered above it is held to the signed floor here.
     let floor = floor.map_err(|e| refused(state_dir, version, "floor", e))?;
     if let Some(floor) = floor.filter(|floor| {
-        fleet_core::version::precedence(version, floor) == Some(std::cmp::Ordering::Less)
+        hivevm_release::version::precedence(version, floor) == Some(std::cmp::Ordering::Less)
     }) {
         return Err(refused(
             state_dir,
@@ -988,7 +988,7 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
     // versions are compared. The pre-release is *not* dropped — a `-dev` build is not the release
     // it heads for, and this is the last gate that can say so before a fleet installs one. A value
     // that is not a version at all matches nothing.
-    if !fleet_core::version::same_release(reported, expected_version) {
+    if !hivevm_release::version::same_release(reported, expected_version) {
         return Err(format!(
             "the staged binary reports version {reported:?}, but the package offered \
              {expected_version:?}"
@@ -1267,7 +1267,7 @@ pub fn roll_back_past_deadline(
 /// one thing no stale pointer can fake, so both must agree; the build metadata does not take part
 /// (OPS-each-program-stamps-its-version).
 fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateMarker) -> bool {
-    fleet_core::version::same_release(running_version, &marker.version)
+    hivevm_release::version::same_release(running_version, &marker.version)
         && running_dir.is_some_and(|dir| {
             std::fs::canonicalize(dir).ok() == std::fs::canonicalize(&marker.new_dir).ok()
         })
@@ -1778,7 +1778,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn install_refuses_a_version_that_is_not_semver() {
-        assert!(fleet_core::version::parse("1.0.0-01").is_some());
+        assert!(hivevm_release::version::parse("1.0.0-01").is_some());
         let dir = tempfile::tempdir().expect("tempdir");
         let artifact = dir.path().join("artifact");
         std::fs::write(&artifact, b"payload").expect("write the artifact");

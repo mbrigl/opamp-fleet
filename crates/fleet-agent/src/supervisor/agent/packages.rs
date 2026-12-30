@@ -69,7 +69,7 @@ impl AgentState {
         let Some(installed) = &self.local.installed_package else {
             return;
         };
-        if !fleet_core::version::is_semver(&installed.version) {
+        if !hivevm_release::version::is_semver(&installed.version) {
             warn!(
                 supervisor = %self.local.instance_name, version = %installed.version,
                 "the installed-package record names a version that is not SemVer; dropping it — \
@@ -231,7 +231,7 @@ impl AgentState {
             // and this binary calls itself `1.2.3+a1b2c3d`. The same comparison the self-update
             // probe makes before a version is ever pointed at
             // (OPS-each-program-stamps-its-version).
-            if !fleet_core::version::same_release(&installed.version, running) {
+            if !hivevm_release::version::same_release(&installed.version, running) {
                 warn!(
                     recorded = %installed.version, running = %running,
                     "the installed package record does not name the version this Client runs; \
@@ -542,7 +542,7 @@ impl Local {
                 // have to read alike in the fleet view. Nothing is lost — metadata takes no part in
                 // a comparison.
                 self.expected_package.as_ref().and_then(|_| {
-                    fleet_core::version::identity(fleet_core::version::current())
+                    hivevm_release::version::identity(fleet_core::version::current())
                         .map(|version| (version.to_string(), Vec::new()))
                 })
             })
@@ -738,7 +738,7 @@ impl Local {
                 self.refuse_offer(offer, "type", error, handled);
                 return;
             }
-            if !fleet_core::version::is_semver(&available.version) {
+            if !hivevm_release::version::is_semver(&available.version) {
                 error!(offered = %available.version, "refusing a package whose version is not SemVer");
                 let error = format!(
                     "the Server offered {name} {:?}, which is not SemVer — a package version is a \
@@ -749,7 +749,7 @@ impl Local {
                 return;
             }
             if let Some(installed) = &self.installed_package {
-                if fleet_core::version::precedence(&available.version, &installed.version)
+                if hivevm_release::version::precedence(&available.version, &installed.version)
                     == Some(std::cmp::Ordering::Less)
                 {
                     error!(
@@ -766,7 +766,7 @@ impl Local {
                 }
             }
             if let Some(mark) = mark.filter(|mark| {
-                fleet_core::version::precedence(&available.version, mark)
+                hivevm_release::version::precedence(&available.version, mark)
                     == Some(std::cmp::Ordering::Less)
             }) {
                 error!(
@@ -987,7 +987,7 @@ impl Local {
         match floors.floor(&self.service_name) {
             Err(reason) => Some(reason),
             Ok(Some(floor))
-                if fleet_core::version::precedence(version, &floor)
+                if hivevm_release::version::precedence(version, &floor)
                     == Some(std::cmp::Ordering::Less) =>
             {
                 Some(format!(
@@ -1011,7 +1011,7 @@ impl Local {
         };
         match floors.floor(&self.service_name) {
             Ok(Some(floor))
-                if fleet_core::version::precedence(&installed.version, &floor)
+                if hivevm_release::version::precedence(&installed.version, &floor)
                     == Some(std::cmp::Ordering::Less) =>
             {
                 format!(
@@ -1039,7 +1039,7 @@ impl Local {
     /// the test: the same bytes are the same package.
     fn already_has(&self, available: &PackageAvailable) -> bool {
         if self.expected_package.is_some() {
-            return fleet_core::version::same_release(
+            return hivevm_release::version::same_release(
                 fleet_core::version::current(),
                 &available.version,
             );

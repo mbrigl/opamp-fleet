@@ -55,6 +55,9 @@ hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The unpackers of a package's artifact, without the packers: the Client never turns on `pack`
 # (DEV-client-server-own-repositories §4).
 hivevm-archive.workspace = true
+# The version grammar and its ordering, and the platform tokens a Client reports
+# (DEV-client-server-own-repositories §4).
+hivevm-release.workspace = true
 # The file operations that follow no link and the private directories of the state
 # (DEV-client-server-own-repositories §4, CLT-service-accounts-sysusers-network).
 hivevm-nofollow.workspace = true

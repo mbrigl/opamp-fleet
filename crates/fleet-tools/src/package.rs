@@ -725,7 +725,7 @@ pub(crate) fn ml_dsa_sign(key: &MlDsaKey, statement: &[u8]) -> Result<String, St
 /// # Errors
 /// Returns the message to print when `version` is not SemVer.
 pub(crate) fn require_semver(version: &str) -> Result<(), String> {
-    if fleet_core::version::is_semver(version) {
+    if hivevm_release::version::is_semver(version) {
         Ok(())
     } else {
         Err(format!(
@@ -756,7 +756,7 @@ fn floor_signatures(
     agent_type: &str,
     version: &str,
 ) -> Result<(String, Option<String>), String> {
-    if !fleet_core::version::is_semver(version) {
+    if !hivevm_release::version::is_semver(version) {
         return Err(format!(
             "the version {version:?} is not SemVer — a floor is a SemVer 2.0.0 version (for \
              example 1.19.0 for upstream's 1.19), and a Client refuses any other; nothing was \

@@ -1159,6 +1159,7 @@ dependencies = [
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libc",
@@ -1208,6 +1209,7 @@ dependencies = [
  "git2",
  "hex",
  "hivevm-pki",
+ "hivevm-release",
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
@@ -1244,6 +1246,7 @@ dependencies = [
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libc",
@@ -1295,6 +1298,7 @@ dependencies = [
  "hivevm-opamp",
  "hivevm-opamp-connect",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "libc",
@@ -1337,6 +1341,7 @@ dependencies = [
  "hivevm-archive",
  "hivevm-nofollow",
  "hivevm-pki",
+ "hivevm-release",
  "hivevm-tls",
  "hivevm-transport",
  "rcgen",
@@ -1752,6 +1757,13 @@ dependencies = [
  "x509-cert 0.3.2",
  "x509-parser",
  "zeroize",
+]
+
+[[package]]
+name = "hivevm-release"
+version = "0.8.18"
+dependencies = [
+ "thiserror 2.0.24",
 ]
 
 [[package]]

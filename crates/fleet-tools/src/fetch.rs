@@ -278,9 +278,10 @@ impl AgentKind {
 /// # Errors
 /// Names the number when it cannot be written as SemVer this way.
 fn package_version(upstream: &str) -> Result<String, String> {
-    // The rule lives in the internal crate, so a kind that reports its program's version by it
-    // agrees with the Package this tool names.
-    fleet_core::version::written_as_semver(upstream).ok_or_else(|| {
+    // The rule is hivevm-release's, which a kind reaches through the Plugin port's
+    // `written_as_semver`, so a kind that reports its program's version by it agrees with the
+    // Package this tool names.
+    hivevm_release::version::written_as_semver(upstream).ok_or_else(|| {
         format!(
             "upstream's version {upstream:?} cannot be written as SemVer, which a Package \
              version is — fetch it by hand and upload it under a SemVer version you choose \
@@ -649,8 +650,8 @@ fn select_platforms<'p>(available: &'p [Plan], wanted: &[String]) -> Result<Vec<
                     .ok_or_else(|| format!("{w:?} is not an os/arch pair"))?;
                 // Folded as an asset's platform is, so the words an operator knows pick the
                 // artifact the menu names canonically (PKG-signed-packages-and-delivery §6).
-                let os = fleet_core::platform::os_token(os)?;
-                let arch = fleet_core::platform::arch_token(arch)?;
+                let os = hivevm_release::platform::os_token(os).map_err(|e| e.to_string())?;
+                let arch = hivevm_release::platform::arch_token(arch).map_err(|e| e.to_string())?;
                 available
                     .iter()
                     .find(|p| p.os == os && p.arch == arch)
@@ -1790,14 +1791,14 @@ mod tests {
         ];
         for pair in order.windows(2) {
             assert_eq!(
-                fleet_core::version::precedence(&pair[0], &pair[1]),
+                hivevm_release::version::precedence(&pair[0], &pair[1]),
                 Some(Ordering::Less),
                 "{pair:?}"
             );
         }
         // Build metadata would compare equal to the first repack, so it is not the form.
         assert_eq!(
-            fleet_core::version::precedence("2.14.3", "2.14.3+r2"),
+            hivevm_release::version::precedence("2.14.3", "2.14.3+r2"),
             Some(Ordering::Equal)
         );
         repack(0).expect_err("counts from 1");
@@ -1853,7 +1854,7 @@ mod tests {
 
     /// Upstream `1.19` is fetched under its own tag and named Package `1.19.0`, and a number that
     /// cannot be written as SemVer is refused, naming it (PKG-versions-high-water-mark-floor §6).
-    /// How a number is written is tested with `fleet_core::version::written_as_semver`.
+    /// How a number is written is tested with `hivevm_release::version::written_as_semver`.
     /// Verifies: PKG-versions-high-water-mark-floor
     #[test]
     fn fetch_names_the_package_in_semver_and_fetches_upstreams_tag() {
@@ -1976,6 +1977,26 @@ mod tests {
             panic!("a token that cannot be canonical picks nothing");
         };
         assert!(err.contains("arm-v7"), "{err}");
+    }
+
+    /// A platform token that cannot be canonical is refused with the words the tool printed before
+    /// the token moved to `hivevm_release` (DEV-client-server-own-repositories §11).
+    /// Verifies: DEV-client-server-own-repositories
+    #[test]
+    fn a_refused_platform_token_keeps_its_message() {
+        let assets = vec![asset("otelcol_0.158.0_darwin_amd64.tar.gz")];
+        let plans = collector_plans(AgentKind::Otelcol, "0.158.0", &assets);
+        let Err(err) = select_platforms(&plans, &["darwin/arm-v7".to_string()]) else {
+            panic!("a token that cannot be canonical picks nothing");
+        };
+        assert_eq!(
+            err,
+            "arch \"arm-v7\" may hold only lowercase letters, digits, and '_'"
+        );
+        let Err(err) = select_platforms(&plans, &[" /amd64".to_string()]) else {
+            panic!("an empty token picks nothing");
+        };
+        assert_eq!(err, "os \" \" must be 1–16 characters");
     }
 
     /// The Collector's platform list is read from the assets, and the two distributions must not

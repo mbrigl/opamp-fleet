@@ -33,8 +33,8 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
 #[test]
 fn the_baked_version_says_more_than_the_manifest_does() {
     let baked = fleet_core::version::current();
-    let parsed =
-        fleet_core::version::parse(baked).unwrap_or_else(|| panic!("{baked:?} is not a version"));
+    let parsed = hivevm_release::version::parse(baked)
+        .unwrap_or_else(|| panic!("{baked:?} is not a version"));
     assert_eq!(
         parsed.base,
         env!("CARGO_PKG_VERSION"),

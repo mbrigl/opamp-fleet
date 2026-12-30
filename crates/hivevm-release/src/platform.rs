@@ -1,15 +1,20 @@
-//! This fleet's platform vocabulary: the spellings of an operating system and an architecture that
-//! mean one canonical `os.type` / `host.arch` value (PKG-signed-packages-and-delivery).
+//! The spellings of an operating system and an architecture that mean one canonical `os.type` /
+//! `host.arch` value of the OpenTelemetry semantic conventions.
 //!
-//! The canonical tokens are the semantic conventions'; the alias table is this project's leniency,
-//! so that a release file name and an Agent's report meet. Both ends read it, because they are two
-//! halves of one comparison.
+//! The canonical tokens are the semantic conventions'; the alias table is a leniency, so that a
+//! release file name and what a program reports of its host meet. Whoever writes a platform and
+//! whoever matches against it read the same table, because they are two halves of one comparison.
+
+// The platform vocabulary of PKG-signed-packages-and-delivery §6, generic and so in a `hivevm-`
+// library (DEV-client-server-own-repositories §4).
+
+use std::fmt;
 
 /// Spellings of an operating system that mean a canonical `os.type` value.
 ///
-/// Deliberately short: it exists for what this project does **not** control — an older release file
-/// name, a foreign build system, an Agent that predates the convention — not as a general
-/// vocabulary. Everything this project produces is already canonical.
+/// Deliberately short: it exists for what a program does **not** control — an older release file
+/// name, a foreign build system, a reporter that predates the convention — not as a general
+/// vocabulary.
 const OS_ALIASES: &[(&str, &str)] = &[
     ("macos", "darwin"),
     ("osx", "darwin"),
@@ -19,8 +24,8 @@ const OS_ALIASES: &[(&str, &str)] = &[
 ];
 
 /// Spellings of an architecture that mean a canonical `host.arch` value. Rust's own
-/// `std::env::consts::ARCH` is among them, which is why an Agent reporting its platform reads the
-/// same table the Server matches it against.
+/// `std::env::consts::ARCH` is among them, which is why a program reporting its platform reads the
+/// same table its platform is matched against.
 const ARCH_ALIASES: &[(&str, &str)] = &[
     ("x86_64", "amd64"),
     ("x86-64", "amd64"),
@@ -35,10 +40,9 @@ const ARCH_ALIASES: &[(&str, &str)] = &[
 /// The canonical `os.type` for a spelling of it — the input unchanged when the table has never
 /// heard of it.
 ///
-/// One table for both ends, because they are two halves of one comparison: the Client writes this
-/// value into its `os.type` attribute and the Server matches an artifact's platform against it
-/// (PKG-signed-packages-and-delivery). Two tables that disagreed would not fail — they would offer
-/// a host the wrong binary, or none, and say nothing.
+/// One table for both halves of one comparison: a program writes this value into its `os.type`
+/// attribute and another matches an artifact's platform against it. Two tables that disagreed
+/// would not fail — they would offer a host the wrong binary, or none, and say nothing.
 #[must_use]
 pub fn canonical_os(raw: &str) -> &str {
     canonical(raw, OS_ALIASES)
@@ -51,45 +55,79 @@ pub fn canonical_arch(raw: &str) -> &str {
     canonical(raw, ARCH_ALIASES)
 }
 
-/// The canonical `os.type` token for a spelling of it, as a Platform is stored and compared
-/// (PKG-signed-packages-and-delivery §6): trimmed, lower-cased, folded by the alias table.
+/// The canonical `os.type` token for a spelling of it: trimmed, lower-cased, folded by the alias
+/// table.
 ///
 /// # Errors
-/// Returns an error when the token is empty, longer than 16 characters, or carries anything but
-/// lowercase letters, digits, and `_`.
-pub fn os_token(raw: &str) -> Result<String, String> {
-    token(raw, "os", canonical_os)
+/// Returns a [`TokenError`] when the token is empty, longer than 16 characters, or carries anything
+/// but lowercase letters, digits, and `_`.
+pub fn os_token(raw: &str) -> Result<String, TokenError> {
+    token(raw, Part::Os, canonical_os)
 }
 
 /// The canonical `host.arch` token for a spelling of it. See [`os_token`].
 ///
 /// # Errors
 /// As [`os_token`].
-pub fn arch_token(raw: &str) -> Result<String, String> {
-    token(raw, "arch", canonical_arch)
+pub fn arch_token(raw: &str) -> Result<String, TokenError> {
+    token(raw, Part::Arch, canonical_arch)
+}
+
+/// Which half of a platform a token is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The operating system, `os.type`.
+    Os,
+    /// The architecture, `host.arch`.
+    Arch,
+}
+
+impl fmt::Display for Part {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Part::Os => "os",
+            Part::Arch => "arch",
+        })
+    }
+}
+
+/// Why a token is refused. The token is the one handed in, before it was trimmed or folded.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TokenError {
+    /// The folded token is empty or longer than 16 characters.
+    #[error("{part} {raw:?} must be 1–16 characters")]
+    Length { part: Part, raw: String },
+    /// The folded token holds another character than a lowercase letter, a digit or `_`.
+    #[error("{part} {raw:?} may hold only lowercase letters, digits, and '_'")]
+    Characters { part: Part, raw: String },
 }
 
 /// Unknown tokens are not refused, only checked for shape: what is refused is a token that could
-/// not be half of a file name, since that is what a Server stores an entry as. The Server and
-/// `opamp-fleetctl` both read this rule, so an artifact the tool fetches is one the Server takes.
-fn token(raw: &str, what: &str, canonicalise: fn(&str) -> &str) -> Result<String, String> {
+/// not be half of a file name.
+// A Server stores an entry under it, and the Server and the operator tool both read this rule, so
+// an artifact the tool fetches is one the Server takes (PKG-signed-packages-and-delivery §6).
+fn token(raw: &str, part: Part, canonicalise: fn(&str) -> &str) -> Result<String, TokenError> {
     let lowered = raw.trim().to_ascii_lowercase();
     let canonical = canonicalise(&lowered).to_string();
     if canonical.is_empty() || canonical.len() > 16 {
-        return Err(format!("{what} {raw:?} must be 1–16 characters"));
+        return Err(TokenError::Length {
+            part,
+            raw: raw.to_string(),
+        });
     }
     if !canonical
         .bytes()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     {
-        return Err(format!(
-            "{what} {raw:?} may hold only lowercase letters, digits, and '_'"
-        ));
+        return Err(TokenError::Characters {
+            part,
+            raw: raw.to_string(),
+        });
     }
     Ok(canonical)
 }
 
-/// Unknown tokens pass through rather than being refused: the fleet may run a system this table has
+/// Unknown tokens pass through rather than being refused: a host may run a system this table has
 /// never heard of, and serving it under its own name is a better failure than not serving it.
 fn canonical<'a>(raw: &'a str, aliases: &[(&'static str, &'static str)]) -> &'a str {
     aliases
@@ -164,6 +202,30 @@ mod tests {
         for arch in ["amd64", "arm64", "arm32"] {
             assert_eq!(canonical_arch(arch), arch);
         }
+    }
+
+    /// A refused token is the library's own error, and its message names the part and the token as
+    /// it was handed in. A token is trimmed, lowered and folded before its shape is judged, so
+    /// `Linux` passes.
+    /// Verifies: DEV-client-server-own-repositories
+    #[test]
+    fn a_refused_token_is_the_librarys_error() {
+        assert_eq!(
+            arch_token("a/b"),
+            Err(TokenError::Characters {
+                part: Part::Arch,
+                raw: "a/b".to_string()
+            })
+        );
+        assert_eq!(
+            os_token(" ").unwrap_err().to_string(),
+            "os \" \" must be 1–16 characters"
+        );
+        assert_eq!(
+            arch_token("arm-v7").unwrap_err().to_string(),
+            "arch \"arm-v7\" may hold only lowercase letters, digits, and '_'"
+        );
+        assert_eq!(os_token("Linux").as_deref(), Ok("linux"));
     }
 
     /// A Collector release names its 32-bit ARM build `armv7`, an Agent reports `arm`, and the
