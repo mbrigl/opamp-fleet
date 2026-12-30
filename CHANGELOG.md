@@ -7,7 +7,7 @@ each change lives in the ADR it names ([`docs/adr/`](docs/adr/)); this file says
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A version is the one
 `[workspace.package] version` in `Cargo.toml` names, which the release pipeline creates the
 `version/*` tag from
-([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)). A section
+([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)). A section
 carries a date once its tag exists.
 
 > **Where this file starts.** Entries begin with release 0.1.0. The work before it — package
@@ -210,7 +210,7 @@ carries a date once its tag exists.
 
 - **The Client's unpacking logs under `hivevm_archive`, and the directories it and the Server
   create privately are owner-only up from the first one created**
-  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
+  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
   A member the Client leaves outside a program's directory is logged at `debug` under
   `hivevm_archive` instead of `fleet_util::archive`. Where the Server's file store or the Client's
   state creates a missing parent of a private directory, the parent is `0700` rather than the
@@ -218,7 +218,7 @@ carries a date once its tag exists.
   `hivevm_archive`.
 
 - **The libraries' log targets carry their new names**
-  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
+  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
   The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to
   `hivevm-opamp`, `opamp-connect` to `hivevm-opamp-connect`, `fleet-transport` to
   `hivevm-transport`, `fleet-tls` to `hivevm-tls` and `fleet-pki` to `hivevm-pki`. A line they
@@ -3418,7 +3418,7 @@ a test dependency updated. **What to do:** nothing.
   matches each signature to the binary with its platform and SHA-256 and skips one whose hash
   differs; the free-text signature fields are gone.
 - **Breaking: the build's product variables are named for the product**
-  ([OPS-cargo-decides-product-version §1 and §4](docs/adr/OPS-cargo-decides-product-version.md),
+  ([OPS-each-program-stamps-its-version §1 and §4](docs/adr/OPS-each-program-stamps-its-version.md),
   [CLT-installed-service-and-layout §2](docs/adr/CLT-installed-service-and-layout.md)).
   `OPAMP_FLEET_PRODUCT_NAME` is now `OPAMP_PRODUCT_NAME`, `OPAMP_FLEET_PRODUCT_DISPLAY_NAME` is
   `OPAMP_PRODUCT_TITLE` and `OPAMP_FLEET_VERSION` is `OPAMP_PRODUCT_VERSION`; the version the build
@@ -4618,7 +4618,7 @@ a test dependency updated. **What to do:** nothing.
   place; such an artifact is now unpacked instead. Nothing else changes: `.tar.gz` stays the
   right container for a tree on Unix, being the one that carries file modes.
 - **The operator tools moved to their own crate**
-  ([DEV-crates-cut-by-concern](docs/adr/DEV-crates-cut-by-concern.md)).
+  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
   `opamp-package-sign` and the new `opamp-package-fetch` are `crates/package-tools`, not binaries
   of the Client: the crate that runs on every managed host no longer carries tooling that never
   runs there. The binaries keep their names and their behaviour.
@@ -5135,10 +5135,9 @@ a test dependency updated. **What to do:** nothing.
   `0.1.3-dev+ade2775`. So a Server binary could not be told apart from the release it was on its way
   to, and named no commit; two binaries of one workspace disagreed about their own version.
 
-  Both ends now read the same helper, `opamp::version::current()`, which
-  [OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md) always required
-  and the Server had opted out of
-  ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)). A
+  Both ends now read the same helper, `opamp::version::current()`, which the version record
+  required and the Server had opted out of
+  ([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)). A
   development build reports `0.2.0-dev+<commit>` and a released one `0.2.0+<commit>`.
 
   **Anything matching the Server's `--version` output exactly has to be relaxed** — a check for
@@ -5539,7 +5538,7 @@ a test dependency updated. **What to do:** nothing.
 
   **The version is `[workspace.package] version` in `Cargo.toml`**, and the pipeline creates the
   `version/*` tag from it
-  ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)) — so a
+  ([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)) — so a
   release is "merge the bump, run the workflow", and no tag is typed by hand. It refuses rather than
   guesses: a version that already has a tag or a release is spent, and the run says so before it
   builds anything — including a dry run, which is the run meant to catch a forgotten bump — and a
@@ -5702,7 +5701,8 @@ a test dependency updated. **What to do:** nothing.
 
 - **What a Client reports as its version now names the release it is heading *for*, not the one it
   descends *from*.** The base comes from `Cargo.toml` and git decides only the rest
-  ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)): a build with
+  ([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)): a build
+  with
   no release tag on its commit reports `0.1.0-dev+<hash>` where it used to report
   `0.0.0-dev+<hash>`. Nothing to do — but the fleet view, `opamp-fleet-client --version`, and the
   name of the versioned install directory all shift with it,
@@ -5913,7 +5913,7 @@ a test dependency updated. **What to do:** nothing.
   CLT-installed-service-and-layout promised and never actually set.
 
 - **A version is compared and shown without its build metadata**
-  ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)). Two
+  ([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)). Two
   things change, and one of them is an API break.
 
   **Uploading a Client package now takes the release number.** `?version=1.2.3` matches a binary

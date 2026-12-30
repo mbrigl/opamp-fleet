@@ -1,6 +1,6 @@
 //! Structural: reads the operator tool's manifest and the workspace's graph.
 //!
-//! The operator tool depends on neither end (DEV-crates-cut-by-concern §6).
+//! The operator tool depends on neither end (DEV-client-server-own-repositories §6).
 //!
 //! What it shares with the Client is in the libraries and `fleet-core`, so its `[dependencies]`, in
 //! every target table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp`
@@ -16,7 +16,7 @@ use std::path::Path;
 const ENDS: &[&str] = &["fleet-agent", "fleet-server"];
 
 /// What the tool's manifest must not name outside its development dependencies: the two ends, and
-/// `hivevm-opamp` or `hivevm-opamp-connect` (DEV-crates-cut-by-concern §6).
+/// `hivevm-opamp` or `hivevm-opamp-connect` (DEV-client-server-own-repositories §6).
 const NOT_NAMED: &[&str] = &[
     "fleet-agent",
     "fleet-server",
@@ -58,7 +58,7 @@ fn ends_named(manifest: &str) -> Vec<String> {
 
 /// The tool's manifest names neither end, nor `hivevm-opamp` or `hivevm-opamp-connect`, outside its
 /// development dependencies.
-/// Verifies: DEV-crates-cut-by-concern
+/// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_operator_tool_depends_on_neither_end() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -151,9 +151,10 @@ fn linked(metadata: &serde_json::Value, root: &str) -> Vec<(String, Vec<String>)
 
 /// What the tool links, through any chain of normal dependencies on the host's platform, includes
 /// neither end: a workspace crate the tool depends on cannot bring one in either
-/// (DEV-crates-cut-by-concern §6). The manifest test above covers the tool's tables for every
+/// (DEV-client-server-own-repositories §6). The manifest test above covers the tool's tables for
+/// every
 /// platform.
-/// Verifies: DEV-crates-cut-by-concern
+/// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_operator_tool_links_neither_end() {
     let rustc = std::process::Command::new(std::env::var("RUSTC").unwrap_or("rustc".into()))
@@ -265,11 +266,12 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
 
 /// The tool names `hivevm-transport` with its `response` feature alone, so what it links through
 /// it is `reqwest`, which it names itself, and `thiserror`, which derives the error of the read
-/// (DEV-crates-cut-by-concern §11): no WebSocket and no server stack, neither `axum` nor
-/// `tokio-tungstenite` (DEV-crates-cut-by-concern §6, DEV-shared-communication-libraries §11).
+/// (DEV-client-server-own-repositories §11): no WebSocket and no server stack, neither `axum` nor
+/// `tokio-tungstenite` (DEV-client-server-own-repositories §6,
+/// DEV-shared-communication-libraries §11).
 /// Read from the tool's own resolved graph, as `cargo build -p fleet-tools` resolves it, on the
 /// host's platform.
-/// Verifies: DEV-crates-cut-by-concern
+/// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_operator_tool_takes_hivevm_transport_with_response_alone() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");

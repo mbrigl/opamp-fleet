@@ -449,7 +449,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
 
     // The Client's own Agent reports the Client's version instead — never a Managed Process's,
     // because it has none (CLT-self-update-one-lifecycle makes it visible;
-    // OPS-cargo-decides-product-version supplies the version).
+    // OPS-each-program-stamps-its-version supplies the version).
     let snapshot = state.snapshot();
     let client_agent = view(&snapshot, "Supervisor Agent").expect("the client's own agent");
     assert_ne!(client_agent.service_version, "9.9.9");

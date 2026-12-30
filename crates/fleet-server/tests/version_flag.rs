@@ -1,5 +1,5 @@
 //! `server --version` states the version this build actually is
-//! (OPS-cargo-decides-product-version).
+//! (OPS-each-program-stamps-its-version).
 //!
 //! The regression: it printed `CARGO_PKG_VERSION`, which is the number in `Cargo.toml` and so the
 //! release this build is *heading for* — a development build claimed to be the release, and the
@@ -8,7 +8,7 @@
 
 use std::process::Command;
 
-/// Verifies: OPS-cargo-decides-product-version
+/// Verifies: OPS-each-program-stamps-its-version
 #[test]
 fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
     let out = Command::new(env!("CARGO_BIN_EXE_server"))
@@ -29,7 +29,7 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
 /// `CARGO_PKG_VERSION` would satisfy an equality check against itself. A build inside a repository
 /// always carries the commit as build metadata, and outside one `build.rs` fails rather than
 /// guessing — so this holds wherever the suite can run at all.
-/// Verifies: OPS-cargo-decides-product-version
+/// Verifies: OPS-each-program-stamps-its-version
 #[test]
 fn the_baked_version_says_more_than_the_manifest_does() {
     let baked = fleet_core::version::current();

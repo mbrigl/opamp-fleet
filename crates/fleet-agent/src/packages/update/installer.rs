@@ -697,7 +697,7 @@ pub fn install(
     // `..` or a separator would otherwise stage the (hash-verified) binary outside `versions/` and
     // repoint `current` at it — an escape the content hash and signature never cover, because they
     // sign the bytes, not the destination. The probe's own version check
-    // (OPS-cargo-decides-product-version) is too late; it runs only after the artifact is already
+    // (OPS-each-program-stamps-its-version) is too late; it runs only after the artifact is already
     // staged on disk.
     //
     // A Package version is SemVer (PKG-versions-high-water-mark-floor §2), which is held to the
@@ -983,7 +983,7 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
     };
     let reported = reported.trim();
     // The commit the binary was built from is provenance, not identity
-    // (OPS-cargo-decides-product-version): it is the one part of the string an operator neither
+    // (OPS-each-program-stamps-its-version): it is the one part of the string an operator neither
     // knows nor can type when uploading a release, and SemVer itself says metadata is ignored when
     // versions are compared. The pre-release is *not* dropped — a `-dev` build is not the release
     // it heads for, and this is the last gate that can say so before a fleet installs one. A value
@@ -1265,7 +1265,7 @@ pub fn roll_back_past_deadline(
 /// run — and the fleet then holds the package back over a claim the program itself denies, which is
 /// the state SRV-deployments-and-pinned-rollouts is about. What a binary says about itself is the
 /// one thing no stale pointer can fake, so both must agree; the build metadata does not take part
-/// (OPS-cargo-decides-product-version).
+/// (OPS-each-program-stamps-its-version).
 fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateMarker) -> bool {
     fleet_core::version::same_release(running_version, &marker.version)
         && running_dir.is_some_and(|dir| {
@@ -2063,7 +2063,7 @@ mod tests {
         );
         assert!(
             took_over("2.0.0+a1b2c3d", Some(&marker.new_dir), &marker),
-            "the build metadata takes no part in it (OPS-cargo-decides-product-version)"
+            "the build metadata takes no part in it (OPS-each-program-stamps-its-version)"
         );
         assert!(
             !took_over("1.0.0", Some(&marker.new_dir), &marker),
@@ -3226,7 +3226,7 @@ mod tests {
         assert!(err.contains("not an OpAMP Fleet Client"), "got {err}");
     }
 
-    /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
+    /// Verifies: CLT-self-update-one-lifecycle, OPS-each-program-stamps-its-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_client_of_the_wrong_version() {
@@ -3247,10 +3247,10 @@ mod tests {
         probe(&binary, "1.0.0").expect("the versions agree");
     }
 
-    /// OPS-cargo-decides-product-version, and the failure that prompted it: a package is uploaded
-    /// under the release number, while the binary in it reports the commit it was built from. Those
-    /// are the same release.
-    /// Verifies: OPS-cargo-decides-product-version, CLT-self-update-one-lifecycle
+    /// OPS-each-program-stamps-its-version, and what prompted OPS-cargo-decides-product-version: a
+    /// package is uploaded under the release number, while the binary in it reports the commit it
+    /// was built from. Those are the same release.
+    /// Verifies: OPS-each-program-stamps-its-version, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn the_probe_ignores_the_commit_a_build_came_from() {
@@ -3265,9 +3265,10 @@ mod tests {
     }
 
     /// What is deliberately *not* dropped: a development build is not the release it heads for
-    /// (OPS-cargo-decides-product-version), and this is the last gate that can refuse one before a
+    /// (OPS-each-program-stamps-its-version), and this is the last gate that can refuse one before
+    /// a
     /// fleet installs it.
-    /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
+    /// Verifies: CLT-self-update-one-lifecycle, OPS-each-program-stamps-its-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_development_build_offered_as_a_release() {
@@ -3283,7 +3284,7 @@ mod tests {
     /// query string makes of an unencoded `+` — and the probe refuses it
     /// (PKG-versions-high-water-mark-floor §21).
     /// Verifies: CLT-self-update-one-lifecycle, PKG-versions-high-water-mark-floor
-    /// Verifies: OPS-cargo-decides-product-version
+    /// Verifies: OPS-each-program-stamps-its-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_an_offer_that_is_not_a_version() {

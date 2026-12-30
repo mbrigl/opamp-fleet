@@ -1,11 +1,14 @@
-# Cargo workspace (DEV-crates-cut-by-concern): the Server and the Client are two binaries sharing
+# Cargo workspace (DEV-client-server-own-repositories): the Server and the Client are two binaries
+# sharing
 # one protocol (`hivevm-opamp`, publishable, without input or output, and `hivevm-opamp-connect`,
 # publishable, its drivers with the client and the server behind features —
 # DEV-shared-communication-libraries §12) and the project's own common code: `fleet-core`, what the
 # Server shares with the Client or the operator tool, or what the Client and the tool share
-# (DEV-crates-cut-by-concern). Keys, certificate requests and certificates are in `hivevm-pki`,
+# (DEV-client-server-own-repositories). Keys, certificate requests and certificates are in
+# `hivevm-pki`,
 # publishable and named by nothing of this project, with issuing behind its feature `issue`
-# (DEV-crates-cut-by-concern §7). The TLS of every end and every HTTPS client are in `hivevm-tls`,
+# (DEV-client-server-own-repositories §7). The TLS of every end and every HTTPS client are in
+# `hivevm-tls`,
 # publishable and named by nothing of this project too, with the HTTPS clients behind its feature
 # `client` (DEV-shared-communication-libraries §10).
 # The listener and the connect every end shares, below any protocol, are in `hivevm-transport`,
@@ -13,7 +16,7 @@
 # loopback rule and has no dependency (DEV-shared-communication-libraries §11).
 # The file operations that follow no link are in `hivevm-nofollow`, and the unpackers of a program's
 # archive, with its packers behind the feature `pack`, are in `hivevm-archive`, both publishable and
-# named by nothing of this project too (DEV-crates-cut-by-concern §4).
+# named by nothing of this project too (DEV-client-server-own-repositories §4).
 # One workspace, one lockfile, one pinned toolchain (`rust-toolchain.toml`), so both ends
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
@@ -78,7 +81,7 @@ flate2 = "1"
 # `compress` adds the *writer*, which is behind that one feature in its entirety: it is what lets
 # `opamp-fleetctl package pack` build the artifact an operator has otherwise no supported way to
 # produce. Only `crates/fleet-tools` and the Client's own tests ask for it
-# (DEV-crates-cut-by-concern); the Client daemon never encodes, and does not enable it.
+# (DEV-client-server-own-repositories); the Client daemon never encodes, and does not enable it.
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256"] }
 # Reading a `.zip` package artifact (PKG-signed-packages-and-delivery §62) — the container some
 # agents publish their portable Windows build in. Default features pull C-binding codecs (bzip2, xz,
@@ -103,7 +106,8 @@ tar = "0.4"
 # (DEV-shared-communication-libraries §3).
 zeroize = "1.9.1"
 # The error enums of the libraries: each derives `std::error::Error` and `Display` through it
-# (DEV-crates-cut-by-concern §11). Already in the tree through `tungstenite`, `p12-keystore`
+# (DEV-client-server-own-repositories §11). Already in the tree through `tungstenite`,
+# `p12-keystore`
 # and `opentelemetry`.
 thiserror = "2"
 # Encoding Basic credentials into their Authorization header value
@@ -261,7 +265,7 @@ socket2 = { version = "0.6", features = ["all"] }
 utoipa = "6"
 utoipa-axum = "0.3"
 # Reads the repository in build.rs to compute the baked-in version
-# (OPS-cargo-decides-product-version). Build-dependency only — nothing of it ships in a binary.
+# (OPS-each-program-stamps-its-version). Build-dependency only — nothing of it ships in a binary.
 # Default features off: no HTTPS/SSH transports, the build script only opens the local checkout.
 git2 = { version = "0.22", default-features = false }
 # The Client's subcommand CLI (CLT-installed-service-and-layout). No `env` feature: the Client is
@@ -283,7 +287,8 @@ dialoguer = { version = "0.12", default-features = false, features = ["password"
 # targets only.
 windows-service = "0.8"
 
-# The structural tests that read the sources as a syntax tree: DEV-crates-cut-by-concern §3's, the
+# The structural tests that read the sources as a syntax tree:
+# DEV-client-server-own-repositories §3's, the
 # capability matrix of G-12, and where the Client's *at calls live. Development dependencies only,
 # which link into no artifact, and all three already in the tree through the derive macros.
 syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit", "visit-mut"] }

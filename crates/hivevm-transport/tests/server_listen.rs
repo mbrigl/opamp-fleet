@@ -2,7 +2,7 @@
 //! on connection setup, the client-certificate rules, what the handshake carries into a request,
 //! and the pace floors on request bodies and responses. The tests that drive a WebSocket through
 //! `hivevm-opamp-connect`'s endpoint on this listener are in `hivevm-opamp-connect`'s tests, under
-//! their names (DEV-crates-cut-by-concern §10).
+//! their names.
 
 use std::net::SocketAddr;
 use std::time::Duration;

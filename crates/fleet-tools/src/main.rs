@@ -25,7 +25,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "opamp-fleetctl",
     about = "The OpAMP Fleet operator tool: package artifacts and the fleet's certificates",
-    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never
+    // The git-derived version baked in at build time (OPS-each-program-stamps-its-version) — never
     // clap's default, which would report the static crate version.
     version = fleet_core::version::current()
 )]
@@ -142,7 +142,7 @@ mod tests {
         assert!(init(&["--ml-dsa"]));
     }
 
-    // Verifies: OPS-operator-program-fleetctl
+    // Verifies: OPS-operator-program-fleetctl, OPS-each-program-stamps-its-version
     #[test]
     fn the_version_flag_reports_the_baked_version() {
         let err = Cli::try_parse_from(["opamp-fleetctl", "--version"])

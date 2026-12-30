@@ -21,7 +21,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(
     name = "supervisor",
-    // The git-derived version baked in at build time (OPS-cargo-decides-product-version) — never
+    // The git-derived version baked in at build time (OPS-each-program-stamps-its-version) — never
     // clap's default, which would silently report the static crate version.
     version = fleet_core::version::current(),
     about = "OpAMP Fleet Client — runs standalone or as a native OS service"
@@ -1301,7 +1301,7 @@ mod tests {
         assert_eq!(parse(&["client"]).state_dir, None);
     }
 
-    /// Verifies: OPS-cargo-decides-product-version
+    /// Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn the_version_flag_reports_the_baked_in_version() {
         let err = Cli::try_parse_from(["client", "--version"]).unwrap_err();

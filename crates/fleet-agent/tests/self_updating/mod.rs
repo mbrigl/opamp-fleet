@@ -83,7 +83,7 @@ pub fn ring_holding_signed(
     "stable".to_string()
 }
 
-/// The version this Client binary reports for itself (OPS-cargo-decides-product-version, baked in
+/// The version this Client binary reports for itself (OPS-each-program-stamps-its-version, baked in
 /// at build time). The package must be offered under exactly this version, because the staged
 /// binary is this same binary and the self-check compares the two.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
@@ -134,7 +134,7 @@ pub const FAILING_VERSION: &str = "9.9.10";
 
 /// A Client binary that is a *newer version* than the one this test runs, built once per test
 /// binary with the override the build script documents (`OPAMP_PRODUCT_VERSION`,
-/// OPS-cargo-decides-product-version), and its version as an operator would type it.
+/// OPS-each-program-stamps-its-version), and its version as an operator would type it.
 ///
 /// A second build, rather than offering the running binary back to itself, because the fleet
 /// does not make that offer: a Set reaches an Agent only as an **upgrade**
@@ -227,7 +227,7 @@ fn held_lock(name: &str) -> std::fs::File {
 ///
 /// A clone rather than the checkout itself, and that is the whole reason a clone appears in a test:
 /// `build.rs` refuses a build whose `OPAMP_PRODUCT_VERSION` disagrees with a `version/*` tag on
-/// HEAD (OPS-cargo-decides-product-version's drift rule), so this helper broke on precisely the
+/// HEAD (OPS-each-program-stamps-its-version's drift rule), so this helper broke on precisely the
 /// commits a release is cut from. The clone carries no tags, so the override is the only version
 /// statement there is and the build is an ordinary `-dev` one.
 ///

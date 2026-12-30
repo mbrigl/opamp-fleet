@@ -163,7 +163,7 @@ impl AgentKind {
     }
 
     /// What each project puts in front of the version in its tags: `v`, the `version/` this
-    /// project's release workflow creates them under (OPS-cargo-decides-product-version).
+    /// project's release workflow creates them under (OPS-each-program-stamps-its-version).
     fn tag_prefix(self) -> &'static str {
         match self {
             AgentKind::Otelcol | AgentKind::OtelcolContrib => "v",
@@ -340,7 +340,8 @@ fn numbered_repack(version: &str, repack: u32) -> Result<String, String> {
 /// that name yet.
 ///
 /// The body is compiled in rather than read from the repository: this tool is released as a binary
-/// an operator runs anywhere (DEV-crates-cut-by-concern), so a file path beside it would be a
+/// an operator runs anywhere (DEV-client-server-own-repositories), so a file path beside it would
+/// be a
 /// default that only works in a checkout.
 struct DefaultConfiguration {
     /// The Configuration's name — also the file name its entry gets in the Supervisor's config

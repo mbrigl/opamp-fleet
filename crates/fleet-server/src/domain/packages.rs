@@ -2978,7 +2978,7 @@ mod tests {
         let nothing = InstalledVersions::new();
 
         // The build metadata every Client appends takes no part in it
-        // (OPS-cargo-decides-product-version).
+        // (OPS-each-program-stamps-its-version).
         for running in ["2.0.0", "2.0.0+a1b2c3d", "3.0.0"] {
             assert!(
                 candidates_for(&store, &running_agent(running), &nothing).is_empty(),

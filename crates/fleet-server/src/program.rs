@@ -540,7 +540,7 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
                 None => program.usage(),
             },
             "--version" => {
-                // The baked version, not `CARGO_PKG_VERSION` (OPS-cargo-decides-product-version):
+                // The baked version, not `CARGO_PKG_VERSION` (OPS-each-program-stamps-its-version):
                 // the number in the file is the release this build is *heading for*, and only
                 // `fleet_core::version::current` knows whether this is it.
                 println!("{} {}", program.name, fleet_core::version::current());

@@ -42,9 +42,10 @@ uuid.workspace = true
 # The PKCS#11 primitives the Server and the operator program share
 # (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
-# The client and bootstrap CAs issue through `hivevm-pki`'s `issue` (DEV-crates-cut-by-concern §7).
+# The client and bootstrap CAs issue through `hivevm-pki`'s `issue`
+# (DEV-client-server-own-repositories §7).
 hivevm-pki = { workspace = true, features = ["issue"] }
-# The private directories of the file store (DEV-crates-cut-by-concern §4).
+# The private directories of the file store (DEV-client-server-own-repositories §4).
 hivevm-nofollow.workspace = true
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) —
 # the same workspace dependency the Client already builds on, promoted from dev-only.

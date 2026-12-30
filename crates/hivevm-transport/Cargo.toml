@@ -1,7 +1,7 @@
 [package]
 name = "hivevm-transport"
 description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone and the one decision of what goes through an HTTP proxy, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect, through a CONNECT tunnel where one is named, with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
-# The application's version (DEV-crates-cut-by-concern §1).
+# The application's version (DEV-client-server-own-repositories §1).
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -48,7 +48,7 @@ socket2 = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 # The listener's TLS, built with `hivevm-tls`, the one workspace crate this one names
-# (DEV-crates-cut-by-concern §8).
+# (DEV-client-server-own-repositories §8).
 rustls = { workspace = true, optional = true }
 hivevm-tls = { workspace = true, optional = true }
 # The `Proxy-Authorization` value of a proxy with Basic is wiped when it is dropped, only with
@@ -59,7 +59,7 @@ zeroize = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 # The error enums behind the features; the rule of `loopback` writes its own, so a build without a
 # feature has no dependency (DEV-shared-communication-libraries §11,
-# DEV-crates-cut-by-concern §11).
+# DEV-client-server-own-repositories §11).
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]

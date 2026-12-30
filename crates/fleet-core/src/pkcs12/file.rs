@@ -1,7 +1,8 @@
 //! The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token §4 and §26), sealed and
 //! opened by the codec of `hivevm-pki` under this project's rules: [`ITERATIONS`] for the
 //! encryption and the MAC, and [`MAX_FILE_BYTES`] as the most a file holds
-//! (DEV-crates-cut-by-concern §4). The codec holds every file to the family of clause 4 before
+//! (DEV-client-server-own-repositories §4). The codec holds every file to the family of clause 4
+//! before
 //! anything is decrypted.
 
 use hivevm_pki::pkcs12::{Identity, OpenError};
