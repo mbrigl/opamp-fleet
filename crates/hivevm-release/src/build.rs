@@ -369,6 +369,25 @@ mod tests {
         newest
     }
 
+    /// Dates every file and directory under the paths back to a second after the epoch, so a
+    /// write after it is newer however coarse the filesystem's clock is.
+    fn age(paths: &[PathBuf]) {
+        fn walk(path: &Path) {
+            let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+            if let Ok(file) = std::fs::File::open(path) {
+                file.set_modified(old).expect("date a watched path back");
+            }
+            if path.is_dir() {
+                for entry in std::fs::read_dir(path).unwrap() {
+                    walk(&entry.unwrap().path());
+                }
+            }
+        }
+        for path in paths {
+            walk(path);
+        }
+    }
+
     /// In a linked worktree, a commit and a tag each change a path the stamp watches, so Cargo
     /// runs the build script again.
     /// Verifies: OPS-each-program-stamps-its-version
@@ -385,18 +404,18 @@ mod tests {
             watched.contains(&worktree.path().join("HEAD")),
             "the worktree's own HEAD: {watched:?}"
         );
+        age(&watched);
         let before = newest(&watched);
-        std::thread::sleep(Duration::from_millis(20));
         commit(&worktree, "second");
-        let after_commit = newest(&watched);
-        assert!(after_commit > before, "a commit changes no watched path");
-
-        std::thread::sleep(Duration::from_millis(20));
-        tag(&worktree, "version/1.0.0");
         assert!(
-            newest(&watched) > after_commit,
-            "a tag changes no watched path"
+            newest(&watched) > before,
+            "a commit changes no watched path"
         );
+
+        age(&watched);
+        let before = newest(&watched);
+        tag(&worktree, "version/1.0.0");
+        assert!(newest(&watched) > before, "a tag changes no watched path");
         assert!(resolve("1.0.0", &linked, OVERRIDE, None)
             .unwrap()
             .version

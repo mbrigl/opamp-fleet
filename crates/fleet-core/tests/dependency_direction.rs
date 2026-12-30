@@ -206,6 +206,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("version", Core),
             // The spellings of an operating system and an architecture.
             ("platform", Core),
+            // The stamp of a build, behind `build`: reads the repository through git2 and the
+            // override from the environment.
+            ("build", Adapter),
         ],
     ),
     (
