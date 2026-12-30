@@ -35,15 +35,10 @@ This is step 1 of
 - What an operator reads in a message stays, but for the two changes above. The tests of both ends
   and of the operator tool pin the messages.
 - The Client's kept file of floors stays strict and keeps its format. It is no part of the contract.
-- **For the human to decide before ticket 01 starts.** Accepted ADRs link to files this step moves
-  and name tests in them. Ten links and eleven names break, and a check fails on each.
-- The rule on accepted ADRs,
-  [NUC-decisions-are-proposed-then-accepted §6](../../adr/NUC-decisions-are-proposed-then-accepted.md)
-  lets nobody rewrite one and does not speak of a moved path. The move of the highly
-  available Server's stores on 2026-12-20 repointed the paths in the ADRs.
-- This plan assumes the same again: a ticket changes a moved path and its link in an accepted ADR,
-  and no other word. The alternatives are a normalization before this step, or a change to `nuc` and
-  to the check of named tests. Without a decision no ticket starts.
+- Accepted ADRs link to files this step moves and name tests in them. Ten links and eleven names
+  break, and a check fails on each. The human decided on 2026-12-30 that a ticket changes the path
+  and the link of a moved file in an accepted ADR, and no other word there. The move of the highly
+  available Server's stores on 2026-12-20 did the same.
 - Nothing stored has to be migrated.
 
 ## Goals served
