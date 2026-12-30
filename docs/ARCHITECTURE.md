@@ -298,7 +298,11 @@ Thirteen crates in one workspace
   every program and a Plugin through the port compare versions by, and the spellings of an
   operating system and an architecture with the token a Platform is stored as (`platform`,
   [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). A refused token
-  is its `TokenError`, which the Server and the operator tool print as they did before.
+  is its `TokenError`, which the Server and the operator tool print as they did before. Behind
+  its feature `build`, which only a build script's table turns on, the stamp (`build::stamp`) reads
+  the repository through git2 and names the build by its tag, its commit and an override, so no
+  program links git2
+  ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version this build reports (`version`), the

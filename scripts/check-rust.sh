@@ -58,6 +58,12 @@
 # `client`, so their default code is tested too. The plain build of the selection takes no
 # development dependency, so it compiles each program in scope without `post-quantum`.
 #
+# The version a program states is stamped by hivevm-release's `build`, which reads the repository
+# through git2, and only a build script's table turns it on (OPS-each-program-stamps-its-version
+# §4). So the normal graph of the four programs, with their feature, is held to name no git2, and
+# where hivevm-release is in scope its tests, doctests and lint run once more with `build`, which
+# no run of the workspace turns on. The graph check runs in every scope.
+#
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
 # function a target calls fails the required checks and not only the Fuzz workflow (specification
@@ -410,6 +416,29 @@ if [[ -n "$transport_deps" ]]; then
     "'cargo tree -p hivevm-transport -e normal,build,features' shows why" >&2
   exit 1
 fi
+# The programs' normal graph with the release's feature, each line a package. Read on its own, so a
+# failing 'cargo tree' fails the run instead of reading as no git2.
+program_selection=()
+for program in "${programs[@]}"; do program_selection+=(-p "$program"); done
+if ! programs_graph="$(cargo tree "${program_selection[@]}" --locked -e normal --target all \
+  --features "$graph_features" --prefix none --format '{p}')"; then
+  echo "'cargo tree' of the programs failed, so the check that no program links git2" \
+    "(OPS-each-program-stamps-its-version §4) cannot run" >&2
+  exit 1
+fi
+# A graph that does not name each program is no graph of the programs, and proves nothing.
+for program in "${programs[@]}"; do
+  if ! grep -qE "^$program " <<< "$programs_graph"; then
+    echo "'cargo tree' of the programs printed no graph of $program, so the check that no program" \
+      "links git2 (OPS-each-program-stamps-its-version §4) cannot run" >&2
+    exit 1
+  fi
+done
+if grep -qE '^git2 ' <<< "$programs_graph"; then
+  echo "a program links git2, which only a build script may, through hivevm-release's 'build'" \
+    "(OPS-each-program-stamps-its-version §4); 'cargo tree -e normal -i git2' shows the path" >&2
+  exit 1
+fi
 # The tests run under cargo-nextest, a process per test, without a retry, and the
 # doctests, which it does not run, under 'cargo test --doc' on the same selection
 # (DEV-tests-nextest-sensor-chromium §1 to §3). .config/nextest.toml declares the serial group of
@@ -449,6 +478,12 @@ if in_scope hivevm-tls; then
     --retries 0
   env "${unnamed[@]}" cargo test -p hivevm-tls --locked --no-default-features --features client --doc
 fi
+# hivevm-release with `build`, which only a build script's table turns on
+# (OPS-each-program-stamps-its-version, Enforcement).
+if in_scope hivevm-release; then
+  env "${unnamed[@]}" cargo nextest run -p hivevm-release --locked --features build --retries 0
+  env "${unnamed[@]}" cargo test -p hivevm-release --locked --features build --doc
+fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
@@ -478,6 +513,9 @@ if in_scope hivevm-tls; then
   for feature in "" client post-quantum client,post-quantum; do
     cargo clippy -p hivevm-tls --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
+fi
+if in_scope hivevm-release; then
+  cargo clippy -p hivevm-release --all-targets --locked --features build -- -D warnings
 fi
 if in_scope hivevm-archive; then
   for feature in "" pack; do

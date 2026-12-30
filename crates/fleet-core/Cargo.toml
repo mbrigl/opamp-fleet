@@ -8,10 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [build-dependencies]
-# Resolving the baked version from the repository's tags (OPS-each-program-stamps-its-version). A
-# build dependency only: it is linked into no artifact, and it sits here rather than in each binary
-# so that both ends report a version computed by one implementation.
-git2.workspace = true
+# Resolving the baked version from the repository's tags, by the one function every program's build
+# script calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is
+# linked into no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
 
 [dependencies]
 # Keys, certificate requests and certificates, read and verified: the one workspace crate this one
