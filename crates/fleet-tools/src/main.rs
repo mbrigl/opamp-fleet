@@ -142,7 +142,7 @@ mod tests {
         assert!(init(&["--ml-dsa"]));
     }
 
-    // Verifies: OPS-operator-program-fleetctl
+    // Verifies: OPS-operator-program-fleetctl, OPS-each-program-stamps-its-version
     #[test]
     fn the_version_flag_reports_the_baked_version() {
         let err = Cli::try_parse_from(["opamp-fleetctl", "--version"])
