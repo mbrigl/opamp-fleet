@@ -17,9 +17,11 @@
 #     'src/a/b.rs' or 'src/a/b/mod.rs', in that crate and in scripts/, and after the crate's name,
 #     such as 'fleet_agent::a::b', in crates/. A module path counts only where no '::' or name
 #     stands right before it, so the new path 'platform::win32::x' does not name the old
-#     'win32::x'. A one-segment path counts only where the crate's name precedes it or two more
-#     segments follow it, as in a test's path 'win32::tests::f', so neither the word 'win32' in a
-#     message, nor a cast 'labels::text' in SQL, nor a test filter 's3::' does.
+#     'win32::x'. A one-segment path counts only where the crate's name precedes it, or where two
+#     more segments follow it and the first of them is 'tests' or a module the old file declares,
+#     as in a test's path 'win32::tests::f'. So neither the word 'win32' in a message, nor a cast
+#     'labels::text' in SQL, nor a test filter 's3::' does, nor another module of the same name,
+#     as the Client's 'platform::win32::acl' after fleet-core's 'platform' moved.
 # A move whose old path the head still has, written anew, is not searched. A move git does not
 # pair, a file deleted and one added that differ by more than half, is not read. It is a
 # heuristic: a quote escaped in a Rust string or a quote in a raw string shifts what it reads.
@@ -112,8 +114,12 @@ for i in "${!olds[@]}"; do
   if [[ "$module" == *::* ]]; then
     bare="$before(${name:+$name::})?$module$after"
   else
-    bare="$before$module::[A-Za-z_][A-Za-z0-9_]*::"
-    [[ -n "$name" ]] && bare="$before($name::$module$after|$module::[A-Za-z_][A-Za-z0-9_]*::)"
+    # 'tests' and each module the old file declares, as 'a|b|tests'.
+    inner="$(git show "$base:$old" 2>/dev/null \
+      | sed -nE 's/^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+([A-Za-z_][A-Za-z0-9_]*).*/\3/p' \
+      | { cat; echo tests; } | sort -u | paste -sd '|')"
+    bare="$before$module::($inner)::"
+    [[ -n "$name" ]] && bare="$before($name::$module$after|$module::($inner)::)"
   fi
   search "$bare" "$old" "$new" "$crate/*.rs" 'scripts/*.sh'
   [[ -n "$name" ]] && search "$before$name::$module$after" "$old" "$new" 'crates/*.rs'

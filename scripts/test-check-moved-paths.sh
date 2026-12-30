@@ -114,6 +114,24 @@ expect 0 "the new path, a comment, code, a word, a cast, a short filter and a do
 pass" "$d" \
   "1 Rust file(s) moved, no string names an old path"
 
+d="$(repo same-name)"
+move "$d"
+mkdir -p "$d/crates/fleet-x/tests"
+printf 'const ROLE: &str = "win32::acl::Dacl";\n' > "$d/crates/fleet-x/tests/roles.rs"
+printf 'cargo test -- win32::files::walk\n' >> "$d/scripts/run.sh"
+commit "$d" "the move, and another module of the old name"
+expect 0 "a path whose next segment the old file declares no module of passes" "$d" \
+  "1 Rust file(s) moved, no string names an old path"
+
+d="$(repo declared)"
+printf 'pub mod imp {}\n' >> "$d/crates/fleet-x/src/win32.rs"
+commit "$d" "a module in the old file"
+git -C "${d:?}" tag -f base >/dev/null
+move "$d"
+printf 'const IMP: &str = "win32::imp::f";\n' >> "$d/crates/fleet-x/src/lib.rs"
+commit "$d" "the move, with a path into the old file's module left behind"
+expect 1 "a path into a module the old file declares fails" "$d" "crates/fleet-x/src/lib.rs:2:"
+
 d="$(repo written-anew)"
 move "$d"
 printf 'pub fn again() {}\n' > "$d/crates/fleet-x/src/win32.rs"
