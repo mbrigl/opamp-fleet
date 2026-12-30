@@ -12,14 +12,16 @@ This is the tracer bullet for a new crate: it finds every list in the tree that 
 ## Acceptance criteria
 
 - [ ] Given the workspace, when `cargo tree -p hivevm-release -e normal` runs, then it names no
-      crate of this workspace and no `git2`.
+      other crate of this workspace and no `git2`.
 - [ ] Given the shipped code, when the structural tests run, then `fleet_core::version` holds
       `current` alone, `fleet_core::platform` is gone, and `fleet-core` re-exports neither.
-- [ ] Given an operating system or an architecture this project does not know, when the library
-      refuses it, then the error is a type of the library, and the Client, the Server and the
-      operator tool print the message they print today.
-- [ ] Given the Plugin port, when a Plugin compares versions, then it names `hivevm_release` and no
-      item of `fleet-core`.
+- [ ] Given a token of an operating system or an architecture that is empty, longer than 16
+      characters or holds another character than a lowercase letter, a digit or `_`, when the
+      library refuses it, then the error is a type of the library, and the Server and the operator
+      tool print today's message. An unknown token of the right shape passes unchanged.
+- [ ] Given the Plugin port, when the structural tests run, then `written_as_semver` is a function
+      of the port that calls `hivevm_release` and no re-export, and a Plugin still names the port
+      alone. `kept_link` in `crates/fleet-agent/src/supervisor/port.rs` is the pattern.
 - [ ] Given a change to `crates/hivevm-release/` alone, when `scripts/check-rust.sh --changed` and
       `scripts/report-changelog.sh` run, then each takes the crate as one of the workspace's.
 
@@ -40,12 +42,15 @@ This is the tracer bullet for a new crate: it finds every list in the tree that 
   [OPS-each-program-stamps-its-version §9](../../adr/OPS-each-program-stamps-its-version.md).
 - `docs/CONVENTIONS.md`: "A commit that changes what a structural test expects lands before or with
   the code that needs it", also for a commit that only moves files.
+- The paths and links to a moved file in an accepted ADR move with it, as the spec's *Existing
+  behaviour* says.
 - The shape to copy: `crates/hivevm-archive/`, with its manifest, `README.md`, `LICENSE` and
   `NOTICE`.
 
 ## Blocked by
 
-- None (can start immediately)
+- No ticket. The human's decision on the paths in accepted ADRs, in the spec's *Existing behaviour*,
+  comes first.
 
 ## Mode
 

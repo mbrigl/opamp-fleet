@@ -7,8 +7,7 @@ the two bodies. The Server writes them with it, and the Client and the Gateway r
 Client whose Server serves floors with a field it does not know goes on taking a raised floor.
 
 This is the tracer bullet of the contract. It brings what every later ticket adds to: the directory
-of fixed examples, the test that only this crate spells the contract, and the check that follows a
-moved test.
+of fixed examples, and the test that only this crate spells the contract.
 
 ## Acceptance criteria
 
@@ -30,18 +29,13 @@ moved test.
       error, then the structural tests fail.
 - [ ] Given the workspace, when the list of crates is checked, then `fleet-protocol` publishes and
       has the version `0.1.0` of its own.
-- [ ] Given an accepted ADR that names a test at a path that
-      [DEV-client-server-own-repositories §10](../../adr/DEV-client-server-own-repositories.md)
-      maps, when the test stands at the new path, then `scripts/check-named-tests.sh` passes. A path
-      the map does not hold still fails, and the self-test shows both.
 
 ## Read first
 
 - Touches: `Cargo.toml`, `crates/fleet-protocol/` (new),
   `crates/fleet-agent/src/packages/floors.rs`, `crates/fleet-agent/src/gateway/floors.rs`,
   `crates/fleet-server/src/agent_plane/`, `crates/fleet-core/tests/dependency_direction.rs`,
-  `scripts/check-named-tests.sh`, `scripts/test-check-named-tests.sh`, `docs/ARCHITECTURE.md`,
-  `CHANGELOG.md`, and the lists of crates ticket 01 found
+  `docs/ARCHITECTURE.md`, `CHANGELOG.md`, and the lists of crates ticket 01 found
 - [DEV-client-server-own-repositories §12](../../adr/DEV-client-server-own-repositories.md),
   [DEV-client-server-own-repositories §15](../../adr/DEV-client-server-own-repositories.md) and
   [DEV-client-server-own-repositories §16](../../adr/DEV-client-server-own-repositories.md), with
@@ -57,9 +51,8 @@ moved test.
 - The structural tests for a library's errors read the `hivevm-` crates alone today.
   [DEV-client-server-own-repositories §11](../../adr/DEV-client-server-own-repositories.md) holds
   for this crate too.
-- Eleven names in five accepted ADRs break as tickets 06 to 08 move their tests:
-  CLT-client-measures, CLT-modes-and-gateway-bounds, PKG-signed-packages-and-delivery,
-  SEC-admission-bootstrap-ca-optional and SEC-enrolment-bootstrap-or-token.
+- Ticket 02 also edits `crates/fleet-core/tests/dependency_direction.rs`. The later of the two
+  rebases.
 
 ## Blocked by
 

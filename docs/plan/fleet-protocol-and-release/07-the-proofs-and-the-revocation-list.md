@@ -31,13 +31,17 @@ the other way round.
 - Touches: `crates/fleet-protocol/`, `crates/fleet-core/src/host.rs` and its directory,
   `crates/fleet-core/src/csr.rs`, `crates/fleet-core/src/renewal.rs`,
   `crates/fleet-core/src/bootstrap_proof.rs`, `crates/fleet-core/src/revocation_list.rs`,
-  `crates/fleet-core/tests/ml_dsa.rs`, `crates/fleet-agent/src/`, `crates/fleet-server/src/`,
-  `crates/fleet-server-ha/src/`, `fuzz/`
+  `crates/fleet-core/tests/ml_dsa.rs`, `crates/fleet-core/tests/dependency_direction.rs`,
+  `crates/fleet-agent/src/`, `crates/fleet-server/src/`, `crates/fleet-server-ha/src/`, `fuzz/`
 - [SEC-admission-bootstrap-ca-optional](../../adr/SEC-admission-bootstrap-ca-optional.md),
   [SEC-enrolment-bootstrap-or-token](../../adr/SEC-enrolment-bootstrap-or-token.md) and
   [CLT-modes-and-gateway-bounds](../../adr/CLT-modes-and-gateway-bounds.md).
 - Two callers tell a refusal by what it is, not by its text: `docs/CONVENTIONS.md`, "A caller tells
   errors apart by their kind, never by their text".
+- The paths and links to a moved file in an accepted ADR move with it, as the spec's *Existing
+  behaviour* says.
+- Tickets 04 to 07 each add rows to `crates/fleet-core/tests/dependency_direction.rs`. The later one
+  rebases on whichever lands first.
 - `bootstrap_proof` re-exports two functions of `renewal`. Both move, and the re-export stays within
   the crate.
 

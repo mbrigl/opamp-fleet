@@ -29,17 +29,21 @@ This is step 1 of
 
 - Everything on the wire stays byte for byte: the floors, the download route, the tokens, the
   statements, the proofs, the revocation list and the signing files. A bootstrap file keeps its
-  format; its salt differs in each. The tests
-  of both ends pin most of it. Each ticket adds the fixed example before it moves the code, so that
-  the example is proven against the old code.
+  format; its salt differs in each. The tests of both ends pin most of it. Each ticket adds the
+  fixed example before it moves the code, so that the example is proven against the old code.
 - The version each program states stays the same string. The tests of `--version` pin it.
 - What an operator reads in a message stays, but for the two changes above. The tests of both ends
   and of the operator tool pin the messages.
 - The Client's kept file of floors stays strict and keeps its format. It is no part of the contract.
-- Accepted ADRs name tests by their old paths, and a check fails when such a test moves. Eleven
-  names break by this step, and nobody may rewrite those ADRs. So the check learns to read a path
-  through the map of
-  [DEV-client-server-own-repositories §10](../../adr/DEV-client-server-own-repositories.md).
+- **For the human to decide before ticket 01 starts.** Accepted ADRs link to files this step moves
+  and name tests in them. Ten links and eleven names break, and a check fails on each.
+- The rule on accepted ADRs,
+  [NUC-decisions-are-proposed-then-accepted §6](../../adr/NUC-decisions-are-proposed-then-accepted.md)
+  lets nobody rewrite one and does not speak of a moved path. The move of the highly
+  available Server's stores on 2026-12-20 repointed the paths in the ADRs.
+- This plan assumes the same again: a ticket changes a moved path and its link in an accepted ADR,
+  and no other word. The alternatives are a normalization before this step, or a change to `nuc` and
+  to the check of named tests. Without a decision no ticket starts.
 - Nothing stored has to be migrated.
 
 ## Goals served

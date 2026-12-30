@@ -38,13 +38,14 @@ the rules for a certificate's names stand there too. With this the contract is w
   [SEC-enrolment-bootstrap-or-token §26](../../adr/SEC-enrolment-bootstrap-or-token.md),
   [SEC-client-secrets-kept-close](../../adr/SEC-client-secrets-kept-close.md),
   [OPS-operator-program-fleetctl](../../adr/OPS-operator-program-fleetctl.md).
+- The paths and links to a moved file in an accepted ADR move with it, as the spec's *Existing
+  behaviour* says.
 - The password file's reader stays in `fleet-core` until step 2.
 - The spec closes after this ticket through `design-revision`.
 
 ## Blocked by
 
 - docs/plan/fleet-protocol-and-release/02-the-version-stamp.md
-- docs/plan/fleet-protocol-and-release/05-the-signing-file.md
 - docs/plan/fleet-protocol-and-release/06-the-package-statements-and-the-attributes.md
 - docs/plan/fleet-protocol-and-release/07-the-proofs-and-the-revocation-list.md
 
