@@ -15,10 +15,11 @@ This is the tracer bullet for a new crate: it finds every list in the tree that 
       other crate of this workspace and no `git2`.
 - [ ] Given the shipped code, when the structural tests run, then `fleet_core::version` holds
       `current` alone, `fleet_core::platform` is gone, and `fleet-core` re-exports neither.
-- [ ] Given a token of an operating system or an architecture that is empty, longer than 16
-      characters or holds another character than a lowercase letter, a digit or `_`, when the
-      library refuses it, then the error is a type of the library, and the Server and the operator
-      tool print today's message. An unknown token of the right shape passes unchanged.
+- [ ] Given a token of an operating system or an architecture that, trimmed, lowered and with its
+      alias applied, is empty, longer than 16 characters or holds another character than a
+      lowercase letter, a digit or `_`, when the library refuses it, then the error is a type of
+      the library, and the Server and the operator tool print today's message. An unknown token of
+      the right shape passes unchanged.
 - [ ] Given the Plugin port, when the structural tests run, then `written_as_semver` is a function
       of the port that calls `hivevm_release` and no re-export, and a Plugin still names the port
       alone. `kept_link` in `crates/fleet-agent/src/supervisor/port.rs` is the pattern.

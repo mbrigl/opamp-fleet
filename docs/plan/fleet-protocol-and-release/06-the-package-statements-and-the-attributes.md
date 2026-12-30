@@ -18,9 +18,11 @@ change installs after it, and the other way round.
       pass unchanged.
 - [ ] Given a crate but `fleet-protocol` whose Rust code spells a statement's prefix, the signature
       attribute or a `supervisor.` key, when the structural tests run, then they fail.
-- [ ] Given the Agent type and the signature attribute the bundled UI states, when one differs from
-      `fleet-protocol`, then a test fails. The Client and the operator tool take the Agent type from
-      `fleet-protocol` and state it nowhere else as such.
+- [ ] Given the Agent type and the prefix `supervisor.` the Client states, when one differs from
+      `fleet-protocol`, then a test fails. The operator tool takes the Agent type from
+      `fleet-protocol` and states it nowhere else as such.
+- [ ] Given the Agent type and the signature attribute the bundled UI uses, when the ticket is done,
+      then they follow the human's decision under *Mode*.
 - [ ] Given an error of the signature check, when a program prints it, then the message is today's
       with its causes, through the program's own `with_causes`.
 - [ ] Given `fleet-core`, when the structural tests run, then `package` and `attributes` are gone
@@ -39,9 +41,12 @@ change installs after it, and the other way round.
   [SEC-post-quantum-hybrid §29](../../adr/SEC-post-quantum-hybrid.md): `fleet-protocol` declares no
   feature `post-quantum` of its own, as `fleet-core` declares none.
 - [DEV-client-server-own-repositories §12](../../adr/DEV-client-server-own-repositories.md): a value
-  and its reader are two modules, so the Client's core may name the value. The clause names the
-  signing formats alone as what the bundled UI states itself. JavaScript cannot take the two values
-  above from the crate either, so a test compares them, and the hand-off names it.
+  and its reader are two modules, so the Client's core may name the value. The clause allows two
+  second definitions alone: the signing formats in the bundled UI, and the Agent type and the prefix
+  `supervisor.` in the Client. The bundled UI states the Agent type and the signature attribute
+  today (`CLIENT_AGENT_TYPE` and `opamp_fleet.package.signature` in
+  `crates/fleet-server/static/index.html`), which the clause does not allow.
+- The *Enforcement* of the same record asks for the test of the first new criterion in step 1.
 - The paths and links to a moved file in an accepted ADR move with it, as the spec's *Existing
   behaviour* says.
 - Tickets 04 to 07 each add rows to `crates/fleet-core/tests/dependency_direction.rs`. The later one
@@ -60,3 +65,9 @@ with the human:
 [DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)
 runs nothing unattended. Stop after two red runs of the gate on the same cause, and hand off with
 the state here.
+
+The session does not start before the human has decided how the bundled UI gets the Agent type and
+the signature attribute. One way is a Server answer that hands the UI both values. The other is a
+successor of
+[DEV-client-server-own-repositories §12](../../adr/DEV-client-server-own-repositories.md) that adds
+them to its exceptions.
