@@ -196,7 +196,9 @@ optional contract crate `fleet-protocol` alone.
      - `password`, which reads the first line of a password file.
    - `hivevm-release`:
      - `version`, the version grammar and its ordering;
-     - `platform`, the spellings of an operating system and an architecture.
+     - `platform`, the spellings of an operating system and an architecture;
+     - behind its `build` feature, what a program's build script stamps its version with
+       ([OPS-each-program-stamps-its-version §4](OPS-each-program-stamps-its-version.md)).
    - `hivevm-archive`:
      - `archive`, the unpackers of a package's artifact and the 7z Unix-mode convention, by which
        the Client installs
@@ -311,6 +313,8 @@ optional contract crate `fleet-protocol` alone.
    - A `hivevm-` library opens no file. The exceptions are `hivevm-nofollow` and `hivevm-archive`,
      whose concern is files.
    - `hivevm-pki` loads the PKCS#11 module a program names, behind `pkcs11` alone.
+   - `hivevm-release` reads a git repository, behind `build` alone. A crate may turn on `build` only
+     under `[build-dependencies]`.
    - `hivevm-transport` names no item of `hivevm-opamp` or `hivevm-opamp-connect`. What a status, a
      message or a heartbeat means to OpAMP stays in `hivevm-opamp` or `hivevm-opamp-connect`.
    - What a certificate means to this project stands in `fleet-protocol`: the host URI and its
@@ -323,7 +327,7 @@ optional contract crate `fleet-protocol` alone.
     | Old | New |
     |---|---|
     | `fleet_core::version`, but for `current`, and `fleet_core::platform` | `hivevm_release`, under the same names |
-    | `fleet_core::version::current` and `crates/fleet-core/build.rs` | each program, in the form the successor of [OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md) decides |
+    | `fleet_core::version::current` and `crates/fleet-core/build.rs` | each program, and `hivevm_release` behind `build` for what the build script does ([OPS-each-program-stamps-its-version §4](OPS-each-program-stamps-its-version.md)) |
     | `fleet_core::package` but for its range items, `attributes`, `host`, `csr`, `renewal`, `bootstrap_proof`, `revocation_list`, `naming`, `pkcs12` and `identity` | `fleet_protocol`, under the same names |
     | `fleet_core::ending` | `hivevm_pki::ending`, and `fleet_protocol::pki_status` for what a program prints |
     | `fleet_core::rate` | `hivevm_transport::rate` |
@@ -620,10 +624,10 @@ optional contract crate `fleet-protocol` alone.
 - Negative / trade-offs: this repository holds no Server between steps 5 and 8.
 - Negative / trade-offs: five repositories need five sets of checks and releases.
 - Follow-ups that a step waits for, by step:
-  - **Before step 1:** a successor of
-    [OPS-cargo-decides-product-version §1](OPS-cargo-decides-product-version.md), which gives every
-    library but `hivevm-opamp` the product's version. Its clauses 4, 5 and 9 place the version's
-    build script, its one helper and its parser in `fleet-core`.
+  - **Before step 1:**
+    [OPS-each-program-stamps-its-version](OPS-each-program-stamps-its-version.md), which gives each
+    program a version of its own and takes the version's build script, its helper and its parser out
+    of `fleet-core`.
   - **Before step 2:** a successor of
     [DEV-shared-communication-libraries §11](DEV-shared-communication-libraries.md), whose list of
     what `hivevm-transport` holds does not name `rate`.
