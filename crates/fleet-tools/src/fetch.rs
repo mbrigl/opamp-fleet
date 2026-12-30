@@ -278,8 +278,9 @@ impl AgentKind {
 /// # Errors
 /// Names the number when it cannot be written as SemVer this way.
 fn package_version(upstream: &str) -> Result<String, String> {
-    // The rule lives in the internal crate, so a kind that reports its program's version by it
-    // agrees with the Package this tool names.
+    // The rule is hivevm-release's, which a kind reaches through the Plugin port's
+    // `written_as_semver`, so a kind that reports its program's version by it agrees with the
+    // Package this tool names.
     hivevm_release::version::written_as_semver(upstream).ok_or_else(|| {
         format!(
             "upstream's version {upstream:?} cannot be written as SemVer, which a Package \

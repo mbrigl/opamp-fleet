@@ -13,7 +13,8 @@ keywords = ["version", "semver", "release", "platform"]
 categories = ["parser-implementations"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
-# No dependency: the grammar and the table are text alone (DEV-client-server-own-repositories §4).
+# No dependency but the derive of its errors: the grammar and the table are text alone
+# (DEV-client-server-own-repositories §4).
 [dependencies]
 # The error of a platform token (DEV-client-server-own-repositories §11).
 thiserror.workspace = true

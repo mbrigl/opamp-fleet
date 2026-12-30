@@ -16,7 +16,7 @@ opens no file and reads no configuration format.
 A version's pre-release and build metadata are dot-separated, non-empty identifiers of
 `[0-9A-Za-z-]`, so a parsed version never names a path outside the directory it is joined to.
 
-A refused token is a `TokenError`, which a program matches to word it its own way.
+A refused token is a `TokenError`, which a program matches to word in its own way.
 
 ## Versions
 
