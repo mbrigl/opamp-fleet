@@ -297,8 +297,9 @@ mod tests {
         assert_eq!(dev.identity(), "0.1.1-dev");
     }
 
-    /// The failure that prompted OPS-each-program-stamps-its-version: a package uploaded as the
-    /// release number against a binary that reports the commit it was built from.
+    /// What prompted OPS-cargo-decides-product-version, now OPS-each-program-stamps-its-version: a
+    /// package uploaded as the release number against a binary that reports the commit it was built
+    /// from.
     // Verifies: OPS-each-program-stamps-its-version
     #[test]
     fn a_release_matches_the_build_that_carries_it() {

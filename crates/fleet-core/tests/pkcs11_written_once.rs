@@ -1,8 +1,8 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
-//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as
-//! DEV-client-server-own-repositories §3 has code both an end and the operator tool would implement
-//! identically live, and clause 18 has a measurement that finds one written twice move it there.
+//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, until step 2 of
+//! DEV-client-server-own-repositories §17 moves them to `hivevm_pki::pkcs11` (clause 4), and
+//! clause 5 has a measurement that finds one written twice move it under clause 3.
 //! The Server's token adapter, the operator program's, and the operator program's test token all
 //! use it, and none restates the curve, the error text, the module's context and its
 //! initialisation, the slot lookup, the user's login, the point or the signature's DER. The test

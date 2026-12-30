@@ -5135,10 +5135,8 @@ a test dependency updated. **What to do:** nothing.
   `0.1.3-dev+ade2775`. So a Server binary could not be told apart from the release it was on its way
   to, and named no commit; two binaries of one workspace disagreed about their own version.
 
-  Both ends now read the same helper, `opamp::version::current()`, which
-  [OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md) always
-  required
-  and the Server had opted out of
+  Both ends now read the same helper, `opamp::version::current()`, which the version record
+  required and the Server had opted out of
   ([OPS-each-program-stamps-its-version](docs/adr/OPS-each-program-stamps-its-version.md)). A
   development build reports `0.2.0-dev+<commit>` and a released one `0.2.0+<commit>`.
 

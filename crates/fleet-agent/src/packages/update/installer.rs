@@ -3247,9 +3247,9 @@ mod tests {
         probe(&binary, "1.0.0").expect("the versions agree");
     }
 
-    /// OPS-each-program-stamps-its-version, and the failure that prompted it: a package is uploaded
-    /// under the release number, while the binary in it reports the commit it was built from. Those
-    /// are the same release.
+    /// OPS-each-program-stamps-its-version, and what prompted OPS-cargo-decides-product-version: a
+    /// package is uploaded under the release number, while the binary in it reports the commit it
+    /// was built from. Those are the same release.
     /// Verifies: OPS-each-program-stamps-its-version, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
