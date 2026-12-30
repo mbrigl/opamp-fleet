@@ -82,6 +82,9 @@ at compile time through `hivevm-release`:
    - A bump of the workspace's `MAJOR` or `MINOR` raises the `version` of each library that carries
      its number under `[workspace.dependencies]` with it.
    - Bumping a number is an ordinary reviewed commit.
+   - A program that moves to another repository goes on from its last number. Its first release
+     there must have a higher one. A Client refuses a lower one as a downgrade, and `server-ha`
+     refuses its database with it.
    - The grammar is strict semantic versioning: exactly three non-negative integers without leading
      zeros, no pre-release, no build metadata. A value that breaks it fails the build.
    - The environment variable `OPAMP_PRODUCT_VERSION` overrides the base. The same grammar holds
@@ -100,7 +103,8 @@ at compile time through `hivevm-release`:
      separated by `.` or `/`, mixed if need be, and normalised to dots.
    - So a development build names the release it heads for, and SemVer ordering `0.1.0-dev` before
      `0.1.0` is simply true.
-   - The repository is the one the version's file stands in.
+   - The repository is the one the version's file stands in. All manifests in one repository must
+     name one number, as its programs do.
    - A build outside a git repository fails. It can neither cite a commit nor tell a release from a
      development build.
    - Cargo checks a git dependency out without its tags. So a program built as a dependency of
@@ -138,8 +142,10 @@ at compile time through `hivevm-release`:
      - the Client's version directories and their manifest;
      - the self-check token.
    - A library that a program of another crate builds on must bake no version. The program hands it
-     the value where it starts it. Such are `fleet-client-core`
-     and the library of `fleet-server-ha-core`, whose own program `server` bakes its version itself.
+     the value where it starts it. Such are:
+     - the library of `fleet-server`, later `fleet-server-ha-core`, which prints the version of
+       `server` and of `server-ha`. It takes the value in its `Program`;
+     - `fleet-client-core`, from step 6 of the split on.
    - No code may read `env!("CARGO_PKG_VERSION")` to state a version.
 
 6. **The release pipeline creates the tag from the file.**
@@ -219,7 +225,8 @@ at compile time through `hivevm-release`:
     - The parser and the function of clause 4 come with step 1 of
       [DEV-client-server-own-repositories §17](DEV-client-server-own-repositories.md).
     - The programs take their build scripts, and `crates/fleet-core/build.rs` goes, before step 2 is
-      done. Until then `fleet_core::version::current()` states the version.
+      done. Until then that script calls the function and restates nothing, and
+      `fleet_core::version::current()` states the version.
     - The string a program states must not change by it.
 
 **Out of scope:**
@@ -309,8 +316,9 @@ None.
   `cargo:rustc-env` sets a variable "for the compilation of the crate being built";
   `rerun-if-changed`, `rerun-if-env-changed`.
 - [`cargo metadata`](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html): reads the
-  resolved package version, including `version.workspace = true`. -
-  [GitHub Actions: triggering a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow):
+  resolved package version, including `version.workspace = true`.
+- [GitHub Actions: triggering a
+  workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow):
   events triggered by `GITHUB_TOKEN` do not create a new workflow run.
 - [`git2`](https://docs.rs/git2/) and [libgit2](https://libgit2.org/); the considered alternatives
   [gitoxide](https://github.com/GitoxideLabs/gitoxide) and [`vergen`](https://docs.rs/vergen/).
@@ -336,8 +344,8 @@ None.
   - The same commit reproduces the same string.
 - Positive: a custom Client is identified as well as the released one, and its author chooses its
   number.
-- Positive: a commit rebuilds the programs alone. Today it rebuilds `fleet-core` and all that link
-  it.
+- Positive: a commit rebuilds the packages that hold a program and what links them, and no other
+  library.
 - Positive: `-dev` is enforced where a binary is accepted, not merely displayed.
 - Negative / trade-offs: equal numbers of a Client and a Server mean nothing any more. Which
   releases work together has to be written down elsewhere.
@@ -364,7 +372,9 @@ The tests that stand in `crates/fleet-core/` today move with the code they decid
   with one that emits another name, fails the compilation (clauses 4 and 5).
 - The function of clause 4 fails the build on a malformed base, on a tag that names another version,
   and outside a git repository. New tests in
-  `crates/hivevm-release/` run it on repositories they make (clauses 1 to 4):
+  `crates/hivevm-release/` run it on repositories they make (clauses 1 to 4).
+  `scripts/check-rust.sh` must lint and test `hivevm-release` with `build` on in a run of its own,
+  since no run of the workspace turns it on. The tests are:
   - with the matching tag, without a tag, and with another version's tag;
   - with a base that breaks the grammar;
   - outside a repository.
@@ -392,7 +402,10 @@ The tests that stand in `crates/fleet-core/` today move with the code they decid
   - `crates/fleet-server/tests/version_flag.rs`:
     `the_version_flag_prints_the_baked_version_and_nothing_of_its_own` and
     `the_baked_version_says_more_than_the_manifest_does`;
-  - `crates/fleet-agent/src/cli.rs`: `the_version_flag_reports_the_baked_in_version`.
+  - `crates/fleet-tools/src/main.rs`: `the_version_flag_reports_the_baked_version`;
+  - `crates/fleet-agent/src/cli.rs`: `the_version_flag_reports_the_baked_in_version`. From step 6 on
+    it stands in `fleet-client`;
+  - a new test of `server-ha`, as `version_flag.rs` holds `server`.
 - Once the builder builds the released Client, a test fails when the version of its manifest differs
   from `[workspace.package] version` (clause 1).
 - `crates/fleet-agent/src/packages/update/installer.rs` probe tests:

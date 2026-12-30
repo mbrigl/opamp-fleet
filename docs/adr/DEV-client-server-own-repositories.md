@@ -294,6 +294,8 @@ optional contract crate `fleet-protocol` alone.
    - The `[dev-dependencies]` of the Client may name a Server. Those of the full Server may name the
      Client.
    - The full Server and the reference Server do not name each other.
+   - A crate that produces a program may also name `hivevm-release` under `[build-dependencies]`,
+     whatever its rule above says.
    - Every crate names an item of a `hivevm-` library by the library's own path. No crate re-exports
      one.
    - No library has a `pub use` of a dependency's crate. A dependency's type in a signature is part
@@ -674,7 +676,7 @@ optional contract crate `fleet-protocol` alone.
       Client sends no credential. Until then it presents a client certificate alone.
   - **Before step 8:** a successor of [SRV-ha-server-own-crate §4](SRV-ha-server-own-crate.md),
     whose two programs share one start. By its clause 5 `fleet-server` reads the keys of the shared
-    stores.
+    stores, and by its clause 7 `server` and `server-ha` have one version.
 - Follow-ups, by topic:
   - an offer of a Package to an Agent that does not know this project's signature. Today
     `AcceptsPackages` alone makes an Agent a candidate
