@@ -159,8 +159,8 @@ fn the_contract_spells_each_part_of_the_table() {
 }
 
 /// The rule finds a path in a literal, in a macro's argument and after a URL's base, names the
-/// longer of two paths once, and passes a doc comment, an attribute, a route of the Operator plane and a path that
-/// only begins with a spelling.
+/// longer of two paths once, and passes a doc comment, an attribute, a route of the Operator plane
+/// and a path that only begins with a spelling.
 #[test]
 fn the_spelling_rule_finds_a_path_and_passes_what_only_resembles_it() {
     let code: syn::File = syn::parse_str(
