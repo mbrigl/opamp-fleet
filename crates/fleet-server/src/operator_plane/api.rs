@@ -339,7 +339,8 @@ static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         "signature_attribute": fleet_protocol::package::SIGNATURE_ATTRIBUTE,
         "signature_hybrid": fleet_protocol::package::SIGNATURE_HYBRID,
     });
-    // A page without the place would show the Client's own Agent type an uninstall button.
+    // A page without the place would show the Client's own Agent type an uninstall button, so it
+    // fails the first request and the UI test instead.
     let (before, after) = include_str!("../../static/index.html")
         .split_once(CONTRACT_IN_THE_PAGE)
         .expect("the bundled page names the place of the contract's values");

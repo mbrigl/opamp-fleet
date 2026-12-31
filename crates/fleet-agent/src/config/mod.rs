@@ -1619,8 +1619,8 @@ impl ClientConfig {
     ///
     /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available`
     /// answers (SEC-post-quantum-hybrid §5). `with_causes` is the program's printer of a library's
-    /// error, [`crate::error::with_causes`], which the caller hands in
-    /// (DEV-client-server-own-repositories §11).
+    /// error, [`crate::error::with_causes`], which the caller hands in: this module is core and
+    /// `error` an adapter, so the core names no adapter (DEV-ports-and-adapters).
     ///
     /// # Errors
     /// Returns the first rule the configuration breaks, naming the file.

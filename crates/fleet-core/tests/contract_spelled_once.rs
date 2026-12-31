@@ -131,15 +131,10 @@ const SHOWS_THE_FORM: &[(&str, &str)] = &[
 const SECOND_STATEMENTS: &[(&str, &str)] =
     &[("fleet-agent/src/supervisor/agent.rs", "supervisor.")];
 
-/// The names that begin with a spelling of the table and spell no part: the Client's configuration
-/// file, its log and its program, and the table `[supervisor.attributes]` of a block of that file,
-/// begin with `supervisor.` and are no keys.
-const NOT_KEYS: &[&str] = &[
-    "supervisor.toml",
-    "supervisor.log",
-    "supervisor.exe",
-    "supervisor.attributes",
-];
+/// The names that begin with a spelling of the table and spell no part, where no character of a
+/// word follows them: the Client's configuration file and its program, and the table
+/// `[supervisor.attributes]` of a block of that file, begin with `supervisor.` and are no keys.
+const NOT_KEYS: &[&str] = &["supervisor.toml", "supervisor.exe", "supervisor.attributes"];
 
 /// The crate that spells them.
 const THE_CONTRACT: &str = "fleet-protocol";
@@ -175,11 +170,16 @@ fn spells(value: &str, pieces: &[&str]) -> bool {
         return false;
     };
     value.match_indices(first).any(|(at, _)| {
-        !NOT_KEYS.iter().any(|name| value[at..].starts_with(name))
-            && value[..at]
-                .chars()
-                .next_back()
-                .is_none_or(|c| !in_a_word(c))
+        !NOT_KEYS.iter().any(|name| {
+            value[at..].starts_with(name)
+                && value[at + name.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !in_a_word(c))
+        }) && value[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !in_a_word(c))
             && rest(value, at + first.len(), others)
     })
 }
@@ -313,6 +313,40 @@ fn the_contract_spells_each_part_of_the_table() {
         assert!(
             spelled_there.contains(&format!("{spelling}, {part}")),
             "{THE_CONTRACT} spells {spelling}: {spelled_there:#?}"
+        );
+    }
+}
+
+/// Each name of [`NOT_KEYS`] stands in the shipped code of a crate but the contract's, so the list
+/// passes nothing that is gone.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn each_name_that_is_no_key_is_still_there() {
+    let crates = crates_dir();
+    let mut values = Vec::new();
+    for entry in std::fs::read_dir(&crates).expect("the crates") {
+        let dir = entry.expect("an entry").path();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        if name == THE_CONTRACT || !dir.join("Cargo.toml").exists() {
+            continue;
+        }
+        for (_, code) in source::production_files(&dir.join("src")) {
+            let mut stack = vec![code.to_token_stream()];
+            while let Some(tokens) = stack.pop() {
+                for tree in tokens {
+                    match tree {
+                        TokenTree::Group(group) => stack.push(group.stream()),
+                        TokenTree::Literal(literal) => values.extend(value(&literal)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    for name in NOT_KEYS {
+        assert!(
+            values.iter().any(|value| value.contains(name)),
+            "no shipped literal names {name:?}"
         );
     }
 }
