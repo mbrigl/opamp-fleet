@@ -722,7 +722,7 @@ with the supersession.
 
 - whether a transport item means something to OpAMP and stays in `hivevm-opamp` or
   `hivevm-opamp-connect`, or is generic and belongs in `hivevm-transport` (clause 11 and
-  [DEV-crates-cut-by-concern §9](DEV-crates-cut-by-concern.md));
+  [DEV-client-server-own-repositories §9](DEV-client-server-own-repositories.md));
 - whether an item made public in `hivevm-transport` is fit to be its stable API, since no item there
   carries `#[doc(hidden)]` (clause 11);
 - whether an item of `hivevm-opamp-connect` is protocol logic that belongs in the core, though it
