@@ -2,8 +2,8 @@
 //! from the bundled UI to the machine that holds the key, and the signatures carried back.
 //!
 //! The file is read whole and checked whole before anything is signed — a file with one bad entry
-//! signs nothing — and every signature is made over [`fleet_core::package::statement`], the same
-//! bytes `package sign` signs from an artifact, so the Client cannot tell the two forms apart.
+//! signs nothing — and every signature is made over [`fleet_protocol::package::statement`], the
+//! same bytes `package sign` signs from an artifact, so the Client cannot tell the two forms apart.
 //!
 //! Signed with the Ed25519 key alone, the file stays [`FORMAT_V1`]. Signed with the ML-DSA-65 key
 //! beside it, it becomes [`FORMAT_V2`]: the same file with `signature_ml_dsa` beside `signature`
@@ -154,7 +154,7 @@ impl SigningFile {
                     "  signing {}@{} {}/{}  {}",
                     self.0.agent_type, self.0.version, entry.os, entry.arch, entry.sha256
                 );
-                fleet_core::package::statement(&self.0.agent_type, &self.0.version, &hash)
+                fleet_protocol::package::statement(&self.0.agent_type, &self.0.version, &hash)
             })
             .collect()
     }
@@ -260,7 +260,7 @@ mod tests {
             let entry = &signed["entries"][index];
             let signature = hex::decode(entry["signature"].as_str().expect("signed")).expect("hex");
             assert_eq!(signature.len(), 64, "an Ed25519 signature is 64 bytes");
-            let statement = fleet_core::package::statement(
+            let statement = fleet_protocol::package::statement(
                 "supervisor",
                 "0.5.1",
                 &hex::decode(hash).expect("hex"),
@@ -270,7 +270,7 @@ mod tests {
                 "the Client's check accepts it"
             );
             let other = if index == 0 { HASH_B } else { HASH_A };
-            let elsewhere = fleet_core::package::statement(
+            let elsewhere = fleet_protocol::package::statement(
                 "supervisor",
                 "0.5.1",
                 &hex::decode(other).expect("hex"),
@@ -440,7 +440,7 @@ mod tests {
     /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
     fn ml_dsa_key() -> (
         hivevm_pki::ml_dsa::MlDsaKey,
-        fleet_core::package::pair::MlDsa65Key,
+        fleet_protocol::package::pair::MlDsa65Key,
     ) {
         use ring::rand::SecureRandom as _;
         let mut seed = [0u8; hivevm_pki::ml_dsa::SEED_LEN];
@@ -448,7 +448,7 @@ mod tests {
             .fill(&mut seed)
             .expect("seed");
         let key = hivevm_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a key");
-        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(&key.public_key())
+        let public = fleet_protocol::package::pair::MlDsa65Key::from_bytes(&key.public_key())
             .expect("a public key");
         (key, public)
     }
@@ -469,7 +469,7 @@ mod tests {
         file.write(&out).expect("write");
 
         let signature = |hash: &str| {
-            let statement = fleet_core::package::statement(
+            let statement = fleet_protocol::package::statement(
                 "supervisor",
                 "0.5.1",
                 &hex::decode(hash).expect("hex"),
@@ -508,7 +508,11 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&out).expect("read")).expect("json");
         assert_eq!(signed["format"], FORMAT_V2);
         let statement_of = |hash: &str| {
-            fleet_core::package::statement("supervisor", "0.5.1", &hex::decode(hash).expect("hex"))
+            fleet_protocol::package::statement(
+                "supervisor",
+                "0.5.1",
+                &hex::decode(hash).expect("hex"),
+            )
         };
         for (index, hash) in [HASH_A, HASH_B].iter().enumerate() {
             let entry = &signed["entries"][index];
@@ -516,7 +520,7 @@ mod tests {
             pair.extend(
                 hex::decode(entry["signature_ml_dsa"].as_str().expect("ml-dsa")).expect("hex"),
             );
-            fleet_core::package::pair::verify_pair(
+            fleet_protocol::package::pair::verify_pair(
                 &statement_of(hash),
                 &pair,
                 key.public_key().as_ref(),
@@ -525,7 +529,7 @@ mod tests {
             .expect("the Client's pair check accepts it");
             let other = if index == 0 { HASH_B } else { HASH_A };
             assert!(
-                fleet_core::package::pair::verify_pair(
+                fleet_protocol::package::pair::verify_pair(
                     &statement_of(other),
                     &pair,
                     key.public_key().as_ref(),

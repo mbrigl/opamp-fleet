@@ -11,6 +11,9 @@
 //!   `csr`, which reads them from a request.
 //! - `revocation_list` — the path and the body of the list of revoked certificates a Gateway reads.
 //! - `signing_file` — the two formats of the signing file an operator signs a Package with.
+//! - `package` — what a package signature and a floor signature cover, and `package::pair`, the
+//!   check of a signature pair.
+//! - `attributes` — this project's own attribute keys, `supervisor.*`, and the Client's Agent type.
 //!
 //! Each body and file comes with a fixed example under `examples/`, the bytes an end sends or
 //! writes, which a program in another language can read.
@@ -20,12 +23,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attributes;
 pub mod bootstrap_proof;
 pub mod csr;
 pub mod download;
 pub mod enrolment_token;
 pub mod floors;
 pub mod host;
+pub mod package;
 pub mod renewal;
 pub mod revocation_list;
 pub mod signing_file;

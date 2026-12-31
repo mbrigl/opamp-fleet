@@ -41,13 +41,13 @@ impl Keys {
 
     /// The hex Ed25519 signature over the statement of `version`'s artifact of SHA-256 `hash`.
     fn ed25519(&self, version: &str, hash: &[u8]) -> String {
-        let statement = fleet_core::package::statement(AGENT_TYPE, version, hash);
+        let statement = fleet_protocol::package::statement(AGENT_TYPE, version, hash);
         hex::encode(self.ed25519.sign(&statement).as_ref())
     }
 
     /// The hex ML-DSA-65 signature over the same statement.
     fn ml_dsa(&self, version: &str, hash: &[u8]) -> String {
-        let statement = fleet_core::package::statement(AGENT_TYPE, version, hash);
+        let statement = fleet_protocol::package::statement(AGENT_TYPE, version, hash);
         hex::encode(
             self.ml_dsa
                 .expanded_key()
@@ -66,7 +66,7 @@ async fn spawn_checking(keys: &Keys) -> TestServer {
     let ed25519 = ring::signature::KeyPair::public_key(&keys.ed25519)
         .as_ref()
         .to_vec();
-    let ml_dsa = fleet_core::package::pair::MlDsa65Key::from_bytes(
+    let ml_dsa = fleet_protocol::package::pair::MlDsa65Key::from_bytes(
         &keys.ml_dsa.expanded_key().verifying_key().encode(),
     )
     .expect("public key");

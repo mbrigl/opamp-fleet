@@ -12,9 +12,6 @@
 //! The check stands in every build and verifies the ML-DSA-65 half through `hivevm-pki`, which
 //! alone carries ML-DSA code, and only with its `post-quantum` feature
 //! (SEC-post-quantum-hybrid §1, §2).
-//!
-//! Last, the one range the download routes of the Server and of a Gateway serve
-//! (PKG-resume-bound-counts-waits §5 and §6): `Range: bytes=<n>-`.
 
 pub mod pair;
 
@@ -62,31 +59,33 @@ pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
     (pair.len() == PAIR_LEN).then(|| pair.split_at(ED25519_SIGNATURE_LEN))
 }
 
-/// What the Client and the operator tool say of an encrypted archive opened without a key: the
-/// setting an operator fixes, `[packages] archive_key` (PKG-signed-packages-and-delivery). Each
-/// program maps its archive error to it, so the wording stands here once.
-pub const ARCHIVE_KEY_REQUIRED: &str =
-    "the archive is encrypted; set [packages] archive_key in supervisor.toml";
-
-/// What both programs say of an archive the key does not open, or a damaged one.
-pub const ARCHIVE_KEY_WRONG: &str =
-    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+/// Why a text is not the hex form of an ML-DSA-65 public key
+/// (DEV-client-server-own-repositories §11).
+#[derive(Debug, thiserror::Error)]
+pub enum KeyError {
+    /// The text is not hex.
+    #[error("not valid hex")]
+    Hex(#[source] hex::FromHexError),
+    /// The bytes are not the 1 952 of an ML-DSA-65 public key; this is their number.
+    #[error(
+        "an ML-DSA-65 public key is {len} bytes ({hex} hex characters), not {0}",
+        len = hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN,
+        hex = hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN * 2
+    )]
+    Length(usize),
+}
 
 /// The raw ML-DSA-65 public key of its hex form, as `verification_key_ml_dsa` takes it
 /// (SEC-post-quantum-hybrid §20). Every encoding of [`hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN`]
 /// bytes is a key, so the length is the whole check; `pair::MlDsa65Key` decodes it.
 ///
 /// # Errors
-/// Returns what is wrong with it: not hex, or not the 1 952 bytes of an ML-DSA-65 key.
-pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, String> {
-    use hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN as PUBLIC_KEY_LEN;
-    let bytes = hex::decode(text.trim()).map_err(|e| format!("not valid hex: {e}"))?;
-    if bytes.len() != PUBLIC_KEY_LEN {
-        return Err(format!(
-            "an ML-DSA-65 public key is {PUBLIC_KEY_LEN} bytes ({} hex characters), not {}",
-            PUBLIC_KEY_LEN * 2,
-            bytes.len()
-        ));
+/// Returns what is wrong with it: not hex ([`KeyError::Hex`]), or not the 1 952 bytes of an
+/// ML-DSA-65 key ([`KeyError::Length`]).
+pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, KeyError> {
+    let bytes = hex::decode(text.trim()).map_err(KeyError::Hex)?;
+    if bytes.len() != hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN {
+        return Err(KeyError::Length(bytes.len()));
     }
     Ok(bytes)
 }
@@ -98,7 +97,7 @@ mod tests {
     /// The fixed examples of fleet-protocol (DEV-client-server-own-repositories §16).
     macro_rules! example {
         ($name:literal) => {
-            include_str!(concat!("../../fleet-protocol/examples/", $name))
+            include_str!(concat!("../examples/", $name))
         };
     }
 

@@ -998,7 +998,7 @@ mod tests {
             ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair")
         };
         let signature = keypair
-            .sign(&fleet_core::package::statement(
+            .sign(&fleet_protocol::package::statement(
                 "otelcol",
                 "2.0.0",
                 &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
@@ -1113,7 +1113,7 @@ mod tests {
             ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair")
         };
         let signature = keypair
-            .sign(&fleet_core::package::statement(
+            .sign(&fleet_protocol::package::statement(
                 "otelcol",
                 "2.0.0",
                 &<sha2::Sha256 as sha2::Digest>::digest(&artifact),

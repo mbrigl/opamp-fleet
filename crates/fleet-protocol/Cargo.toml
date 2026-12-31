@@ -25,6 +25,9 @@ thiserror.workspace = true
 # The buffer an enrolment token is written in, wiped when it is dropped
 # (SEC-client-secrets-kept-close).
 zeroize.workspace = true
+# The ML-DSA-65 half of a package or floor pair is verified through its `ml_dsa`, which carries
+# ML-DSA code only when a binary turns on its `post-quantum` (SEC-post-quantum-hybrid §1, §3);
+# this crate declares no feature of its own.
 # A certificate signing request's requested URIs, read by the one strict decode both ends share
 # (DEV-client-server-own-repositories §8): the proofs a request carries.
 hivevm-pki.workspace = true
@@ -39,3 +42,7 @@ hex.workspace = true
 # `hivevm-pki`'s `issue` (SEC-post-quantum-hybrid §6).
 rcgen.workspace = true
 hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
+# The tests sign what the pair check verifies: the Ed25519 half with `ring`, the ML-DSA-65 half
+# with `ml-dsa`, whose signing needs the system's randomness (SEC-post-quantum-hybrid §16).
+ring.workspace = true
+ml-dsa = { workspace = true, features = ["getrandom"] }

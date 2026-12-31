@@ -2198,8 +2198,8 @@ async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_state
     assert!(
         html.contains(&format!(
             "[\"{}\"] === \"{}\"",
-            fleet_core::package::SIGNATURE_ATTRIBUTE,
-            fleet_core::package::SIGNATURE_HYBRID
+            fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+            fleet_protocol::package::SIGNATURE_HYBRID
         )),
         "the UI reads the attribute the Client reports"
     );

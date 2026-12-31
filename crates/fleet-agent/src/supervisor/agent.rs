@@ -102,7 +102,7 @@ pub struct Handled {
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
 /// name (CLT-self-update-one-lifecycle).
-pub use fleet_core::attributes::CLIENT_AGENT_TYPE;
+pub use fleet_protocol::attributes::CLIENT_AGENT_TYPE;
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,

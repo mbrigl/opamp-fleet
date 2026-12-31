@@ -1939,7 +1939,7 @@
 
       const depPath = (name) => `/api/v1/deployments/${encodeURIComponent(name)}`;
       // The Client's own agent type, which the Server never uninstalls
-      // (PKG-uninstall-explicit-until-put-back §2): fleet_core::attributes::CLIENT_AGENT_TYPE. The
+      // (PKG-uninstall-explicit-until-put-back §2): fleet_protocol::attributes::CLIENT_AGENT_TYPE. The
       // button is left off; the Server refuses too.
       const CLIENT_AGENT_TYPE = "supervisor";
       const currentDepView = () => deployments.find((d) => d.name === currentDep) || null;

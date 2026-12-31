@@ -716,10 +716,10 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
     let raw = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
     let mut attributes = BTreeMap::new();
     for (key, value) in raw {
-        let reserved = fleet_core::attributes::SUPERVISOR_PREFIX
+        let reserved = fleet_protocol::attributes::SUPERVISOR_PREFIX
             .strip_suffix('.')
             .is_some_and(|word| key == word && value.is_table());
-        if reserved || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX) {
+        if reserved || key.starts_with(fleet_protocol::attributes::SUPERVISOR_PREFIX) {
             return Err(D::Error::custom(format!(
                 "[attributes] {:?}: a key starting with `supervisor.` is the Supervisor's own \
                  statement — the kinds this Client carries, the version of the Package a \
@@ -730,12 +730,12 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
         // Which package signatures this Client requires is said by its keys, never by an
         // attribute (SEC-post-quantum-hybrid §22): set by hand, it would ask the Server for a
         // pair this Client cannot check, or claim a check it does not make.
-        if first_leaf(key.clone(), &value) == fleet_core::package::SIGNATURE_ATTRIBUTE {
+        if first_leaf(key.clone(), &value) == fleet_protocol::package::SIGNATURE_ATTRIBUTE {
             return Err(D::Error::custom(format!(
                 "[attributes] {:?}: the Client reports this key itself, from the keys it holds — \
                  set [packages] verification_key_ml_dsa beside verification_key to require both \
                  signatures. Remove the entry.",
-                fleet_core::package::SIGNATURE_ATTRIBUTE
+                fleet_protocol::package::SIGNATURE_ATTRIBUTE
             )));
         }
         match value {
@@ -1716,9 +1716,15 @@ impl ClientConfig {
                     path.display()
                 ));
             }
-            let key = fleet_core::package::ml_dsa_public_key(key_hex).map_err(|e| {
+            // The words of each refusal, with the hex error a text that is no hex leaves to
+            // `source()` (DEV-client-server-own-repositories §11).
+            let key = fleet_protocol::package::ml_dsa_public_key(key_hex).map_err(|e| {
+                let why = match &e {
+                    fleet_protocol::package::KeyError::Hex(hex) => format!("{e}: {hex}"),
+                    fleet_protocol::package::KeyError::Length(_) => e.to_string(),
+                };
                 format!(
-                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {e}",
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {why}",
                     path.display()
                 )
             })?;
@@ -3543,6 +3549,39 @@ mod tests {
             .expect("defaults")
             .source
             .is_none());
+    }
+
+    /// A malformed `verification_key_ml_dsa` is refused in the words of today, with the hex error a
+    /// text that is no hex leaves to its cause (DEV-client-server-own-repositories §11).
+    /// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+    #[test]
+    fn a_malformed_ml_dsa_key_is_refused_with_its_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let ed25519 = "07".repeat(32);
+        let not_hex = hex::decode("zz").expect_err("no hex");
+        for (key, why) in [
+            ("zz", format!("not valid hex: {not_hex}")),
+            (
+                "abcd",
+                "an ML-DSA-65 public key is 1952 bytes (3904 hex characters), not 2".to_string(),
+            ),
+        ] {
+            std::fs::write(
+                &path,
+                format!(
+                    "[packages]\nverification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{key}\"\n"
+                ),
+            )
+            .expect("write");
+            assert_eq!(
+                ClientConfig::load(&path).expect_err(key),
+                format!(
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {why}",
+                    path.display()
+                )
+            );
+        }
     }
 
     /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or

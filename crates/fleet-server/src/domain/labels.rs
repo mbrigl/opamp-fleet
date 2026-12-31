@@ -31,7 +31,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use fleet_core::attributes::SUPERVISOR_KIND_PREFIX;
+use fleet_protocol::attributes::SUPERVISOR_KIND_PREFIX;
 use hivevm_opamp::attributes::{HOST_ID, HOST_NAME};
 use hivevm_opamp::proto::AgentDescription;
 
@@ -43,8 +43,8 @@ pub const RESERVED_PREFIX: &str = "fleet.";
 /// signatures a Client requires, which only the Agent reports (SEC-post-quantum-hybrid §26).
 pub fn is_reserved_label(key: &str) -> bool {
     key.starts_with(RESERVED_PREFIX)
-        || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX)
-        || key == fleet_core::package::SIGNATURE_ATTRIBUTE
+        || key.starts_with(fleet_protocol::attributes::SUPERVISOR_PREFIX)
+        || key == fleet_protocol::package::SIGNATURE_ATTRIBUTE
 }
 
 /// The labels a Client Agent's group inherits (SRV-fleet-record-agents-hosts §19): its own, without
@@ -92,15 +92,15 @@ pub fn check_pairs(set: &BTreeMap<String, String>) -> Result<(), String> {
                  another key"
             ));
         }
-        if key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX) {
+        if key.starts_with(fleet_protocol::attributes::SUPERVISOR_PREFIX) {
             return Err(format!(
                 "label {key:?} is in the Supervisor's reserved {:?} space — a Supervisor states \
                  those keys, the kinds its Client carries and the version of the Package it \
                  installed; choose another key",
-                fleet_core::attributes::SUPERVISOR_PREFIX
+                fleet_protocol::attributes::SUPERVISOR_PREFIX
             ));
         }
-        if key == fleet_core::package::SIGNATURE_ATTRIBUTE {
+        if key == fleet_protocol::package::SIGNATURE_ATTRIBUTE {
             return Err(format!(
                 "label {key:?} is the Client's own statement of which package signatures it \
                  requires — a Client holding both keys reports it, and a label cannot set it; \
@@ -335,8 +335,8 @@ mod tests {
     /// Verifies: SEC-post-quantum-hybrid
     #[test]
     fn a_label_cannot_make_an_agent_require_both_signatures() {
-        let key = fleet_core::package::SIGNATURE_ATTRIBUTE;
-        let hybrid = labels(&[(key, fleet_core::package::SIGNATURE_HYBRID)]);
+        let key = fleet_protocol::package::SIGNATURE_ATTRIBUTE;
+        let hybrid = labels(&[(key, fleet_protocol::package::SIGNATURE_HYBRID)]);
         let refused = check_pairs(&hybrid).expect_err("the key is the Client's");
         assert!(refused.contains(key), "{refused}");
         assert!(inheritable(&hybrid).is_empty());
@@ -354,7 +354,7 @@ mod tests {
                 "a stored label is ignored"
             );
         }
-        let reported = described(&[(key, fleet_core::package::SIGNATURE_HYBRID)]);
+        let reported = described(&[(key, fleet_protocol::package::SIGNATURE_HYBRID)]);
         assert!(crate::domain::packages::requires_pair(
             with_labels(Some(&reported), &NONE).as_ref()
         ));

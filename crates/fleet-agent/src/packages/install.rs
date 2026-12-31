@@ -77,7 +77,7 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
 /// (PKG-signed-packages-and-delivery, DEV-client-server-own-repositories §4).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
-    use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
+    use fleet_core::archive::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     use hivevm_archive::ArchiveError;
     match error {
         ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),

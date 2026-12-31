@@ -364,12 +364,9 @@ fn the_download_range_is_gone_from_the_core() {
     assert!(moved.is_empty(), "the core still names {moved:?}");
 }
 
-/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
-/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and names no
+/// Whether `fleet-core` still declares or holds one of the `moved` modules, or names
 /// `fleet-protocol` to re-export them from (the crate edges of `dependency_direction.rs`).
-/// Verifies: DEV-client-server-own-repositories
-#[test]
-fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
+fn gone_from_the_core(moved: &[&str]) {
     let src = crates_dir().join("fleet-core").join("src");
     let lib: syn::File = syn::parse_str(&std::fs::read_to_string(src.join("lib.rs")).expect("lib"))
         .expect("lib.rs parses");
@@ -381,14 +378,7 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
             _ => None,
         })
         .collect();
-    assert!(modules.contains(&"package".to_string()), "{modules:?}");
-    let moved = [
-        "host",
-        "csr",
-        "renewal",
-        "bootstrap_proof",
-        "revocation_list",
-    ];
+    assert!(modules.contains(&"pkcs12".to_string()), "{modules:?}");
     let still: Vec<_> = modules
         .iter()
         .filter(|m| moved.contains(&m.as_str()))
@@ -416,4 +406,26 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
         }
     }
     assert!(names.is_empty(), "the core names fleet_protocol");
+}
+
+/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
+/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
+    gone_from_the_core(&[
+        "host",
+        "csr",
+        "renewal",
+        "bootstrap_proof",
+        "revocation_list",
+    ]);
+}
+
+/// The statements, the pair check and this project's attribute keys moved to the contract:
+/// `fleet-core` declares no module `package` or `attributes`, and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_statements_and_the_attributes_are_gone_from_the_core() {
+    gone_from_the_core(&["package", "attributes"]);
 }

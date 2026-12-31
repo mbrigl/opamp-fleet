@@ -46,7 +46,7 @@ pub fn ring_holding(state: &fleet_server::fleet::AppState, id: &PackageId) -> St
         .expect("the artifact is stored");
     let signature = signing_key()
         .0
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             &id.agent_type,
             &id.version,
             &sha256,

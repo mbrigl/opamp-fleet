@@ -846,7 +846,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
         .expect("the artifact is stored");
     let signature = signing_key()
         .0
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "supervisor",
             version,
             &sha256,
@@ -1397,7 +1397,7 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
     // Signed with the operator's key, over bytes that are not the artifact.
     let signature = signing_key()
         .0
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             &set.agent_type,
             &set.version,
             &<sha2::Sha256 as sha2::Digest>::digest(b"another artifact"),
@@ -1495,8 +1495,9 @@ async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
 
     // The Ed25519 half is the operator's over this artifact; the ML-DSA-65 half is over other
     // bytes.
-    let statement = fleet_core::package::statement(&set.agent_type, &set.version, &content_hash);
-    let other = fleet_core::package::statement(
+    let statement =
+        fleet_protocol::package::statement(&set.agent_type, &set.version, &content_hash);
+    let other = fleet_protocol::package::statement(
         &set.agent_type,
         &set.version,
         &<sha2::Sha256 as sha2::Digest>::digest(b"another artifact"),

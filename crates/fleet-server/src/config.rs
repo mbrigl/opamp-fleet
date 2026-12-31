@@ -343,12 +343,16 @@ impl PackagesConfig {
     /// public key, or when the build carries no ML-DSA-65.
     pub fn verification_key_ml_dsa(
         &self,
-    ) -> Result<Option<fleet_core::package::pair::MlDsa65Key>, String> {
+    ) -> Result<Option<fleet_protocol::package::pair::MlDsa65Key>, String> {
         self.verification_key_ml_dsa
             .as_deref()
             .map(|text| {
-                fleet_core::package::pair::MlDsa65Key::from_hex(text)
-                    .map_err(|e| format!("[packages] verification_key_ml_dsa: {e}"))
+                fleet_protocol::package::pair::MlDsa65Key::from_hex(text).map_err(|e| {
+                    format!(
+                        "[packages] verification_key_ml_dsa: {}",
+                        crate::trust::error::with_causes(&e)
+                    )
+                })
             })
             .transpose()
     }
@@ -682,12 +686,12 @@ impl crate::domain::packages::SignatureVerifier for Ed25519Verifier {
 /// core's pair check, the one the Client verifies with (SEC-post-quantum-hybrid §18 and §21). A
 /// build without the `post-quantum` feature reads no key, so it makes none
 /// (SEC-post-quantum-hybrid §29).
-pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
+pub struct MlDsa65Verifier(fleet_protocol::package::pair::MlDsa65Key);
 
 impl MlDsa65Verifier {
     /// `key` is the decoded public key, as [`PackagesConfig::verification_key_ml_dsa`] gives it.
     #[must_use]
-    pub fn new(key: fleet_core::package::pair::MlDsa65Key) -> Self {
+    pub fn new(key: fleet_protocol::package::pair::MlDsa65Key) -> Self {
         MlDsa65Verifier(key)
     }
 }
@@ -2093,6 +2097,34 @@ mod tests {
         let refused = toml::from_str::<ServerConfig>("[packages]\nallowed_sources = []\n")
             .expect_err("the section takes nothing else");
         assert!(refused.to_string().contains("allowed_sources"), "{refused}");
+    }
+
+    /// A malformed `[packages] verification_key_ml_dsa` is refused in the words of today, with the
+    /// hex error a text that is no hex leaves to its cause
+    /// (DEV-client-server-own-repositories §11).
+    /// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+    #[test]
+    fn a_malformed_ml_dsa_verification_key_is_refused_with_its_cause() {
+        let not_hex = hex::decode("zz").expect_err("no hex");
+        for (key, why) in [
+            ("zz", format!("not valid hex: {not_hex}")),
+            (
+                "abcd",
+                "an ML-DSA-65 public key is 1952 bytes (3904 hex characters), not 2".to_string(),
+            ),
+        ] {
+            let cfg: ServerConfig = toml::from_str(&format!(
+                "[packages]\nverification_key_ml_dsa = \"{key}\"\n"
+            ))
+            .expect("parse");
+            assert_eq!(
+                cfg.packages
+                    .verification_key_ml_dsa()
+                    .expect_err(key)
+                    .to_string(),
+                format!("[packages] verification_key_ml_dsa: {why}")
+            );
+        }
     }
 
     /// `[packages] verification_key_ml_dsa` is the operator's ML-DSA-65 public key, hex, as the

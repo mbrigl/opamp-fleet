@@ -197,9 +197,15 @@ impl Beside {
                 ));
             }
             let text = read_key(&path)?;
-            fleet_core::package::ml_dsa_public_key(&text)
+            fleet_protocol::package::ml_dsa_public_key(&text)
                 .map(|_| text)
-                .map_err(|e| format!("{} holds no ML-DSA-65 public key: {e}", path.display()))
+                .map_err(|e| {
+                    format!(
+                        "{} holds no ML-DSA-65 public key: {}",
+                        path.display(),
+                        crate::error::with_causes(&e)
+                    )
+                })
         });
         Beside {
             ca_file: file(SERVER_CA_FILE),

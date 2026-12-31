@@ -4,6 +4,9 @@
 
 use std::error::Error;
 
+use fleet_protocol::package::pair::DecodeError;
+use fleet_protocol::package::KeyError;
+
 /// `error`'s message followed by the causes its libraries leave out of their messages.
 pub fn with_causes(error: &(dyn Error + 'static)) -> String {
     fleet_core::error::with_causes(error, leaves_cause)
@@ -16,6 +19,15 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_transport::server::listen::ServerTlsError>()
         || error.is::<hivevm_nofollow::PrivateDirError>()
         || error
+            .downcast_ref::<KeyError>()
+            .is_some_and(key_leaves_cause)
+        || error
+            .downcast_ref::<DecodeError>()
+            .is_some_and(|e| match e {
+                DecodeError::Form(key) => key_leaves_cause(key),
+                DecodeError::Pki(pki) => fleet_core::error::pki_leaves_cause(pki),
+            })
+        || error
             .downcast_ref::<fleet_protocol::csr::ProofError>()
             .is_some_and(|e| match e {
                 fleet_protocol::csr::ProofError::Request(pki) => {
@@ -23,6 +35,11 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
                 }
                 _ => false,
             })
+}
+
+/// Whether a key's text leaves its cause: the hex error it is not.
+fn key_leaves_cause(error: &KeyError) -> bool {
+    matches!(error, KeyError::Hex(_))
 }
 
 #[cfg(test)]

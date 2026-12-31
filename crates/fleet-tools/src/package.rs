@@ -2,7 +2,7 @@
 //! (PKG-signed-packages-and-delivery, OPS-operator-program-fleetctl).
 //!
 //! Package signatures are **raw Ed25519** over a statement of what the artifact is — its Agent
-//! type, its version and its SHA-256 (`fleet_core::package::statement`,
+//! type, its version and its SHA-256 (`fleet_protocol::package::statement`,
 //! PKG-signed-packages-and-delivery) — verified by the Client with the `ring` provider. A signature
 //! therefore holds only for the type and version it was made for. This tool produces exactly that
 //! format — a `keygen`/`sign` counterpart to the Client's verify. `pack` is the same idea one step
@@ -520,7 +520,7 @@ enum ReadBack {
 /// where the key is at fault, which names the setting a Client takes it in, `[packages]
 /// archive_key`.
 fn unpack_error(error: archive::ArchiveError) -> String {
-    use fleet_core::package::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
+    use fleet_core::archive::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     match error {
         archive::ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
         archive::ArchiveError::WrongKey => ARCHIVE_KEY_WRONG.to_string(),
@@ -606,7 +606,8 @@ fn artifact_signatures(
     let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
     let bytes =
         std::fs::read(artifact).map_err(|e| format!("cannot read {}: {e}", artifact.display()))?;
-    let statement = fleet_core::package::statement(agent_type, version, &Sha256::digest(&bytes));
+    let statement =
+        fleet_protocol::package::statement(agent_type, version, &Sha256::digest(&bytes));
     let ml_dsa = ml_dsa
         .map(|key| ml_dsa_sign(&key, &statement))
         .transpose()?;
@@ -737,8 +738,8 @@ pub(crate) fn require_semver(version: &str) -> Result<(), String> {
 }
 
 /// The signature, hex, over the floor statement of `agent_type` at `version`
-/// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version that
-/// is not SemVer is refused before the key is read, as `sign` refuses it
+/// (`fleet_protocol::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version
+/// that is not SemVer is refused before the key is read, as `sign` refuses it
 /// (PKG-versions-high-water-mark-floor §4).
 #[cfg(test)]
 fn floor_signature(key: &Path, agent_type: &str, version: &str) -> Result<String, String> {
@@ -765,7 +766,7 @@ fn floor_signatures(
     }
     let keypair = load_key(key)?;
     let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
-    let statement = fleet_core::package::floor_statement(agent_type, version);
+    let statement = fleet_protocol::package::floor_statement(agent_type, version);
     let ml_dsa = ml_dsa
         .map(|key| ml_dsa_sign(&key, &statement))
         .transpose()?;
@@ -1287,7 +1288,8 @@ mod tests {
         assert_eq!(std::fs::read(&seedfile).expect("read"), seed);
 
         // The signature `sign --ml-dsa-key` makes verifies against the key `keygen` printed.
-        let public = fleet_core::package::pair::MlDsa65Key::from_hex(&printed).expect("public key");
+        let public =
+            fleet_protocol::package::pair::MlDsa65Key::from_hex(&printed).expect("public key");
 
         let (ed25519, ml_dsa) =
             artifact_signatures(&keyfile, Some(&seedfile), "otelcol", "1.0.0", &artifact)
@@ -1298,7 +1300,7 @@ mod tests {
             hex::decode(&ml_dsa).expect("hex"),
         ]
         .concat();
-        let statement = fleet_core::package::statement(
+        let statement = fleet_protocol::package::statement(
             "otelcol",
             "1.0.0",
             &Sha256::digest(b"a-managed-process-binary"),
@@ -1309,7 +1311,7 @@ mod tests {
             .as_ref()
             .to_vec();
         assert_eq!(
-            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
+            fleet_protocol::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
             Ok(())
         );
         let (alone, none) =
@@ -1340,7 +1342,7 @@ mod tests {
             ml_dsa: false,
         })
         .expect("keygen");
-        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+        let public = fleet_protocol::package::pair::MlDsa65Key::from_hex(
             &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
         )
         .expect("public key");
@@ -1384,15 +1386,18 @@ mod tests {
             hex::decode(entry["signature_ml_dsa"].as_str().expect("ml-dsa")).expect("hex"),
         ]
         .concat();
-        let statement =
-            fleet_core::package::statement("otelcol", "1.19.0", &hex::decode(hash).expect("hex"));
+        let statement = fleet_protocol::package::statement(
+            "otelcol",
+            "1.19.0",
+            &hex::decode(hash).expect("hex"),
+        );
         let ed25519_public = load_key(&keyfile)
             .expect("load")
             .public_key()
             .as_ref()
             .to_vec();
         assert_eq!(
-            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
+            fleet_protocol::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
             Ok(())
         );
     }
@@ -1420,7 +1425,7 @@ mod tests {
                 format!("{printed}\n")
             );
         }
-        assert!(fleet_core::package::ml_dsa_public_key(
+        assert!(fleet_protocol::package::ml_dsa_public_key(
             &std::fs::read_to_string(dir.path().join("package-signing-key-ml-dsa.pub"))
                 .expect("read")
         )
@@ -1498,14 +1503,14 @@ mod tests {
         assert!(
             hivevm_pki::read::ed25519_verifies(
                 &public,
-                &fleet_core::package::floor_statement("otelcol", "2.0.0"),
+                &fleet_protocol::package::floor_statement("otelcol", "2.0.0"),
                 &signature,
             ),
             "the floor verifies"
         );
         assert!(!hivevm_pki::read::ed25519_verifies(
             &public,
-            &fleet_core::package::floor_statement("otelcol", "2.0.1"),
+            &fleet_protocol::package::floor_statement("otelcol", "2.0.1"),
             &signature
         ));
 
@@ -1532,7 +1537,7 @@ mod tests {
             ml_dsa: false,
         })
         .expect("keygen");
-        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+        let public = fleet_protocol::package::pair::MlDsa65Key::from_hex(
             &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
         )
         .expect("public key");
@@ -1550,8 +1555,8 @@ mod tests {
         ]
         .concat();
         let verify = |agent_type: &str, version: &str| {
-            fleet_core::package::pair::verify_pair(
-                &fleet_core::package::floor_statement(agent_type, version),
+            fleet_protocol::package::pair::verify_pair(
+                &fleet_protocol::package::floor_statement(agent_type, version),
                 &pair,
                 &ed25519_public,
                 &public,
@@ -1563,8 +1568,8 @@ mod tests {
             "for this version alone"
         );
         assert!(
-            fleet_core::package::pair::verify_pair(
-                &fleet_core::package::statement("otelcol", "2.0.0", &[0; 32]),
+            fleet_protocol::package::pair::verify_pair(
+                &fleet_protocol::package::statement("otelcol", "2.0.0", &[0; 32]),
                 &pair,
                 &ed25519_public,
                 &public,

@@ -1232,7 +1232,9 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "hivevm-pki",
+ "ml-dsa",
  "rcgen",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

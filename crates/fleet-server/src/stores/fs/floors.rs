@@ -75,13 +75,13 @@ impl FloorStore for FsFloorStore {
                 })?;
                 // No write of any release stores another length, and its bytes would otherwise
                 // read as a pair.
-                if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN {
+                if signature.len() != fleet_protocol::package::ED25519_SIGNATURE_LEN {
                     return Err(format!(
                         "cannot parse {}: the signature of {agent_type:?} is {} bytes, not the {} \
                          of an Ed25519 signature",
                         self.path.display(),
                         signature.len(),
-                        fleet_core::package::ED25519_SIGNATURE_LEN
+                        fleet_protocol::package::ED25519_SIGNATURE_LEN
                     ));
                 }
                 let ml_dsa = meta

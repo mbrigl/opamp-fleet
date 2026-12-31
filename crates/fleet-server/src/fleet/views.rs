@@ -798,8 +798,8 @@ mod tests {
             let mut non_identifying = vec![attr("os.type", "linux"), attr("host.arch", "amd64")];
             if hybrid {
                 non_identifying.push(attr(
-                    fleet_core::package::SIGNATURE_ATTRIBUTE,
-                    fleet_core::package::SIGNATURE_HYBRID,
+                    fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+                    fleet_protocol::package::SIGNATURE_HYBRID,
                 ));
             }
             let mut record = record_with(0);

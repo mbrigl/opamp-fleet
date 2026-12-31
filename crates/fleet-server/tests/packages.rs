@@ -2097,8 +2097,9 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
         let response = upload_entry(&server, support::AGENT_TYPE, "1.0.0", platform, bytes).await;
         assert_eq!(response.status(), 200);
     }
-    let statement =
-        |bytes: &[u8]| fleet_core::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes));
+    let statement = |bytes: &[u8]| {
+        fleet_protocol::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes))
+    };
     let good = hex::encode(keypair.sign(&statement(b"linux")));
     // Signed over the other entry's bytes: a real signature, for something else.
     let wrong = hex::encode(keypair.sign(&statement(b"linux")));
@@ -2147,7 +2148,7 @@ async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stor
         .fill(&mut seed)
         .expect("seed");
     let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-    let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+    let public = fleet_protocol::package::pair::MlDsa65Key::from_bytes(
         &ml_dsa.expanded_key().verifying_key().encode(),
     )
     .expect("public key");
@@ -2191,7 +2192,7 @@ async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stor
     }
     let ml_dsa_sign = |bytes: &[u8]| {
         let statement =
-            fleet_core::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes));
+            fleet_protocol::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes));
         hex::encode(
             ml_dsa
                 .expanded_key()
@@ -3788,7 +3789,9 @@ async fn a_floor_is_put_listed_raised_never_lowered_and_deleted() {
         .to_vec();
     let sign = |agent_type: &str, version: &str| {
         keypair
-            .sign(&fleet_core::package::floor_statement(agent_type, version))
+            .sign(&fleet_protocol::package::floor_statement(
+                agent_type, version,
+            ))
             .as_ref()
             .to_vec()
     };
@@ -3808,7 +3811,7 @@ async fn a_floor_is_put_listed_raised_never_lowered_and_deleted() {
 
     // A package signature over the same type and version is no floor: reported, not refused.
     let package = keypair
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "promtail", "3.0.0", &[0; 32],
         ))
         .as_ref()

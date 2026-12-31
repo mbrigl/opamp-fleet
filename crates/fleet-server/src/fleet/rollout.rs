@@ -1540,7 +1540,10 @@ mod tests {
         let (state, _, _) = delivering_fleet(dir.path());
         let before = state.deployment_store().expect("deployments").snapshot();
         assert!(matches!(
-            state.uninstall_deployment_package("stable", fleet_core::attributes::CLIENT_AGENT_TYPE),
+            state.uninstall_deployment_package(
+                "stable",
+                fleet_protocol::attributes::CLIENT_AGENT_TYPE
+            ),
             Err(DeploymentError::Invalid(_))
         ));
         assert_eq!(

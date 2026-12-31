@@ -23,7 +23,7 @@ pub(crate) mod uninstall;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use fleet_core::attributes::SUPERVISOR_KIND_PREFIX;
+use fleet_protocol::attributes::SUPERVISOR_KIND_PREFIX;
 use tokio::sync::{mpsc, watch};
 use tracing::{info, warn};
 
@@ -1225,7 +1225,7 @@ mod tests {
                     let description = report.agent_description.as_ref().expect("description");
                     hivevm_opamp::attributes::string_value(
                         &description.non_identifying_attributes,
-                        fleet_core::package::SIGNATURE_ATTRIBUTE,
+                        fleet_protocol::package::SIGNATURE_ATTRIBUTE,
                     )
                     .map(str::to_string)
                 })
@@ -1238,7 +1238,7 @@ mod tests {
         assert_eq!(both.len(), 2, "the Client's own Agent and the Supervisor's");
         assert!(
             both.iter()
-                .all(|value| value.as_deref() == Some(fleet_core::package::SIGNATURE_HYBRID)),
+                .all(|value| value.as_deref() == Some(fleet_protocol::package::SIGNATURE_HYBRID)),
             "{both:?}"
         );
 

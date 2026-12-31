@@ -176,7 +176,7 @@ async fn a_package_rollout_reaches_a_polling_client() {
     let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
     let public_key_hex = hex::encode(keypair.public_key().as_ref());
     let signature = keypair
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "managed-agent",
             "2.0.0",
             &<sha2::Sha256 as sha2::Digest>::digest(&artifact),

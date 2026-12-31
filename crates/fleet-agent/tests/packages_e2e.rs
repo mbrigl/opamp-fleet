@@ -115,7 +115,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
     let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
     let public_key_hex = hex::encode(keypair.public_key().as_ref());
     let signature = keypair
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "managed-agent",
             "2.0.0",
             &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
@@ -236,7 +236,7 @@ async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both()
     let mut seed = [0u8; 32];
     ring::rand::SecureRandom::fill(&rng, &mut seed).expect("seed");
     let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-    let statement = fleet_core::package::statement(
+    let statement = fleet_protocol::package::statement(
         "managed-agent",
         "2.0.0",
         &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
@@ -324,9 +324,9 @@ async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both()
     assert_eq!(
         agent
             .non_identifying_attributes
-            .get(fleet_core::package::SIGNATURE_ATTRIBUTE)
+            .get(fleet_protocol::package::SIGNATURE_ATTRIBUTE)
             .map(String::as_str),
-        Some(fleet_core::package::SIGNATURE_HYBRID),
+        Some(fleet_protocol::package::SIGNATURE_HYBRID),
         "the Agent says it requires both signatures"
     );
     assert!(marker.exists(), "the swapped binary ran");
@@ -352,7 +352,7 @@ async fn a_package_that_fails_the_configured_version_check_is_refused() {
     let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
     let public_key_hex = hex::encode(keypair.public_key().as_ref());
     let signature = keypair
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "managed-agent",
             "2.0.0",
             &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
@@ -464,7 +464,7 @@ async fn a_signed_package_below_the_floor_the_server_serves_is_refused() {
     let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
     let public_key_hex = hex::encode(keypair.public_key().as_ref());
     let signature = keypair
-        .sign(&fleet_core::package::statement(
+        .sign(&fleet_protocol::package::statement(
             "managed-agent",
             "2.0.0",
             &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
@@ -472,7 +472,7 @@ async fn a_signed_package_below_the_floor_the_server_serves_is_refused() {
         .as_ref()
         .to_vec();
     let floor = keypair
-        .sign(&fleet_core::package::floor_statement(
+        .sign(&fleet_protocol::package::floor_statement(
             "managed-agent",
             "3.0.0",
         ))

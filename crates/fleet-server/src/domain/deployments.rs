@@ -473,7 +473,7 @@ impl DeploymentStore {
     ) -> Result<Deployment, DeploymentError> {
         crate::domain::packages::validate_identity_token(agent_type, "agent type")
             .map_err(DeploymentError::Invalid)?;
-        if agent_type == fleet_core::attributes::CLIENT_AGENT_TYPE {
+        if agent_type == fleet_protocol::attributes::CLIENT_AGENT_TYPE {
             return Err(DeploymentError::Invalid(format!(
                 "the Client's own agent type {agent_type:?} is never uninstalled"
             )));
