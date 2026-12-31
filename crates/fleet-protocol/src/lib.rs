@@ -14,6 +14,10 @@
 //! - `package` — what a package signature and a floor signature cover, and `package::pair`, the
 //!   check of a signature pair.
 //! - `attributes` — this project's own attribute keys, `supervisor.*`, and the Client's Agent type.
+//! - `pkcs12` — the bootstrap file, its name, bounds and password, sealed and opened by
+//!   `pkcs12::file`; `identity` — the bootstrap identity as PEM, opened from a file by
+//!   `identity::pkcs12`.
+//! - `naming` — what a certificate is called: the bounds of its names and a leaf's common name.
 //!
 //! Each body and file comes with a fixed example under `examples/`, the bytes an end sends or
 //! writes, which a program in another language can read.
@@ -30,7 +34,12 @@ pub mod download;
 pub mod enrolment_token;
 pub mod floors;
 pub mod host;
+pub mod identity;
+pub mod naming;
 pub mod package;
+pub mod pkcs12;
 pub mod renewal;
 pub mod revocation_list;
 pub mod signing_file;
+#[cfg(test)]
+mod test_support;

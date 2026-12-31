@@ -5,15 +5,14 @@
 //! `openssl pkcs12 -export -iter 1000 -maciter -macalg sha256`, the second with
 //! `openssl pkcs12 -export -legacy`.
 
-use fleet_core::pkcs12::file::open;
-use hivevm_pki::pkcs12::OpenError;
+use fleet_protocol::pkcs12::file::{open, OpenError};
 
 const PASSWORD: &str = "fuzzing password";
 
 /// Verifies: SEC-enrolment-bootstrap-or-token
 #[test]
 fn a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused() {
-    let current = include_bytes!("data/openssl-3-bootstrap.p12");
+    let current = include_bytes!("../examples/bootstrap-openssl-3.p12");
     let opened = open(current, PASSWORD).expect("OpenSSL 3's defaults open");
     let (_, certificate) =
         x509_parser::parse_x509_certificate(&opened.certificate_der).expect("a certificate");
@@ -26,7 +25,7 @@ fn a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused() {
         Err(OpenError::WrongPassword)
     ));
 
-    let legacy = include_bytes!("data/openssl-3-legacy-bootstrap.p12");
+    let legacy = include_bytes!("../examples/bootstrap-openssl-3-legacy.p12");
     assert!(
         matches!(open(legacy, PASSWORD), Err(OpenError::Invalid(_))),
         "RC2 and 3DES are not read"

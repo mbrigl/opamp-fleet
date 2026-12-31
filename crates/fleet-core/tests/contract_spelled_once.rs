@@ -473,7 +473,7 @@ fn gone_from_the_core(moved: &[&str]) {
             _ => None,
         })
         .collect();
-    assert!(modules.contains(&"pkcs12".to_string()), "{modules:?}");
+    assert!(modules.contains(&"audit_chain".to_string()), "{modules:?}");
     let still: Vec<_> = modules
         .iter()
         .filter(|m| moved.contains(&m.as_str()))
@@ -515,6 +515,70 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
         "bootstrap_proof",
         "revocation_list",
     ]);
+}
+
+/// The bootstrap file, the bootstrap identity and the names moved to the contract: `fleet-core`
+/// declares no module `pkcs12`, `identity` or `naming`, and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
+    gone_from_the_core(&["pkcs12", "identity", "naming"]);
+}
+
+/// After step 1, `fleet-core` holds what step 2 takes out, and no more: `audit_chain`, `ending`,
+/// `error`, `password`, `pkcs11`, `rate`, `version` with `current` alone, and `archive`, the words
+/// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
+/// module, or a further public function, constant, static or module of `version`, fails here
+/// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
+/// not see.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_core_holds_what_step_two_takes_and_no_more() {
+    let src = crates_dir().join("fleet-core").join("src");
+    let parse = |file: &str| -> syn::File {
+        syn::parse_str(&std::fs::read_to_string(src.join(file)).expect(file)).expect(file)
+    };
+    let modules: Vec<String> = parse("lib.rs")
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Mod(module) => Some(module.ident.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        modules,
+        [
+            "archive",
+            "audit_chain",
+            "ending",
+            "error",
+            "password",
+            "pkcs11",
+            "rate",
+            "version"
+        ]
+    );
+    let public: Vec<String> = parse("version.rs")
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Fn(f) if matches!(f.vis, syn::Visibility::Public(_)) => {
+                Some(f.sig.ident.to_string())
+            }
+            syn::Item::Const(c) if matches!(c.vis, syn::Visibility::Public(_)) => {
+                Some(c.ident.to_string())
+            }
+            syn::Item::Static(s) if matches!(s.vis, syn::Visibility::Public(_)) => {
+                Some(s.ident.to_string())
+            }
+            syn::Item::Mod(m) if matches!(m.vis, syn::Visibility::Public(_)) => {
+                Some(m.ident.to_string())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(public, ["current"]);
 }
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:

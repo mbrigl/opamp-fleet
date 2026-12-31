@@ -36,8 +36,25 @@ no task and reads no clock.
   `opamp-fleet-signing-v2`, and their fields (`FIELDS`, `ENTRY_FIELDS`), read refusing a field it
   does not know (`read`) and written as `opamp-fleetctl` writes them (`write`); what a file must be
   to be signed is the tool's.
+- `pkcs12` — the rule a bootstrap file's password keeps, 8 to 128 characters and no control
+  character (`check_password`, refusing with `PasswordError`); `pkcs12::file` seals a certificate
+  and its key in a PKCS#12 file, PBES2 with AES-256 and a SHA-256 MAC (`seal`), and opens one
+  within 64 KiB to the key in a buffer wiped on drop (`open`).
+- `identity` — a bootstrap identity as PEM (`BootstrapIdentity`); `identity::pkcs12::open` opens a
+  `bootstrap.p12` to it, telling a wrong password apart (`OpenError`).
+- `naming` — what a certificate is called: the bounds of a common name, an organisation and a
+  product (`check_product`, `check_organization`, refusing with `NameError`), the default product
+  `OpAMP Fleet`, and the name of a leaf from its CA's, ` CA` turned into ` Certificate`
+  (`leaf_common_name`).
 
 ## Fixed examples
+
+Each item of the contract has fixed examples under `examples/`, and a test of this crate reads
+each: `tests/examples.rs` fails when an item has none, when no test names one, or when a file
+there belongs to no item. An end in another language tests against the same files. It reads each
+body or file and expects what is listed below. It writes the same values and compares them with
+the file byte for byte. For a signature, it verifies the given signature over the given statement
+with the public key in the example.
 
 `examples/` holds each body as an end sends it, byte for byte with no newline after it, and each
 file as an end writes it, for a program in any language to read. The signatures of the floors and
@@ -74,7 +91,18 @@ of the signing files are bytes made for the example, of no key.
   the examples are made with;
 - `package-signature.hex` and `floor-signature.hex` — the Ed25519 signature over each statement;
 - `package-signature-pair.hex` and `floor-signature-pair.hex` — the pair over each, the Ed25519
-  signature and then the ML-DSA-65 one.
+  signature and then the ML-DSA-65 one;
+- `client-attributes.txt` and `managed-attributes.txt` — what a Client's own Agent and the Agent of
+  a Managed Process report under this project's keys, one `key=value` per line: the Agent type as
+  `service.name`, a kind the build carries, the ask for both signatures, and the version of the
+  Package a Supervisor installed;
+- `bootstrap.p12` and `bootstrap-certificate.pem` — a bootstrap file sealed under the password
+  `the example's password`, and the certificate it holds beside the certificate's key;
+- `bootstrap-openssl-3.p12` and `bootstrap-openssl-3-legacy.p12` — a bootstrap file OpenSSL 3
+  writes by default, which opens, and one it writes with `-legacy`, which is refused, both under
+  the password `fuzzing password`;
+- `ca-common-name.txt` and `leaf-common-name.txt` — the common name of a CA, and the name of the
+  certificates it signs.
 
 A PEM file ends with a newline, as an end writes it. The keys of the PEM files and of the
 signatures were made for the example and kept nowhere, so a request or a signature proves only what

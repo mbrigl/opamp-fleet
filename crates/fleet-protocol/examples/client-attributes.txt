@@ -1,0 +1,3 @@
+service.name=supervisor
+supervisor.kind.collector=true
+opamp_fleet.package.signature=ed25519+ml-dsa-65

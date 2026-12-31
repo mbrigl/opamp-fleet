@@ -4,8 +4,10 @@
 
 use std::error::Error;
 
+use fleet_protocol::identity::pkcs12::OpenError as IdentityOpenError;
 use fleet_protocol::package::pair::DecodeError;
 use fleet_protocol::package::KeyError;
+use fleet_protocol::pkcs12::file::{OpenError, SealError};
 
 /// `error`'s message followed by the causes its libraries leave out of their messages.
 pub fn with_causes(error: &(dyn Error + 'static)) -> String {
@@ -21,6 +23,11 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_archive::ArchiveError>()
         || error.is::<hivevm_archive::pack::PackError>()
         || error.is::<hivevm_transport::response::ReadError>()
+        || error.is::<OpenError>()
+        || error.is::<IdentityOpenError>()
+        || error
+            .downcast_ref::<SealError>()
+            .is_some_and(|SealError::Pki(pki)| fleet_core::error::pki_leaves_cause(pki))
         || error
             .downcast_ref::<KeyError>()
             .is_some_and(key_leaves_cause)

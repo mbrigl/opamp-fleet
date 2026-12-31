@@ -52,7 +52,7 @@ pub const VERIFICATION_KEY_ML_DSA_FILE: &str = "package-signing-key-ml-dsa.pub";
 
 /// The bootstrap certificate and its key in one password-protected file, which the install looks
 /// for beside its program (SEC-enrolment-bootstrap-or-token §25).
-pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
+pub const BOOTSTRAP_P12_FILE: &str = fleet_protocol::pkcs12::FILE_NAME;
 
 /// The copy of `--proxy-password-file` an install writes beside the configuration, which
 /// `[proxy] password_file` names (CLT-proxy-tunnel-in-fleet-transport §10).
@@ -273,8 +273,8 @@ impl Beside {
                 };
                 // Beside the program or in `--fleet-files`: the administrator's path.
                 let bytes = read_pkcs12(file, &Offered::default(), (roots, &config.state_dir))?;
-                let identity =
-                    fleet_core::identity::pkcs12::open(file, &bytes, password).map_err(|e| {
+                let identity = fleet_protocol::identity::pkcs12::open(file, &bytes, password)
+                    .map_err(|e| {
                         format!(
                             "{}: {} (--bootstrap-password-file)",
                             file.display(),
@@ -440,7 +440,7 @@ pub enum Bootstrap {
     /// A `bootstrap.p12`, opened under its password: the identity is held in memory only.
     Pkcs12 {
         file: PathBuf,
-        identity: fleet_core::identity::BootstrapIdentity,
+        identity: fleet_protocol::identity::BootstrapIdentity,
     },
 }
 
@@ -1559,7 +1559,7 @@ fn ask_bootstrap(
     password: Option<&str>,
     account: (&[&Path], &Path),
 ) -> Result<Bootstrap, String> {
-    use hivevm_pki::pkcs12::OpenError;
+    use fleet_protocol::identity::pkcs12::OpenError;
     let mut cert_default = cert_default;
     loop {
         let cert = ask_path(
@@ -1583,8 +1583,8 @@ fn ask_bootstrap(
             }
         };
         if let Some(password) = password {
-            let identity =
-                fleet_core::identity::pkcs12::open(&cert, &bytes, password).map_err(|e| {
+            let identity = fleet_protocol::identity::pkcs12::open(&cert, &bytes, password)
+                .map_err(|e| {
                     format!(
                         "{}: {} (--bootstrap-password-file)",
                         cert.display(),
@@ -1605,7 +1605,7 @@ fn ask_bootstrap(
                     .interact()
                     .map_err(prompt_failed)?,
             );
-            match fleet_core::identity::pkcs12::open(&cert, &bytes, &typed) {
+            match fleet_protocol::identity::pkcs12::open(&cert, &bytes, &typed) {
                 Ok(identity) => {
                     return Ok(Bootstrap::Pkcs12 {
                         file: cert,
@@ -1616,7 +1616,7 @@ fn ask_bootstrap(
                     println!("that password does not open {}", cert.display());
                 }
                 Err(other) => {
-                    println!("{}", fleet_core::error::pki(&other));
+                    println!("{}", crate::error::with_causes(&other));
                     cert_default = None;
                     break;
                 }
@@ -1626,10 +1626,10 @@ fn ask_bootstrap(
 }
 
 /// The bootstrap PKCS#12 file at `path`, read by a privileged step as
-/// [`hivevm_nofollow::read_privileged`] reads it, at most [`fleet_core::pkcs12::MAX_FILE_BYTES`]
-/// of it, with `account` — the roots and the state directory — as the service's account's
-/// (CLT-service-accounts-sysusers-network §11). Where `path` is one `offered` names, the
-/// questionnaire offered it from a
+/// [`hivevm_nofollow::read_privileged`] reads it, at most
+/// [`fleet_protocol::pkcs12::MAX_FILE_BYTES`] of it, with `account` — the roots and the state
+/// directory — as the service's account's (CLT-service-accounts-sysusers-network §11). Where
+/// `path` is one `offered` names, the questionnaire offered it from a
 /// file the account may write, and a link at its name is refused wherever it lies. Any other path
 /// the administrator gave.
 ///
@@ -1645,7 +1645,7 @@ fn read_pkcs12(
         roots,
         Some(state_dir),
         offered.naming(path),
-        fleet_core::pkcs12::MAX_FILE_BYTES,
+        fleet_protocol::pkcs12::MAX_FILE_BYTES,
     )
     .map_err(|e| e.to_string())
 }
@@ -2906,8 +2906,9 @@ mod tests {
             .expect("params")
             .self_signed(&key)
             .expect("cert");
-        let file = fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), P12_PASSWORD)
-            .expect("sealed");
+        let file =
+            fleet_protocol::pkcs12::file::seal(cert.der(), &key.serialize_der(), P12_PASSWORD)
+                .expect("sealed");
         std::fs::write(dir.join(BOOTSTRAP_P12_FILE), file).expect("write");
         cert.pem()
     }
@@ -2960,12 +2961,12 @@ mod tests {
         let large = dir.path().join("large.p12");
         std::fs::File::create(&large)
             .expect("create")
-            .set_len(fleet_core::pkcs12::MAX_FILE_BYTES + 1)
+            .set_len(fleet_protocol::pkcs12::MAX_FILE_BYTES + 1)
             .expect("size");
         let refused =
             read_pkcs12(&large, &Offered::default(), (&[], &state)).expect_err("over the bound");
         assert!(refused.contains("large.p12"), "{refused}");
-        let bound = fleet_core::pkcs12::MAX_FILE_BYTES.to_string();
+        let bound = fleet_protocol::pkcs12::MAX_FILE_BYTES.to_string();
         assert!(refused.contains(&bound), "{refused}");
 
         let password = dir.path().join("password");

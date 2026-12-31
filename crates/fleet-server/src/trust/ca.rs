@@ -1270,7 +1270,8 @@ impl crate::trust::bootstrap::BootstrapSigner for BootstrapCa {
         // The key leaves only sealed with its certificate (SEC-enrolment-bootstrap-or-token §3);
         // its DER is wiped once it is sealed (SEC-client-secrets-kept-close).
         let key_der = Zeroizing::new(key.serialize_der());
-        let pkcs12 = fleet_core::pkcs12::file::seal(certificate.der(), &key_der, password)?;
+        let pkcs12 = fleet_protocol::pkcs12::file::seal(certificate.der(), &key_der, password)
+            .map_err(|e| crate::trust::error::with_causes(&e))?;
         Ok(Pair {
             serial: facts.id.serial.clone(),
             id: facts.id,
@@ -1418,7 +1419,7 @@ impl rcgen::SigningKey for CaKey {
 /// # Errors
 /// Refuses a CA that does not parse, and one whose derived name exceeds 64 characters.
 fn leaf_name(path: &std::path::Path, ca_der: &[u8]) -> Result<String, String> {
-    use fleet_core::naming;
+    use fleet_protocol::naming;
     let (_, cert) = X509Certificate::from_der(ca_der)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let ca_name = cert
@@ -1473,6 +1474,36 @@ mod source;
 
 #[cfg(test)]
 mod tests {
+    /// A CA whose certificates would be named at the bound of a common name is taken, and one past
+    /// it refused in the words of today (OPS-operator-program-fleetctl §19).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_leaf_name_at_its_bound_is_taken_and_one_past_it_refused() {
+        let ca = |name: &str| {
+            let key = rcgen::KeyPair::generate().expect("key");
+            let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+            params
+                .distinguished_name
+                .push(rcgen::DnType::CommonName, name);
+            params.self_signed(&key).expect("ca").der().to_vec()
+        };
+        let path = std::path::Path::new("client-ca.pem");
+        let at = format!("{} CA", "x".repeat(52));
+        assert_eq!(
+            super::leaf_name(path, &ca(&at)).expect("64 characters"),
+            format!("{} Certificate", "x".repeat(52))
+        );
+        let past = format!("{} CA", "x".repeat(53));
+        assert_eq!(
+            super::leaf_name(path, &ca(&past)).expect_err("65 characters"),
+            format!(
+                "client-ca.pem: the certificates of a CA named {past:?} would be named {:?}, \
+                 longer than 64 characters",
+                format!("{} Certificate", "x".repeat(53))
+            )
+        );
+    }
+
     /// The DER of the PEM certificate `pem`.
     fn example_der(pem: &str) -> Vec<u8> {
         hivevm_tls::certificates(pem.as_bytes()).expect("one certificate")[0].to_vec()
@@ -2652,7 +2683,8 @@ mod tests {
             cert.validity().not_after.timestamp() * 1000,
             (now + 86_400_000) as i64
         );
-        let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
+        let opened =
+            fleet_protocol::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
         let key = KeyPair::try_from(opened.private_key_der.as_slice()).expect("key");
         assert_eq!(
             cert.public_key().raw,
@@ -2681,7 +2713,8 @@ mod tests {
                 "twelve chars",
             )
             .expect("signed");
-        let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
+        let opened =
+            fleet_protocol::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
         let key = KeyPair::try_from(opened.private_key_der.as_slice()).expect("key");
         assert_eq!(key.algorithm(), &rcgen::PKCS_ECDSA_P256_SHA256);
     }
@@ -2707,14 +2740,15 @@ mod tests {
                 "twelve chars",
             )
             .expect("signed");
-        let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
+        let opened =
+            fleet_protocol::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
         let der = hivevm_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
         assert_eq!(
             opened.certificate_der,
             der[0].as_ref(),
             "the certificate signed"
         );
-        assert!(fleet_core::pkcs12::file::open(
+        assert!(fleet_protocol::pkcs12::file::open(
             &opened_file_again(&signer, now),
             "wrong password!"
         )
@@ -3252,7 +3286,7 @@ mod tests {
         assert_eq!(leaf.issuer().as_raw(), ca_cert.subject().as_raw());
 
         // The classical construction of the same values under the same common name.
-        let leaf_name = fleet_core::naming::leaf_common_name("Fleet ML-DSA Client CA");
+        let leaf_name = fleet_protocol::naming::leaf_common_name("Fleet ML-DSA Client CA");
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(
             &crate::trust::bootstrap::carried_attributes(&six_values(), &leaf_name),

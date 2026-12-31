@@ -20,9 +20,9 @@ hivevm-opamp = { path = "../crates/hivevm-opamp" }
 hivevm-tls = { path = "../crates/hivevm-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
-fleet-core = { path = "../crates/fleet-core" }
-# The renewal proof of `renewal_proof` and `ml_dsa_renewal_proof`, and the host URI of
-# `ml_dsa_certificate` (DEV-client-server-own-repositories §12).
+# The renewal proof of `renewal_proof` and `ml_dsa_renewal_proof`, the host URI of
+# `ml_dsa_certificate`, and the bootstrap file `pkcs12` opens (DEV-client-server-own-repositories
+# §12).
 fleet-protocol = { path = "../crates/fleet-protocol" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
 # ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of

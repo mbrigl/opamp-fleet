@@ -1206,13 +1206,10 @@ name = "fleet-core"
 version = "0.8.19"
 dependencies = [
  "cryptoki",
- "der 0.8.3",
  "hex",
  "hivevm-pki",
  "hivevm-release",
  "ml-dsa",
- "p12-keystore",
- "pkcs12",
  "proc-macro2",
  "quote",
  "rcgen",
@@ -1230,9 +1227,13 @@ dependencies = [
 name = "fleet-protocol"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
+ "der 0.8.3",
  "hex",
  "hivevm-pki",
  "ml-dsa",
+ "p12-keystore",
+ "pkcs12",
  "rcgen",
  "ring",
  "serde",

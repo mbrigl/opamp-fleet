@@ -23,6 +23,21 @@ pub fn statement(new_key_sha256: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// The fixed enrolment request rests on the fixed hostless certificate, and its key signed the
+    /// request's new key under the bootstrap statement (DEV-client-server-own-repositories §16).
+    /// Verifies: CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_enrolment_request_proves_its_bootstrap_certificate() {
+        assert_eq!(
+            crate::test_support::the_proof_of(
+                include_str!("../examples/bootstrap-request.pem"),
+                crate::csr::Proof::Bootstrap,
+                statement
+            ),
+            crate::test_support::der_of(include_str!("../examples/hostless-certificate.pem"))
+        );
+    }
+
     /// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {

@@ -2546,7 +2546,8 @@ fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     std::fs::create_dir_all(dir).expect("fleet files dir");
     std::fs::write(
         dir.join(fleet_agent::config::init::BOOTSTRAP_P12_FILE),
-        fleet_core::pkcs12::file::seal(&cert, &key.serialize_der(), P12_PASSWORD).expect("seal"),
+        fleet_protocol::pkcs12::file::seal(&cert, &key.serialize_der(), P12_PASSWORD)
+            .expect("seal"),
     )
     .expect("write bootstrap.p12");
     std::fs::copy(

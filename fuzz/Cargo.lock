@@ -980,7 +980,6 @@ name = "fleet-fuzz"
 version = "0.0.0"
 dependencies = [
  "fleet-agent",
- "fleet-core",
  "fleet-protocol",
  "fleet-server",
  "hivevm-archive",

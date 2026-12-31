@@ -53,9 +53,8 @@ fleet-core = { workspace = true, features = ["pkcs11"] }
 # make the ML-DSA-65 package key from its seed and sign with it, hedged, through
 # `hivevm_pki::ml_dsa` (SEC-post-quantum-hybrid §19), and the ML-DSA-65 CAs and certificates of
 # `pki` are built on its subject and name types and written as its PEM
-# (SEC-post-quantum-hybrid §32). With `pkcs12`, the reason a bootstrap file does not open is told
-# apart.
-hivevm-pki = { workspace = true, features = ["issue", "pkcs12"] }
+# (SEC-post-quantum-hybrid §32).
+hivevm-pki = { workspace = true, features = ["issue"] }
 # PKG-signed-packages-and-delivery: the gzip/tar pair for the tree `opamp-fleetctl package fetch`
 # repacks; `pack` writes its containers through `hivevm-archive`'s `pack`.
 flate2.workspace = true

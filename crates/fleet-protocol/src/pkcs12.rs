@@ -35,19 +35,28 @@ pub const ITERATIONS: u32 = 600_000;
 /// The friendly name and local key id the key and its certificate share inside the file.
 pub const ALIAS: &str = "bootstrap";
 
+/// Why a password is not one the Server takes (DEV-client-server-own-repositories §11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PasswordError {
+    /// Fewer than [`MIN_PASSWORD_CHARS`] or more than [`MAX_PASSWORD_CHARS`] characters.
+    #[error("password must be {MIN_PASSWORD_CHARS} to {MAX_PASSWORD_CHARS} characters")]
+    Length,
+    /// A control character.
+    #[error("password must not carry a control character")]
+    Control,
+}
+
 /// Whether `password` is one the Server takes: 8 to 128 characters without a control character.
 ///
 /// # Errors
-/// Returns the `400` text naming the rule it breaks.
-pub fn check_password(password: &str) -> Result<(), String> {
+/// Returns the rule it breaks, whose words are the `400` text.
+pub fn check_password(password: &str) -> Result<(), PasswordError> {
     let chars = password.chars().count();
     if !(MIN_PASSWORD_CHARS..=MAX_PASSWORD_CHARS).contains(&chars) {
-        return Err(format!(
-            "password must be {MIN_PASSWORD_CHARS} to {MAX_PASSWORD_CHARS} characters"
-        ));
+        return Err(PasswordError::Length);
     }
     if password.chars().any(char::is_control) {
-        return Err("password must not carry a control character".to_string());
+        return Err(PasswordError::Control);
     }
     Ok(())
 }
@@ -62,7 +71,7 @@ mod tests {
         let too_short = "seven c";
         assert_eq!(too_short.chars().count(), 7);
         assert_eq!(
-            check_password(too_short),
+            check_password(too_short).map_err(|e| e.to_string()),
             Err("password must be 8 to 128 characters".to_string())
         );
         assert!(check_password("eight ch").is_ok());
@@ -71,11 +80,11 @@ mod tests {
             "characters, not bytes"
         );
         assert_eq!(
-            check_password(&"a".repeat(129)),
+            check_password(&"a".repeat(129)).map_err(|e| e.to_string()),
             Err("password must be 8 to 128 characters".to_string())
         );
         assert_eq!(
-            check_password("eight\tch"),
+            check_password("eight\tch").map_err(|e| e.to_string()),
             Err("password must not carry a control character".to_string())
         );
     }

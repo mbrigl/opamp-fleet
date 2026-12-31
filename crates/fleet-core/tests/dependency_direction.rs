@@ -232,6 +232,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("floors", Core),
             // The URI that names a host, and the host one that names none is taken for.
             ("host", Core),
+            // A bootstrap identity as PEM: a value a core module of the Client names.
+            ("identity", Core),
+            // A bootstrap identity opened through `pkcs12::file`. Spelled in two pieces, as
+            // `host::read` is.
+            (concat!("identity", "::pkcs12"), Adapter),
+            // What a certificate is called.
+            ("naming", Core),
+            // Test-only: how the tests read a fixed certificate and a request's proof.
+            ("test_support", Adapter),
             // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
             // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
             // old `host::read`.
@@ -241,6 +250,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The check of a package signature pair, through `hivevm-pki`
             // (SEC-post-quantum-hybrid). Spelled in two pieces, as `host::read` is.
             (concat!("package", "::pair"), Adapter),
+            // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its
+            // sealing and opening through `hivevm-pki`'s codec, spelled in two pieces.
+            ("pkcs12", Core),
+            (concat!("pkcs12", "::file"), Adapter),
             // The proof of a renewal: its prefix, statement and content.
             ("renewal", Core),
             // The path of the Gateways' revocation list and its body, which the Server writes and
@@ -262,15 +275,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("error", Adapter),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
-            // A bootstrap identity as PEM: a value a core module of the Client names.
-            ("identity", Core),
-            // A bootstrap identity opened through `pkcs12::file`.
-            ("identity::pkcs12", Adapter),
-            ("naming", Core),
-            // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its
-            // binding to `p12-keystore`.
-            ("pkcs12", Core),
-            ("pkcs12::file", Adapter),
             // What the Server and the operator program do alike on a PKCS#11 token, with
             // `cryptoki` (SEC-admission-bootstrap-ca-optional).
             ("pkcs11", Adapter),
@@ -1489,6 +1493,11 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
         "fleet-server",
         "test_support",
         "fixtures the Server's tests share; built for tests alone",
+    ),
+    (
+        "fleet-protocol",
+        "test_support",
+        "what the tests of the contract read its fixed examples with; built for tests alone",
     ),
     (
         "fleet-server-ha",

@@ -55,6 +55,27 @@ pub fn decode(content: &[u8]) -> Option<(&[u8], &[u8])> {
 mod tests {
     use super::*;
 
+    /// Each fixed renewal request rests on its certificate, and its key signed the request's new
+    /// key: the Ed25519-or-ECDSA one on `host-certificate.pem`, the ML-DSA-65 one on its own
+    /// certificate (DEV-client-server-own-repositories §16).
+    /// Verifies: CLT-modes-and-gateway-bounds, SEC-post-quantum-hybrid
+    #[test]
+    fn each_fixed_renewal_request_proves_its_certificate() {
+        assert_eq!(
+            crate::test_support::the_proof_of(
+                include_str!("../examples/renewal-request.pem"),
+                crate::csr::Proof::Renewal,
+                statement
+            ),
+            crate::test_support::der_of(include_str!("../examples/host-certificate.pem"))
+        );
+        crate::test_support::the_proof_of(
+            include_str!("../examples/ml-dsa-renewal-request.pem"),
+            crate::csr::Proof::Renewal,
+            statement,
+        );
+    }
+
     /// Verifies: SEC-admission-bootstrap-ca-optional, CLT-modes-and-gateway-bounds
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {

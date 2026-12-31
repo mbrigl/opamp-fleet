@@ -584,7 +584,7 @@ async fn bootstrap_key(served: &Served, operator_client: &reqwest::Client, seria
         .bytes()
         .await
         .expect("body");
-    let opened = fleet_core::pkcs12::file::open(&file, BOOTSTRAP_PASSWORD).expect("opens");
+    let opened = fleet_protocol::pkcs12::file::open(&file, BOOTSTRAP_PASSWORD).expect("opens");
     KeyPair::try_from(opened.private_key_der.as_slice())
         .expect("key")
         .serialize_pem()
@@ -5410,7 +5410,7 @@ async fn a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_r
         );
         file = response.bytes().await.expect("body").to_vec();
     }
-    let opened = fleet_core::pkcs12::file::open(&file, PASSWORD).expect("opens");
+    let opened = fleet_protocol::pkcs12::file::open(&file, PASSWORD).expect("opens");
     assert_eq!(
         opened.certificate_der,
         hivevm_tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref(),
@@ -5574,7 +5574,7 @@ async fn a_revoked_bootstrap_certificate_is_deleted_from_the_list_and_stays_refu
         .expect("body")
         .to_vec();
     let opened =
-        fleet_core::pkcs12::file::open(&file, "a password of the operator").expect("opens");
+        fleet_protocol::pkcs12::file::open(&file, "a password of the operator").expect("opens");
     let key = KeyPair::try_from(opened.private_key_der.as_slice())
         .expect("key")
         .serialize_pem();

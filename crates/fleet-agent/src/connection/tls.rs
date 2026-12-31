@@ -272,7 +272,7 @@ mod tests {
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled() {
-        use hivevm_pki::pkcs12::OpenError;
+        use fleet_protocol::identity::pkcs12::OpenError;
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
         let cert = rcgen::CertificateParams::new(vec!["bootstrap".to_string()])
@@ -282,17 +282,17 @@ mod tests {
         let p12 = dir.path().join("bootstrap.p12");
         std::fs::write(
             &p12,
-            fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), "twelve chars")
+            fleet_protocol::pkcs12::file::seal(cert.der(), &key.serialize_der(), "twelve chars")
                 .expect("sealed"),
         )
         .expect("write");
         let bytes = std::fs::read(&p12).expect("read");
         assert!(matches!(
-            fleet_core::identity::pkcs12::open(&p12, &bytes, "not the password"),
+            fleet_protocol::identity::pkcs12::open(&p12, &bytes, "not the password"),
             Err(OpenError::WrongPassword)
         ));
         let identity =
-            fleet_core::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
+            fleet_protocol::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(
             hivevm_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
             cert.der().as_ref()
@@ -337,7 +337,7 @@ mod tests {
     /// Verifies: SEC-client-secrets-kept-close
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
-        use fleet_core::identity::BootstrapIdentity;
+        use fleet_protocol::identity::BootstrapIdentity;
         fn bootstrap_key(identity: BootstrapIdentity) -> Zeroizing<Vec<u8>> {
             identity.key_pem
         }
@@ -380,7 +380,7 @@ mod tests {
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;
-        use fleet_core::identity::BootstrapIdentity;
+        use fleet_protocol::identity::BootstrapIdentity;
         fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
             config.bootstrap_identity.map(|identity| identity.key_pem)
         }

@@ -27,3 +27,37 @@ pub struct Entry {
     /// The serial, in lowercase hex without leading zeros.
     pub serial: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fixed list names both fixed certificates by their issuer and serial, and the list of a
+    /// later release reads as the same (DEV-client-server-own-repositories §15 and §16).
+    /// Verifies: CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_list_names_both_fixed_certificates() {
+        let names: Vec<(String, String)> = [
+            include_str!("../examples/host-certificate.pem"),
+            include_str!("../examples/hostless-certificate.pem"),
+        ]
+        .into_iter()
+        .map(|pem| {
+            let der = crate::test_support::der_of(pem);
+            hivevm_pki::read::id(&hivevm_pki::read::certificate(&der).expect("parses"))
+        })
+        .collect();
+        for text in [
+            include_str!("../examples/revocation-list.json"),
+            include_str!("../examples/revocation-list-of-a-later-release.json"),
+        ] {
+            let body: ListBody = serde_json::from_str(text).expect("a list");
+            let listed: Vec<(String, String)> = body
+                .certificates
+                .into_iter()
+                .map(|entry| (entry.issuer, entry.serial))
+                .collect();
+            assert_eq!(listed, names);
+        }
+    }
+}

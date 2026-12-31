@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
-use fleet_core::naming;
+use fleet_protocol::naming;
 // The serial and the start every certificate gets, as the client CA's
 // (OPS-operator-program-fleetctl §5).
 use hivevm_nofollow::{create_private_dir, Existing};
@@ -1338,15 +1338,15 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
         &[],
         None,
         hivevm_nofollow::Named::ByAdministrator,
-        fleet_core::pkcs12::MAX_FILE_BYTES,
+        fleet_protocol::pkcs12::MAX_FILE_BYTES,
     )
     .map_err(|e| e.to_string())?;
     let identity =
-        fleet_core::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
-            hivevm_pki::pkcs12::OpenError::WrongPassword => {
+        fleet_protocol::identity::pkcs12::open(file, &bytes, password).map_err(|e| match e {
+            fleet_protocol::identity::pkcs12::OpenError::WrongPassword => {
                 format!("{}: the password does not open it", file.display())
             }
-            other => fleet_core::error::pki(&other),
+            other => crate::error::with_causes(&other),
         })?;
     write_all(&[Target {
         dir: out.to_path_buf(),
@@ -2284,6 +2284,34 @@ mod tests {
         }
     }
 
+    /// A product and an organization at their bounds are taken, and past them refused in the words
+    /// of today (OPS-operator-program-fleetctl §17 and §18).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_product_and_an_organization_at_their_bounds_are_taken_and_past_them_refused() {
+        assert_eq!(check_product(&"x".repeat(40)), Ok(()));
+        let product = "x".repeat(41);
+        assert_eq!(
+            check_product(&product),
+            Err(format!(
+                "--product {product:?}: letters, digits, space, '.' and '-', 1 to 40 characters, \
+                 no leading or trailing space"
+            ))
+        );
+        let organization = |value: String| Organization {
+            organization: Some(value),
+            organizational_unit: None,
+        };
+        assert_eq!(organization("ü".repeat(64)).check(), Ok(()));
+        let past = "ü".repeat(65);
+        assert_eq!(
+            organization(past.clone()).check(),
+            Err(format!(
+                "--organization {past:?}: 1 to 64 characters without control characters"
+            ))
+        );
+    }
+
     /// A product or an organization outside its grammar is refused, and nothing is written
     /// (OPS-operator-program-fleetctl §17 and §18).
     // Verifies: OPS-operator-program-fleetctl
@@ -2514,7 +2542,7 @@ mod tests {
             .expect("certificate");
         let file = dir.join("bootstrap.p12");
         let sealed =
-            fleet_core::pkcs12::file::seal(certificate.der(), &key.serialize_der(), password)
+            fleet_protocol::pkcs12::file::seal(certificate.der(), &key.serialize_der(), password)
                 .expect("sealed");
         std::fs::write(&file, sealed).expect("written");
         (file, key)
@@ -2568,7 +2596,7 @@ mod tests {
         assert!(p12_extract(&garbage, "four", &out).is_err());
 
         let large = dir.path().join("large.p12");
-        let limit = usize::try_from(fleet_core::pkcs12::MAX_FILE_BYTES).expect("small");
+        let limit = usize::try_from(fleet_protocol::pkcs12::MAX_FILE_BYTES).expect("small");
         std::fs::write(&large, vec![0u8; limit + 1]).expect("written");
         let refused = p12_extract(&large, "four", &out).expect_err("too large");
         assert!(refused.contains("larger than"), "{refused}");
