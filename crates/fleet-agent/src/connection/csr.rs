@@ -417,13 +417,13 @@ fn renewal_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     let old_key = KeyPair::from_pem(std::str::from_utf8(&key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
     let signature = old_key
-        .sign(&fleet_core::renewal::statement(&new_key_sha256))
+        .sign(&fleet_protocol::renewal::statement(&new_key_sha256))
         .ok()?;
     Some(format!(
         "{}{}",
-        fleet_core::renewal::URI_PREFIX,
+        fleet_protocol::renewal::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::renewal::encode(&block.contents, &signature))
+            .encode(fleet_protocol::renewal::encode(&block.contents, &signature))
     ))
 }
 
@@ -449,13 +449,13 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
     let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
     let signature = key
-        .sign(&fleet_core::bootstrap_proof::statement(&new_key_sha256))
+        .sign(&fleet_protocol::bootstrap_proof::statement(&new_key_sha256))
         .ok()?;
     Some(format!(
         "{}{}",
-        fleet_core::bootstrap_proof::URI_PREFIX,
+        fleet_protocol::bootstrap_proof::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
-            fleet_core::bootstrap_proof::encode(leaf.as_ref(), &signature)
+            fleet_protocol::bootstrap_proof::encode(leaf.as_ref(), &signature)
         )
     ))
 }
@@ -773,12 +773,13 @@ mod tests {
         use base64::Engine as _;
         use sha2::{Digest as _, Sha256};
         let der = hivevm_pki::csr::der(csr).expect("one PEM block");
-        let encoded = hivevm_pki::csr::requested_uri(&der, fleet_core::bootstrap_proof::URI_PREFIX)
-            .expect("a request")?;
+        let encoded =
+            hivevm_pki::csr::requested_uri(&der, fleet_protocol::bootstrap_proof::URI_PREFIX)
+                .expect("a request")?;
         let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(encoded)
             .expect("base64url");
-        let (cert, signature) = fleet_core::bootstrap_proof::decode(&content).expect("a proof");
+        let (cert, signature) = fleet_protocol::bootstrap_proof::decode(&content).expect("a proof");
         let (_, request) = <x509_parser::certification_request::X509CertificationRequest as
             x509_parser::prelude::FromDer<'_, _>>::from_der(&der)
         .expect("csr");
@@ -790,7 +791,10 @@ mod tests {
             &ring::signature::ECDSA_P256_SHA256_ASN1,
             parsed.public_key().subject_public_key.data.as_ref(),
         )
-        .verify(&fleet_core::bootstrap_proof::statement(&new_key), signature)
+        .verify(
+            &fleet_protocol::bootstrap_proof::statement(&new_key),
+            signature,
+        )
         .is_ok();
         Some((cert.to_vec(), verifies))
     }
@@ -853,7 +857,7 @@ mod tests {
         assert!(
             hivevm_pki::csr::requested_uri(
                 &hivevm_pki::csr::der(&renewal).expect("one PEM block"),
-                fleet_core::renewal::URI_PREFIX
+                fleet_protocol::renewal::URI_PREFIX
             )
             .expect("a request")
             .is_some(),

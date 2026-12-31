@@ -1163,7 +1163,7 @@ mod tests {
         let before = hivevm_opamp::uid::InstanceUid::from_wire(&digest[..16])
             .expect("16 bytes")
             .to_string();
-        assert_eq!(fleet_core::host::derived(issuer, serial), before);
+        assert_eq!(fleet_protocol::host::derived(issuer, serial), before);
     }
 
     /// The gatewayed case, which is why this exists: the connection is up — it is the Gateway's —

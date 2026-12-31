@@ -36,15 +36,15 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> String {
     let new_key = KeyPair::generate().expect("new key");
     let old_der = der(old_pem);
     let signature = old_key
-        .sign(&fleet_core::renewal::statement(&Sha256::digest(
+        .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
             new_key.subject_public_key_info(),
         )))
         .expect("sign");
     let proof = format!(
         "{}{}",
-        fleet_core::renewal::URI_PREFIX,
+        fleet_protocol::renewal::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::renewal::encode(&old_der, &signature))
+            .encode(fleet_protocol::renewal::encode(&old_der, &signature))
     );
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
     params

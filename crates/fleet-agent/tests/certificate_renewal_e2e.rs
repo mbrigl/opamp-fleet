@@ -62,7 +62,7 @@ fn issued(state_dir: &Path) -> Option<(Vec<u8>, time::OffsetDateTime, Option<Str
         .and_then(|san| {
             san.value.general_names.iter().find_map(|name| match name {
                 x509_parser::extensions::GeneralName::URI(uri) => uri
-                    .strip_prefix(fleet_server::trust::ca::HOST_URI_PREFIX)
+                    .strip_prefix(fleet_protocol::host::HOST_URI_PREFIX)
                     .map(str::to_string),
                 _ => None,
             })

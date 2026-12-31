@@ -48,10 +48,6 @@ fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }
 
-/// Where a Gateway fetches the revoked certificates it refuses
-/// (SEC-admission-bootstrap-ca-optional §34).
-pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
-
 /// The Agent plane's OpAMP endpoint and its two member routes, guarded by admission when
 /// `cases` requires it.
 pub fn router(cases: Arc<AgentCases>) -> Router {
@@ -59,7 +55,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
     let settings = Settings::new(cases.max_message_size());
     let gateways = Router::new()
         .route(
-            GATEWAY_REVOCATIONS_PATH,
+            fleet_protocol::revocation_list::PATH,
             axum::routing::get(gateway_revocations),
         )
         // The floors of each Agent type (PKG-versions-high-water-mark-floor §15), and those that

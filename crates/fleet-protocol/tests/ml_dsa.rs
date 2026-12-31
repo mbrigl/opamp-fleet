@@ -32,7 +32,7 @@ fn client_leaf(key: &MlDsaKey) -> Leaf {
         subject: subject_of("edge-01"),
         names: vec![AltName::Uri(format!(
             "{}edge-01",
-            fleet_core::host::HOST_URI_PREFIX
+            fleet_protocol::host::HOST_URI_PREFIX
         ))],
         key: key.spki().expect("spki"),
         skew: Duration::from_secs(300),
@@ -50,14 +50,15 @@ fn a_renewal_proof_signed_with_ml_dsa_65_holds_and_one_of_another_key_does_not()
     let held = MlDsaKey::generate().expect("key");
     let certificate = authority.issue(client_leaf(&held)).expect("leaf");
     let new_key = MlDsaKey::generate().expect("key").spki().expect("spki");
-    let statement = fleet_core::renewal::statement(&Sha256::digest(&new_key));
-    let proof = fleet_core::renewal::encode(&certificate, &held.sign(&statement).expect("sign"));
-    let (der, signature) = fleet_core::renewal::decode(&proof).expect("decodes");
+    let statement = fleet_protocol::renewal::statement(&Sha256::digest(&new_key));
+    let proof =
+        fleet_protocol::renewal::encode(&certificate, &held.sign(&statement).expect("sign"));
+    let (der, signature) = fleet_protocol::renewal::decode(&proof).expect("decodes");
     let parsed = read::certificate(der).expect("taken");
     read::verify(parsed.public_key(), &statement, signature).expect("holds");
     let other = MlDsaKey::generate().expect("key");
     let forged = other.sign(&statement).expect("sign");
     assert!(read::verify(parsed.public_key(), &statement, &forged).is_err());
-    let another = fleet_core::renewal::statement(&Sha256::digest(b"another key"));
+    let another = fleet_protocol::renewal::statement(&Sha256::digest(b"another key"));
     assert!(read::verify(parsed.public_key(), &another, signature).is_err());
 }

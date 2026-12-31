@@ -153,7 +153,7 @@ impl AppState {
                 // provisioned is marked under that host, while its renewal lands under the derived
                 // one.
                 let named = presented.host.clone().unwrap_or_else(|| {
-                    fleet_core::host::derived(&presented.id.issuer, &presented.id.serial)
+                    fleet_protocol::host::derived(&presented.id.issuer, &presented.id.serial)
                 });
                 let gateway = self.revocations.as_ref().is_some_and(|revocations| {
                     revocations.is_gateway(&host) || revocations.is_gateway(&named)
@@ -205,7 +205,7 @@ impl AppState {
         named: Option<&str>,
         values: &SubjectValues,
     ) -> Result<(String, SubjectValues), Refusal> {
-        let derived = || fleet_core::host::derived(&id.issuer, &id.serial);
+        let derived = || fleet_protocol::host::derived(&id.issuer, &id.serial);
         let Some(revocations) = &self.revocations else {
             return Ok((named.map_or_else(derived, str::to_string), values.clone()));
         };
@@ -1020,17 +1020,19 @@ mod tests {
         let new_key = rcgen::KeyPair::generate().expect("new key");
         let old_der = hivevm_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
-            .sign(&fleet_core::renewal::statement(&Sha256::digest(
+            .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),
             )))
             .expect("sign");
         let proof = format!(
             "{}{}",
-            fleet_core::renewal::URI_PREFIX,
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(fleet_core::renewal::encode(
-                old_der.first().expect("one certificate"),
-                &signature
-            ))
+            fleet_protocol::renewal::URI_PREFIX,
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+                fleet_protocol::renewal::encode(
+                    old_der.first().expect("one certificate"),
+                    &signature
+                )
+            )
         );
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params
@@ -1071,7 +1073,7 @@ mod tests {
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params.serial_number = Some(rcgen::SerialNumber::from(cert.raw_serial().to_vec()));
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_core::host::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_protocol::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -1183,7 +1185,7 @@ mod tests {
         for uid in 2..5u8 {
             let (minted, minted_key) = signed_for(&state, "host-h", &organization("Minted"));
             let derived =
-                fleet_core::host::derived(&minted.facts.id.issuer, &minted.facts.id.serial);
+                fleet_protocol::host::derived(&minted.facts.id.issuer, &minted.facts.id.serial);
             let presented_path = state
                 .renews(ca, &plain_request(), Some(&presented(&minted)))
                 .expect("renews");
@@ -1816,17 +1818,19 @@ mod tests {
         use sha2::{Digest, Sha256};
         let old_der = hivevm_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
-            .sign(&fleet_core::renewal::statement(&Sha256::digest(
+            .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),
             )))
             .expect("sign");
         let proof = format!(
             "{}{}",
-            fleet_core::renewal::URI_PREFIX,
-            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(fleet_core::renewal::encode(
-                old_der.first().expect("one certificate"),
-                &signature
-            ))
+            fleet_protocol::renewal::URI_PREFIX,
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+                fleet_protocol::renewal::encode(
+                    old_der.first().expect("one certificate"),
+                    &signature
+                )
+            )
         );
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params

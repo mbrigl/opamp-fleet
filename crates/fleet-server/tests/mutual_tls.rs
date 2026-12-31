@@ -79,7 +79,7 @@ impl Pki {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_protocol::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -101,7 +101,7 @@ impl Pki {
             params.distinguished_name.push(kind.clone(), *value);
         }
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_protocol::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -2415,15 +2415,15 @@ fn renewal_csr(old_cert: &str, old_key: &str) -> Vec<u8> {
     let new_key = KeyPair::generate().expect("new key");
     let old_der = hivevm_tls::certificates(old_cert.as_bytes()).expect("pem")[0].to_vec();
     let signature = old_key
-        .sign(&fleet_core::renewal::statement(&Sha256::digest(
+        .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
             new_key.subject_public_key_info(),
         )))
         .expect("sign");
     let proof = format!(
         "{}{}",
-        fleet_core::renewal::URI_PREFIX,
+        fleet_protocol::renewal::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::renewal::encode(&old_der, &signature))
+            .encode(fleet_protocol::renewal::encode(&old_der, &signature))
     );
     let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
     params
@@ -2503,7 +2503,7 @@ async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
         )
         .expect("facts")
         .host,
-        Some(fleet_core::host::derived(
+        Some(fleet_protocol::host::derived(
             &cert_id(&member_cert).issuer,
             &cert_id(&member_cert).serial
         )),
@@ -6390,7 +6390,7 @@ fn bootstrap_csr(cert: &str, signing_key: &str, renewal: Option<(&str, &str)>) -
         let uri = format!(
             "{prefix}{}",
             base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .encode(fleet_core::bootstrap_proof::encode(&der, &signature))
+                .encode(fleet_protocol::bootstrap_proof::encode(&der, &signature))
         );
         rcgen::SanType::URI(uri.try_into().expect("uri"))
     };
@@ -6399,15 +6399,15 @@ fn bootstrap_csr(cert: &str, signing_key: &str, renewal: Option<(&str, &str)>) -
         .distinguished_name
         .push(rcgen::DnType::CommonName, "edge-01");
     params.subject_alt_names.push(proof(
-        fleet_core::bootstrap_proof::URI_PREFIX,
-        fleet_core::bootstrap_proof::statement(&new_key_sha256),
+        fleet_protocol::bootstrap_proof::URI_PREFIX,
+        fleet_protocol::bootstrap_proof::statement(&new_key_sha256),
         cert,
         signing_key,
     ));
     if let Some((old_cert, old_key)) = renewal {
         params.subject_alt_names.push(proof(
-            fleet_core::renewal::URI_PREFIX,
-            fleet_core::renewal::statement(&new_key_sha256),
+            fleet_protocol::renewal::URI_PREFIX,
+            fleet_protocol::renewal::statement(&new_key_sha256),
             old_cert,
             old_key,
         ));
@@ -6850,7 +6850,7 @@ async fn a_gateways_own_request_with_both_proofs_stays_on_its_route() {
     .await;
     assert_eq!(
         answered(&reply),
-        Answered::BadRequest(fleet_core::csr::BOTH_PROOFS.to_string())
+        Answered::BadRequest(fleet_protocol::csr::ProofError::BothProofs.to_string())
     );
     // timed: the deadline of the poll for the audit line
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -6866,7 +6866,10 @@ async fn a_gateways_own_request_with_both_proofs_stays_on_its_route() {
         let enrolment = named(&all, "enrolment.refused");
         if !issuance.is_empty() || !enrolment.is_empty() {
             assert!(enrolment.is_empty(), "taken for an enrolment: {all:#?}");
-            assert_eq!(issuance[0]["reason"], fleet_core::csr::BOTH_PROOFS);
+            assert_eq!(
+                issuance[0]["reason"],
+                fleet_protocol::csr::ProofError::BothProofs.to_string()
+            );
             break;
         }
         assert!(

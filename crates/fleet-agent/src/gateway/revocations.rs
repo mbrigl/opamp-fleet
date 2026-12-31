@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use fleet_core::revocation_list::ListBody;
+use fleet_protocol::revocation_list::ListBody;
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -37,9 +37,6 @@ pub const REVOCATION_FIRST_WAIT: Duration = Duration::from_secs(5);
 /// longest serial RFC 5280 allows. This is room for all of them with up to eight client CA
 /// subjects: 900 000 entries, 117 MB.
 const MAX_LIST_BYTES: usize = 128 << 20;
-
-/// Where the Server serves the list, on its Agent plane.
-const PATH: &str = fleet_core::revocation_list::PATH;
 
 /// What the list says about one downstream certificate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,7 +214,8 @@ async fn fetch_within(
     config: &ClientConfig,
     limit: usize,
 ) -> Result<Option<usize>, String> {
-    let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
+    let url =
+        crate::packages::resolve_url(fleet_protocol::revocation_list::PATH, &config.endpoint)?;
     let client = hivevm_transport::client::https::client(
         &crate::connection::tls::client_tls(config)?,
         hivevm_tls::client::Timeouts::Total(Duration::from_secs(30)),
@@ -316,7 +314,7 @@ mod tests {
         let seen: Arc<std::sync::Mutex<Vec<Option<String>>>> = Arc::default();
         let recorder = seen.clone();
         let app = axum::Router::new().route(
-            PATH,
+            fleet_protocol::revocation_list::PATH,
             axum::routing::get(move |headers: axum::http::HeaderMap| {
                 let seen = recorder.clone();
                 async move {
@@ -400,7 +398,7 @@ mod tests {
             ))
         });
         for (how, route) in [("with a length", fixed), ("streamed", streamed)] {
-            let app = axum::Router::new().route(PATH, route);
+            let app = axum::Router::new().route(fleet_protocol::revocation_list::PATH, route);
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .expect("bind");

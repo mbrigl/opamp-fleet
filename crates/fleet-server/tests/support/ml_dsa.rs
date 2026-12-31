@@ -151,14 +151,14 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
     use base64::Engine as _;
     use sha2::{Digest as _, Sha256};
     let key = MlDsaKey::generate().expect("ML-DSA-65 key");
-    let signature = sign(&fleet_core::renewal::statement(&Sha256::digest(
+    let signature = sign(&fleet_protocol::renewal::statement(&Sha256::digest(
         key.spki().expect("spki"),
     )));
     let proof = format!(
         "{}{}",
-        fleet_core::renewal::URI_PREFIX,
+        fleet_protocol::renewal::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::renewal::encode(renewed_der, &signature))
+            .encode(fleet_protocol::renewal::encode(renewed_der, &signature))
     );
     let der = hivevm_pki::ml_dsa::build_request(&key, &subject(&[(CN, "renewal")]), &[proof])
         .expect("request");

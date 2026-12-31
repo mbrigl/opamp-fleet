@@ -969,7 +969,6 @@ dependencies = [
  "hivevm-pki",
  "hivevm-release",
  "rcgen",
- "serde",
  "sha2",
  "time",
  "x509-parser",
@@ -982,6 +981,7 @@ version = "0.0.0"
 dependencies = [
  "fleet-agent",
  "fleet-core",
+ "fleet-protocol",
  "fleet-server",
  "hivevm-archive",
  "hivevm-opamp",
@@ -1005,9 +1005,13 @@ dependencies = [
 name = "fleet-protocol"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "hivevm-pki",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror 2.0.24",
+ "x509-parser",
  "zeroize",
 ]
 

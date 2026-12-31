@@ -15,6 +15,14 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_tls::PemError>()
         || error.is::<hivevm_transport::server::listen::ServerTlsError>()
         || error.is::<hivevm_nofollow::PrivateDirError>()
+        || error
+            .downcast_ref::<fleet_protocol::csr::ProofError>()
+            .is_some_and(|e| match e {
+                fleet_protocol::csr::ProofError::Request(pki) => {
+                    fleet_core::error::pki_leaves_cause(pki)
+                }
+                _ => false,
+            })
 }
 
 #[cfg(test)]

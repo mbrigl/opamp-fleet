@@ -25,3 +25,17 @@ thiserror.workspace = true
 # The buffer an enrolment token is written in, wiped when it is dropped
 # (SEC-client-secrets-kept-close).
 zeroize.workspace = true
+# A certificate signing request's requested URIs, read by the one strict decode both ends share
+# (DEV-client-server-own-repositories §8): the proofs a request carries.
+hivevm-pki.workspace = true
+# The host a certificate names, read from its SAN URIs (`host::read`).
+x509-parser.workspace = true
+# The host a certificate that names none is taken for: the SHA-256 of its issuer and serial.
+sha2.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+# The tests build requests and certificates with `rcgen`, and issue and sign with ML-DSA-65 through
+# `hivevm-pki`'s `issue` (SEC-post-quantum-hybrid §6).
+rcgen.workspace = true
+hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }

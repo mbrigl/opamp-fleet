@@ -39,6 +39,30 @@ const SPELLED_BY_THE_CONTRACT: &[(&[&str], &str)] = &[
     ),
     (&["/api/v1/packages/", "/file"], "the download route"),
     (&["ofe1"], "the prefix of an enrolment token"),
+    (
+        &["urn:opamp-fleet:host:"],
+        "the URI prefix of a certificate's host",
+    ),
+    (
+        &["urn:opamp-fleet:renewal:v1:"],
+        "the URI prefix of a renewal proof",
+    ),
+    (
+        &["urn:opamp-fleet:bootstrap:v1:"],
+        "the URI prefix of a bootstrap proof",
+    ),
+    (
+        &["opamp-fleet-renewal-v1"],
+        "the label of a renewal proof's statement",
+    ),
+    (
+        &["opamp-fleet-bootstrap-v1"],
+        "the label of a bootstrap proof's statement",
+    ),
+    (
+        &["/v1/gateway/revocations"],
+        "the path of the Gateways' revocation list",
+    ),
 ];
 
 /// The texts that show a person the form of a part and may spell it, by the file under `crates/`
@@ -67,11 +91,16 @@ fn in_a_word(c: char) -> bool {
 }
 
 /// Whether `value` holds the `pieces` in their order as a word: neither before the first nor
-/// after the last a character that is part of a path's segment.
+/// after the last a character that is part of a path's segment. A spelling whose last character is
+/// none, as `urn:opamp-fleet:host:`, may stand before anything.
 fn spells(value: &str, pieces: &[&str]) -> bool {
     fn rest(value: &str, from: usize, pieces: &[&str]) -> bool {
         let Some((piece, others)) = pieces.split_first() else {
-            return value[from..].chars().next().is_none_or(|c| !in_a_word(c));
+            // A spelling that ends in no word's character, as a URI's prefix before its value,
+            // ends where it ends.
+            let last = value[..from].chars().next_back();
+            return last.is_none_or(|c| !in_a_word(c))
+                || value[from..].chars().next().is_none_or(|c| !in_a_word(c));
         };
         // The hole holds no whitespace, so two paths of one text are not one part.
         value[from..]
@@ -266,6 +295,8 @@ const G: &str = "/api/v1/packages/{agent_type}/{version}/files";
 fn h() { let _ = format!("/api/v1/packages/{}/{}/file?os={}", t, v, o); }
 const I: &str = "ofe1.aWQ.c2VjcmV0";
 const J: &str = "ofe10";
+fn k() { let _ = format!("urn:opamp-fleet:host:{host}"); }
+const L: &str = "urn:opamp-fleet:hostile";
 const K: &str = "/api/v1/packages/ x\n see <dir>/file";
 "#,
     )
@@ -284,6 +315,7 @@ const K: &str = "/api/v1/packages/ x\n see <dir>/file";
             "12: /api/v1/packages/…/file, the download route",
             "15: /api/v1/packages/…/file, the download route",
             "16: ofe1, the prefix of an enrolment token",
+            "18: urn:opamp-fleet:host:, the URI prefix of a certificate's host",
         ]
     );
 }
@@ -319,4 +351,58 @@ fn the_download_range_is_gone_from_the_core() {
         })
         .collect();
     assert!(moved.is_empty(), "the core still names {moved:?}");
+}
+
+/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
+/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and names no
+/// `fleet-protocol` to re-export them from (the crate edges of `dependency_direction.rs`).
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
+    let src = crates_dir().join("fleet-core").join("src");
+    let lib: syn::File = syn::parse_str(&std::fs::read_to_string(src.join("lib.rs")).expect("lib"))
+        .expect("lib.rs parses");
+    let modules: Vec<String> = lib
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Mod(module) => Some(module.ident.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert!(modules.contains(&"package".to_string()), "{modules:?}");
+    let moved = [
+        "host",
+        "csr",
+        "renewal",
+        "bootstrap_proof",
+        "revocation_list",
+    ];
+    let still: Vec<_> = modules
+        .iter()
+        .filter(|m| moved.contains(&m.as_str()))
+        .collect();
+    assert!(still.is_empty(), "the core still declares {still:?}");
+    for module in moved {
+        assert!(
+            !src.join(format!("{module}.rs")).exists() && !src.join(module).exists(),
+            "{module} is still a file of the core"
+        );
+    }
+    let mut names = Vec::new();
+    for (_, code) in source::production_files(&src) {
+        let mut stack = vec![code.to_token_stream()];
+        while let Some(tokens) = stack.pop() {
+            for tree in tokens {
+                match tree {
+                    TokenTree::Group(group) => stack.push(group.stream()),
+                    TokenTree::Ident(ident) if ident == "fleet_protocol" => {
+                        names.push(ident.to_string())
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(names.is_empty(), "the core names fleet_protocol");
 }

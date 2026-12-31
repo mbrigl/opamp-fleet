@@ -24,15 +24,11 @@ hivevm-release = { workspace = true, features = ["build"] }
 # the bootstrap certificate's PKCS#12 file under this crate's rules
 # (DEV-client-server-own-repositories §4, SEC-enrolment-bootstrap-or-token).
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
-# The shape of the Gateways' revocation list, which the Server writes and a Gateway reads; already
-# linked by both ends.
-serde.workspace = true
-# `rcgen` and `x509-parser` read a certificate's host and its end for `pki status` and the running
-# Server (`host::read`, `ending::read`).
+# `rcgen` and `x509-parser` read a certificate's end for `pki status` and the running Server
+# (`ending::read`).
 rcgen.workspace = true
 x509-parser = { workspace = true, features = ["verify"] }
-# The host a certificate that names none is taken for, on the Server and on a Gateway alike
-# (CLT-modes-and-gateway-bounds): the SHA-256 of its issuer and serial.
+# The link of an audit record's hash chain: the SHA-256 of a line, in hex (`audit_chain`).
 sha2.workspace = true
 hex.workspace = true
 # `time`, the date type rcgen speaks, which `ending::read` gives a certificate's end in — already

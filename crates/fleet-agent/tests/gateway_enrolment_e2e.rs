@@ -348,15 +348,15 @@ fn bootstrap_csr(cert: &str, key: &str) -> Vec<u8> {
     let der = hivevm_tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
     let signature = KeyPair::from_pem(key)
         .expect("key")
-        .sign(&fleet_core::bootstrap_proof::statement(&Sha256::digest(
-            new_key.subject_public_key_info(),
-        )))
+        .sign(&fleet_protocol::bootstrap_proof::statement(
+            &Sha256::digest(new_key.subject_public_key_info()),
+        ))
         .expect("sign");
     let uri = format!(
         "{}{}",
-        fleet_core::bootstrap_proof::URI_PREFIX,
+        fleet_protocol::bootstrap_proof::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::bootstrap_proof::encode(&der, &signature))
+            .encode(fleet_protocol::bootstrap_proof::encode(&der, &signature))
     );
     let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
     params

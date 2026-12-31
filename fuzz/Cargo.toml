@@ -21,11 +21,14 @@ hivevm-tls = { path = "../crates/hivevm-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
 fleet-core = { path = "../crates/fleet-core" }
+# The renewal proof of `renewal_proof` and `ml_dsa_renewal_proof`, and the host URI of
+# `ml_dsa_certificate` (DEV-client-server-own-repositories §12).
+fleet-protocol = { path = "../crates/fleet-protocol" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
 # ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
 # `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
-# against (SEC-post-quantum-hybrid §32, DEV-client-server-own-repositories §7). `fleet-core` reads
-# the renewal proofs through this crate and has no `post-quantum` feature of its own
+# against (SEC-post-quantum-hybrid §32, DEV-client-server-own-repositories §7). `fleet-protocol`
+# reads the renewal proofs through this crate and has no `post-quantum` feature of its own
 # (SEC-post-quantum-hybrid §2).
 hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }
 hivevm-archive = { path = "../crates/hivevm-archive" }

@@ -10,7 +10,8 @@
 //! CA is a renewal and is signed at once; a CSR on an enrolment connection waits until an operator
 //! approves it ([`crate::trust::enrolment`], SEC-admission-bootstrap-ca-optional).
 
-use fleet_core::csr::Proof;
+use fleet_protocol::csr::Proof;
+use fleet_protocol::host::HOST_URI_PREFIX;
 use hivevm_pki::issue::{self, Role, CLOCK_SKEW};
 use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, SanType};
 use x509_parser::prelude::{FromDer, X509Certificate};
@@ -20,8 +21,6 @@ pub use crate::trust::pkcs11::UseCase;
 use crate::trust::revocation::{CertId, Facts, Signed, SubjectValues};
 use crate::trust::sections::ClientCaConfig;
 use crate::trust::signing::KeyKind;
-
-pub use fleet_core::host::HOST_URI_PREFIX;
 
 /// The issuing authority, loaded once at startup. Holding it parsed is what makes `AppState`'s
 /// capability honest: `AcceptsConnectionSettingsRequest` is declared only while this exists.
@@ -497,15 +496,17 @@ impl ClientCa {
         // (CLT-modes-and-gateway-bounds §18), and so does the key `sign` certifies.
         let (csr_der, _) = read_request(csr_pem, self.ml_dsa_65)?;
         // Neither proof stands beside the other (CLT-modes-and-gateway-bounds §21).
-        let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Renewal)? else {
+        let Some(encoded) = fleet_protocol::csr::proof(&csr_der, Proof::Renewal)
+            .map_err(|e| crate::trust::error::with_causes(&e))?
+        else {
             return Ok(None);
         };
         let refused = |why: &str| format!("the renewal proof does not hold: {why}");
         let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(encoded)
             .map_err(|_| refused("it is not base64url"))?;
-        let (old_der, signature) =
-            fleet_core::renewal::decode(&content).ok_or_else(|| refused("it does not parse"))?;
+        let (old_der, signature) = fleet_protocol::renewal::decode(&content)
+            .ok_or_else(|| refused("it does not parse"))?;
         let (_, old) = X509Certificate::from_der(old_der)
             .map_err(|_| refused("its certificate does not parse"))?;
         // Issued directly by a CA of client_ca_file, named as its issuer and signed with its key,
@@ -527,7 +528,7 @@ impl ClientCa {
             return Err(refused("its certificate is not valid now"));
         }
         let new_key = Sha256::digest(requested_key(&csr_der)?);
-        let statement = fleet_core::renewal::statement(&new_key);
+        let statement = fleet_protocol::renewal::statement(&new_key);
         hivevm_pki::read::verify(old.public_key(), &statement, signature)
             .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
         facts(old_der).map(Some)
@@ -552,14 +553,16 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use sha2::{Digest, Sha256};
     let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())
         .map_err(|e| crate::trust::error::with_causes(&e))?;
-    let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
+    let Some(encoded) = fleet_protocol::csr::proof(&csr_der, Proof::Bootstrap)
+        .map_err(|e| crate::trust::error::with_causes(&e))?
+    else {
         return Ok(None);
     };
     let refused = |why: &str| format!("the bootstrap proof does not hold: {why}");
     let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(encoded)
         .map_err(|_| refused("it is not base64url"))?;
-    let (der, signature) = fleet_core::bootstrap_proof::decode(&content)
+    let (der, signature) = fleet_protocol::bootstrap_proof::decode(&content)
         .ok_or_else(|| refused("it does not parse"))?;
     let (_, certificate) =
         X509Certificate::from_der(der).map_err(|_| refused("its certificate does not parse"))?;
@@ -567,7 +570,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
         return Err(refused("its certificate is not valid now"));
     }
     let new_key = Sha256::digest(requested_key(&csr_der)?);
-    let statement = fleet_core::bootstrap_proof::statement(&new_key);
+    let statement = fleet_protocol::bootstrap_proof::statement(&new_key);
     hivevm_pki::read::verify(certificate.public_key(), &statement, signature)
         .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
     Ok(Some(der.to_vec()))
@@ -583,14 +586,16 @@ pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, Str
     use base64::Engine as _;
     let csr_der = hivevm_pki::csr::der(csr_pem.as_bytes())
         .map_err(|e| crate::trust::error::with_causes(&e))?;
-    let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
+    let Some(encoded) = fleet_protocol::csr::proof(&csr_der, Proof::Bootstrap)
+        .map_err(|e| crate::trust::error::with_causes(&e))?
+    else {
         return Ok(None);
     };
     let unparsed = || "the bootstrap proof does not hold: it does not parse".to_string();
     let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(encoded)
         .map_err(|_| unparsed())?;
-    let (der, _) = fleet_core::bootstrap_proof::decode(&content).ok_or_else(unparsed)?;
+    let (der, _) = fleet_protocol::bootstrap_proof::decode(&content).ok_or_else(unparsed)?;
     X509Certificate::from_der(der).map_err(|_| unparsed())?;
     Ok(Some(der.to_vec()))
 }
@@ -615,7 +620,7 @@ pub fn facts(der: &[u8]) -> Result<Facts, String> {
     let cert =
         hivevm_pki::read::certificate(der).map_err(|e| crate::trust::error::with_causes(&e))?;
     let not_after = cert.validity().not_after.timestamp();
-    let host = fleet_core::host::read::host(&cert);
+    let host = fleet_protocol::host::read::host(&cert);
     let (issuer, serial) = hivevm_pki::read::id(&cert);
     Ok(Facts {
         id: CertId { issuer, serial },
@@ -802,12 +807,15 @@ fn claimed_values(request: &CertificateSigningRequestParams) -> Vec<String> {
             SanType::DnsName(name) => values.push(name.as_str().to_string()),
             // A renewal proof is base64 this project wrote, never a claim
             // (SEC-admission-bootstrap-ca-optional).
-            SanType::URI(uri) if uri.as_str().starts_with(fleet_core::renewal::URI_PREFIX) => {}
+            SanType::URI(uri)
+                if uri
+                    .as_str()
+                    .starts_with(fleet_protocol::renewal::URI_PREFIX) => {}
             // So is a bootstrap proof (CLT-modes-and-gateway-bounds).
             SanType::URI(uri)
                 if uri
                     .as_str()
-                    .starts_with(fleet_core::bootstrap_proof::URI_PREFIX) => {}
+                    .starts_with(fleet_protocol::bootstrap_proof::URI_PREFIX) => {}
             SanType::URI(uri) => values.push(uri.as_str().to_string()),
             SanType::Rfc822Name(mail) => values.push(mail.as_str().to_string()),
             _ => {}
@@ -832,8 +840,8 @@ fn ml_dsa_claimed_values(der: &[u8]) -> Result<Vec<String>, String> {
             match name {
                 GeneralName::DNSName(name) => values.push((*name).to_string()),
                 GeneralName::URI(uri)
-                    if uri.starts_with(fleet_core::renewal::URI_PREFIX)
-                        || uri.starts_with(fleet_core::bootstrap_proof::URI_PREFIX) => {}
+                    if uri.starts_with(fleet_protocol::renewal::URI_PREFIX)
+                        || uri.starts_with(fleet_protocol::bootstrap_proof::URI_PREFIX) => {}
                 GeneralName::URI(uri) => values.push((*uri).to_string()),
                 GeneralName::RFC822Name(mail) => values.push((*mail).to_string()),
                 _ => {}
@@ -1467,10 +1475,7 @@ mod source;
 mod tests {
     /// The DER of the PEM certificate `pem`.
     fn example_der(pem: &str) -> Vec<u8> {
-        x509_parser::pem::parse_x509_pem(pem.as_bytes())
-            .expect("one PEM block")
-            .1
-            .contents
+        hivevm_tls::certificates(pem.as_bytes()).expect("one certificate")[0].to_vec()
     }
 
     /// Each fixed request of `fleet-protocol` is read as the Server reads it: the bootstrap
@@ -1495,7 +1500,7 @@ mod tests {
         );
         let id = cert_id(&hostless).expect("parses");
         assert_eq!(
-            fleet_core::host::derived(&id.issuer, &id.serial),
+            fleet_protocol::host::derived(&id.issuer, &id.serial),
             include_str!("../../../fleet-protocol/examples/derived-host.txt")
         );
         assert_eq!(facts(&hostless).expect("facts").host, None);
@@ -1511,16 +1516,19 @@ mod tests {
             ),
         ] {
             let (csr_der, _) = read_request(request, ml_dsa_65).expect("the request reads");
-            let encoded = fleet_core::csr::proof(&csr_der, Proof::Renewal)
+            let encoded = fleet_protocol::csr::proof(&csr_der, Proof::Renewal)
                 .expect("one proof")
                 .expect("a renewal proof");
-            assert_eq!(fleet_core::csr::proof(&csr_der, Proof::Bootstrap), Ok(None));
+            assert!(matches!(
+                fleet_protocol::csr::proof(&csr_der, Proof::Bootstrap),
+                Ok(None)
+            ));
             let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
                 .decode(encoded)
                 .expect("base64url");
-            let (old_der, signature) = fleet_core::renewal::decode(&content).expect("parses");
+            let (old_der, signature) = fleet_protocol::renewal::decode(&content).expect("parses");
             let old = hivevm_pki::read::certificate(old_der).expect("a certificate");
-            let statement = fleet_core::renewal::statement(&Sha256::digest(
+            let statement = fleet_protocol::renewal::statement(&Sha256::digest(
                 requested_key(&csr_der).expect("its key"),
             ));
             hivevm_pki::read::verify(old.public_key(), &statement, signature).expect("holds");
@@ -2108,15 +2116,15 @@ mod tests {
         let new_key = KeyPair::generate().expect("new key");
         let old_der = cert_der(old_cert_pem);
         let signature = old_key
-            .sign(&fleet_core::renewal::statement(&Sha256::digest(
+            .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),
             )))
             .expect("sign");
         let proof = format!(
             "{}{}",
-            fleet_core::renewal::URI_PREFIX,
+            fleet_protocol::renewal::URI_PREFIX,
             base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .encode(fleet_core::renewal::encode(&old_der, &signature))
+                .encode(fleet_protocol::renewal::encode(&old_der, &signature))
         );
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         for uri in std::iter::once(&proof).chain(uris) {
@@ -2138,7 +2146,7 @@ mod tests {
     fn a_fixed_proof_both_torn_or_under_the_others_prefix_is_refused_with_its_message() {
         let encoded = |pem: &str, proof| {
             let der = hivevm_pki::csr::der(pem.as_bytes()).expect("one block");
-            fleet_core::csr::proof(&der, proof)
+            fleet_protocol::csr::proof(&der, proof)
                 .expect("one proof")
                 .expect("a proof")
         };
@@ -2164,8 +2172,8 @@ mod tests {
                 .pem()
                 .expect("pem")
         };
-        let bootstrap_prefix = fleet_core::bootstrap_proof::URI_PREFIX;
-        let renewal_prefix = fleet_core::renewal::URI_PREFIX;
+        let bootstrap_prefix = fleet_protocol::bootstrap_proof::URI_PREFIX;
+        let renewal_prefix = fleet_protocol::renewal::URI_PREFIX;
         let ca = client_ca(30);
         for (case, uris, expected) in [
             (
@@ -2243,13 +2251,13 @@ mod tests {
             .is_some());
         let bootstrap = format!(
             "{}{}",
-            fleet_core::bootstrap_proof::URI_PREFIX,
+            fleet_protocol::bootstrap_proof::URI_PREFIX,
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
-                fleet_core::bootstrap_proof::encode(&cert_der(&old.pem), b"sig")
+                fleet_protocol::bootstrap_proof::encode(&cert_der(&old.pem), b"sig")
             )
         );
         let both = renewing_beside(&old.pem, &old_key, &[bootstrap]);
-        let refused = Err(fleet_core::csr::BOTH_PROOFS.to_string());
+        let refused = Err(fleet_protocol::csr::ProofError::BothProofs.to_string());
         assert_eq!(ca.renewal_proof(&both).map(|_| ()), refused);
         assert_eq!(bootstrap_proof(&both).map(|_| ()), refused);
         assert_eq!(bootstrap_proof_certificate(&both).map(|_| ()), refused);
@@ -2482,7 +2490,8 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("crates");
-        const TREES: [&str; 5] = [
+        const TREES: [&str; 6] = [
+            "fleet-protocol/src",
             "fleet-server/src",
             "fleet-server-ha/src",
             "fleet-core/src",
@@ -2490,8 +2499,7 @@ mod tests {
             "fleet-agent/src/gateway",
         ];
         // No request reaches these: the TLS crate reads certificates, the rest read no PEM.
-        const EXEMPT: [&str; 9] = [
-            "fleet-protocol",
+        const EXEMPT: [&str; 8] = [
             "fleet-tools",
             "hivevm-archive",
             "hivevm-nofollow",

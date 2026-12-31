@@ -2,7 +2,7 @@
 //! from a SAN a peer chose. What decodes encodes back to the same bytes. Verifies: Q-2
 #![no_main]
 
-use fleet_core::renewal;
+use fleet_protocol::renewal;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

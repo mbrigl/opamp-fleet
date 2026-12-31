@@ -28,28 +28,31 @@ impl Proof {
     }
 }
 
-/// What a request that carries both proofs is answered (CLT-modes-and-gateway-bounds §21).
-pub const BOTH_PROOFS: &str =
-    "the certificate signing request carries both a renewal proof and a bootstrap proof";
+/// Why a request's proof cannot be read.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ProofError {
+    /// The request does not parse.
+    #[error(transparent)]
+    Request(#[from] hivevm_pki::Error),
+    /// The request carries the other proof beside this one (CLT-modes-and-gateway-bounds §21).
+    #[error("the certificate signing request carries both a renewal proof and a bootstrap proof")]
+    BothProofs,
+}
 
 /// The encoded `proof` a certificate signing request (DER, from [`hivevm_pki::csr::der`]) carries,
 /// or `None` when it carries none: the one reader of a proof, on the Server and on a Gateway
 /// alike. Nothing is verified.
 ///
 /// # Errors
-/// Returns an error when the request does not parse, and [`BOTH_PROOFS`] when it carries the
-/// other proof beside this one.
-pub fn proof(csr_der: &[u8], proof: Proof) -> Result<Option<String>, String> {
-    let Some(encoded) =
-        requested_uri(csr_der, proof.prefix()).map_err(|e| crate::error::pki(&e))?
-    else {
+/// [`ProofError::Request`] when the request does not parse, and [`ProofError::BothProofs`] when it
+/// carries the other proof beside this one.
+pub fn proof(csr_der: &[u8], proof: Proof) -> Result<Option<String>, ProofError> {
+    let Some(encoded) = requested_uri(csr_der, proof.prefix())? else {
         return Ok(None);
     };
-    if requested_uri(csr_der, proof.other().prefix())
-        .map_err(|e| crate::error::pki(&e))?
-        .is_some()
-    {
-        return Err(BOTH_PROOFS.to_string());
+    if requested_uri(csr_der, proof.other().prefix())?.is_some() {
+        return Err(ProofError::BothProofs);
     }
     Ok(Some(encoded))
 }
@@ -113,8 +116,9 @@ mod tests {
                 .expect("pem");
             der(pem.as_bytes()).expect("one block")
         };
-        let read = |uris: &[&str], kind| proof(&request(uris), kind);
+        let read = |uris: &[&str], kind| proof(&request(uris), kind).map_err(|e| e.to_string());
         let found = |text: &str| Ok(Some(text.to_string()));
+        let both = ProofError::BothProofs.to_string();
         assert_eq!(read(&[], Proof::Renewal), Ok(None));
         assert_eq!(read(&[], Proof::Bootstrap), Ok(None));
         assert_eq!(read(&[&renewal], Proof::Renewal), found("renewed"));
@@ -122,14 +126,8 @@ mod tests {
         assert_eq!(read(&[&bootstrap], Proof::Bootstrap), found("enrolled"));
         assert_eq!(read(&[&bootstrap], Proof::Renewal), Ok(None));
         for kind in [Proof::Renewal, Proof::Bootstrap] {
-            assert_eq!(
-                read(&[&renewal, &bootstrap], kind),
-                Err(BOTH_PROOFS.to_string())
-            );
-            assert_eq!(
-                read(&[&bootstrap, &renewal], kind),
-                Err(BOTH_PROOFS.to_string())
-            );
+            assert_eq!(read(&[&renewal, &bootstrap], kind), Err(both.clone()));
+            assert_eq!(read(&[&bootstrap, &renewal], kind), Err(both.clone()));
         }
         assert!(proof(b"not der", Proof::Bootstrap).is_err());
     }

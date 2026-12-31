@@ -14,6 +14,16 @@ no task and reads no clock.
   answered with (`ranged`, `content_range`, `read_content_range`).
 - `enrolment_token` — the form of an enrolment token, `ofe1.<id>.<secret>`, written into a zeroized
   buffer (`write`) and split into its two parts (`parts`); what the parts must be is the Server's.
+- `host` — the URI prefix that names a certificate's host, `urn:opamp-fleet:host:`, and the host
+  a certificate that names none is taken for (`derived`); `host::read` reads the host a
+  certificate names.
+- `renewal` and `bootstrap_proof` — the proofs a renewal and an enrolment by a bootstrap
+  certificate carry in a request's SAN URIs, `urn:opamp-fleet:renewal:v1:` and
+  `urn:opamp-fleet:bootstrap:v1:`: what their key signs (`statement`) and their content (`encode`,
+  `decode`). `csr` reads one from a request and refuses a request that carries both
+  (`ProofError`).
+- `revocation_list` — the path a Server serves the Gateways' list of revoked certificates on,
+  `/v1/gateway/revocations`, and its body. A reader ignores a field it does not know.
 
 ## Fixed examples
 
