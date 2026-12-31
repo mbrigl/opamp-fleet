@@ -8,8 +8,8 @@
 //! What it decides: the shipped code of a crate, as `lib.rs` and `main.rs` reach it, without its
 //! test code, read as tokens, so the literals inside a macro's arguments are read too. A doc
 //! comment, the attribute `#[doc = …]` it becomes, is no literal to this test, nor is any other
-//! attribute's. A literal spells a path where the path stands in it as a word: at its start or
-//! after a space or a quote, and followed by its end or by a character that ends a path, so
+//! attribute's. A literal spells a path where the path stands in it as a word: neither before nor
+//! after it stands a letter, a digit, `-` or `_`. So `{base}/v1/package-floors` spells one, and
 //! `/api/v1/package-floors`, a route of the Operator plane, spells none.
 //!
 //! What it misses: a path a crate puts together from pieces, and the tests of a crate, which may
@@ -39,13 +39,13 @@ fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Whether `value` holds `spelling` as a word: at the start or after a space or a quote, and
-/// followed by the end or by a character that is no part of a path's segment.
+/// Whether `value` holds `spelling` as a word: neither before nor after it a character that is
+/// part of a path's segment.
 fn spells(value: &str, spelling: &str) -> bool {
     value.match_indices(spelling).any(|(at, _)| {
         let before = value[..at].chars().next_back();
         let after = value[at + spelling.len()..].chars().next();
-        before.is_none_or(|c| c.is_whitespace() || "\"'`(".contains(c))
+        before.is_none_or(|c| !(c.is_alphanumeric() || c == '-' || c == '_'))
             && after.is_none_or(|c| !(c.is_alphanumeric() || c == '-' || c == '_'))
     })
 }
@@ -158,8 +158,8 @@ fn the_contract_spells_each_part_of_the_table() {
     }
 }
 
-/// The rule finds a path in a literal and in a macro's argument, names the longer of two paths
-/// once, and passes a doc comment, an attribute, a route of the Operator plane and a path that
+/// The rule finds a path in a literal, in a macro's argument and after a URL's base, names the
+/// longer of two paths once, and passes a doc comment, an attribute, a route of the Operator plane and a path that
 /// only begins with a spelling.
 #[test]
 fn the_spelling_rule_finds_a_path_and_passes_what_only_resembles_it() {
@@ -174,6 +174,7 @@ const D: &str = "/v1/package-floors-old";
 fn f() {
     tracing::warn!("cannot fetch GET /v1/package-floors now");
 }
+fn g() { let _ = format!("{base}/v1/package-floors"); }
 "#,
     )
     .expect("the code parses");
@@ -183,6 +184,7 @@ fn f() {
             "4: /v1/package-floors, the path of the package floors",
             "5: /v1/package-floors/ml-dsa-65, the path of the package floors with both signatures",
             "9: /v1/package-floors, the path of the package floors",
+            "11: /v1/package-floors, the path of the package floors",
         ]
     );
 }

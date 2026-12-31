@@ -3689,7 +3689,9 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     fn asked(manifest: &toml::Table, inherited: &toml::Table) -> Vec<(String, bool, Vec<String>)> {
         let mut found = Vec::new();
         for table in dependency_tables(manifest) {
-            for (name, entry) in table.iter().filter(|(name, _)| name.starts_with("hivevm-")) {
+            for (name, entry) in table.iter().filter(|(name, _)| {
+                name.starts_with("hivevm-") || PROJECT_LIBRARIES.contains(&name.as_str())
+            }) {
                 let features = |entry: Option<&toml::Value>| -> Vec<String> {
                     entry
                         .and_then(|e| e.get("features"))
@@ -3894,7 +3896,9 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     claims
         .found
         .into_iter()
-        .filter(|(krate, _)| krate.starts_with("hivevm_") || krate == "fleet_core")
+        .filter(|(krate, _)| {
+            krate.starts_with("hivevm_") || krate == "fleet_core" || krate == "fleet_protocol"
+        })
         .collect()
 }
 

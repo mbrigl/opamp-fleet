@@ -306,7 +306,7 @@ Fourteen crates in one workspace
 - **`fleet-protocol`** — the contract of this project beside OpAMP, what two of the Client, a
   Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
   ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
-  no file and no connection, spawns no task, reads no clock, and names `hivevm-pki` and
+  no file and no connection, spawns no task, reads no clock, and may name `hivevm-pki` and
   `hivevm-release` alone of the workspace. Today it holds the package floors (`floors`): the two
   paths a Server and a Gateway serve them on and their bodies, which the Server writes and the
   Client and the Gateway read with a field they do not know ignored
