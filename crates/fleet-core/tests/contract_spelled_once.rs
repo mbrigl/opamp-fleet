@@ -12,8 +12,8 @@
 //! after it stands a letter, a digit, `-` or `_`. So `{base}/v1/package-floors` spells one, and
 //! `/api/v1/package-floors`, a route of the Operator plane, spells none. A part with a hole, as the
 //! download route with its Agent type and version, is spelled by its pieces in their order, the
-//! hole between them anything: so `/api/v1/packages/{}/{}/file` spells the route, and
-//! `/api/v1/packages/{agent_type}/{version}`, a route of the Operator plane, does not.
+//! hole between them anything but whitespace: so `/api/v1/packages/{}/{}/file` spells the route,
+//! and `/api/v1/packages/{agent_type}/{version}`, a route of the Operator plane, does not.
 //!
 //! What it passes by name: a text that shows a person the form of a part, a help text or an error
 //! message, which [`SHOWS_THE_FORM`] holds by its file and its words, each still there.
@@ -73,8 +73,10 @@ fn spells(value: &str, pieces: &[&str]) -> bool {
         let Some((piece, others)) = pieces.split_first() else {
             return value[from..].chars().next().is_none_or(|c| !in_a_word(c));
         };
+        // The hole holds no whitespace, so two paths of one text are not one part.
         value[from..]
             .match_indices(piece)
+            .take_while(|(at, _)| !value[from..from + at].contains(char::is_whitespace))
             .any(|(at, _)| rest(value, from + at + piece.len(), others))
     }
     let Some((first, others)) = pieces.split_first() else {
@@ -264,6 +266,7 @@ const G: &str = "/api/v1/packages/{agent_type}/{version}/files";
 fn h() { let _ = format!("/api/v1/packages/{}/{}/file?os={}", t, v, o); }
 const I: &str = "ofe1.aWQ.c2VjcmV0";
 const J: &str = "ofe10";
+const K: &str = "/api/v1/packages/ x\n see <dir>/file";
 "#,
     )
     .expect("the code parses");

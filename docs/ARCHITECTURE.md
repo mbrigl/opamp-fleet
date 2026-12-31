@@ -315,9 +315,10 @@ Fourteen crates in one workspace
   download route (`download`): the route a Server and a Gateway serve an artifact on, the path a
   Server offers, and the `Range` and `Content-Range` of a resumed download, which the Client
   writes and reads and both serving ends answer. It holds the form of an enrolment token
-  (`enrolment_token`): its prefix and its two parts, which the Server issues and admits and the
-  Client reads from its token file, held in a zeroized buffer. Each has a fixed example under
-  `crates/fleet-protocol/examples/`, which the ends meet byte for byte, and
+  (`enrolment_token`): its prefix and its two parts, which the Server issues, in a zeroized buffer,
+  and admits, and the Client reads from its token file. Each has a fixed example under
+  `crates/fleet-protocol/examples/`, which the crate's writer meets byte for byte and the ends
+  read, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route or the token's prefix.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
