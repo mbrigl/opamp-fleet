@@ -316,11 +316,20 @@ Fourteen crates in one workspace
   Server offers, and the `Range` and `Content-Range` of a resumed download, which the Client
   writes and reads and both serving ends answer. It holds the form of an enrolment token
   (`enrolment_token`): its prefix and its two parts, which the Server issues, in a zeroized buffer,
-  and admits, and the Client reads from its token file. Each has a fixed example under
+  and admits, and the Client reads from its token file. It holds what a certificate request
+  proves: the renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries,
+  read from a CSR by the adapter `csr` through `hivevm-pki`'s, whose refusal is an error of its
+  own, which the Gateway tells apart by its kind and the Server prints with its causes, the URI
+  that names a certificate's host and the host a certificate that names none is taken for
+  (`host`), with the host a certificate names read by the adapter `host::read`. It holds where
+  the Server serves the Gateways' revocation list and its body (`revocation_list`), which the
+  Server writes and a Gateway reads with a field it does not know ignored. Each has a fixed
+  example under
   `crates/fleet-protocol/examples/`, which the crate's writer meets byte for byte and the ends
   read, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
-  crate but this one spells a path, the route or the token's prefix.
+  crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
+  proof, a proof's statement, or the revocation list's path.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version this build reports (`version`), the
@@ -328,25 +337,19 @@ Fourteen crates in one workspace
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
-  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)), the
-  renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
-  a CSR by the adapter `csr` through `hivevm-pki`'s — the URI that names a certificate's host and
-  the host a certificate that names none is taken for (`host`), with the host a certificate names
-  read by the adapter `host::read`, when a
+  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)), when a
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
   adapter `ending::read`, for both programs and the running Server, what a certificate is called
   (`naming`),
   the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
   of the Server's and the Client's audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
-  verify commands call (`audit_chain`), where the Server serves
-  the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
-  reads (`revocation_list`), a library's error printed with the causes it leaves to `source()`
-  (`error::with_causes`), which the module `error` of the Server, the Client and the operator tool
-  each calls with the libraries' error types it knows, the reading of a password file by a reader
-  the program hands in
-  (`password`), and a bootstrap identity as PEM (`identity`), opened from a PKCS#12 file by the
-  adapter `identity::pkcs12` — the last two shared by the Client and the operator tool alone —
+  verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
+  `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
+  operator tool each calls with the libraries' error types it knows, the reading of a password
+  file by a reader the program hands in (`password`), and a bootstrap identity as PEM
+  (`identity`), opened from a PKCS#12 file by the adapter `identity::pkcs12` — the last two shared
+  by the Client and the operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
   `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token)

@@ -158,12 +158,11 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     }
     // Read as the Server reads it: one PEM block, nothing around it, and no renewal proof beside
     // the bootstrap proof (CLT-modes-and-gateway-bounds §21).
-    let encoded = match hivevm_pki::csr::der(&csr.csr)
-        .map_err(|e| crate::error::with_causes(&e))
-        .and_then(|der| fleet_core::csr::proof(&der, fleet_core::csr::Proof::Bootstrap))
-    {
-        Ok(Some(encoded)) => encoded,
-        Err(why) if why == fleet_core::csr::BOTH_PROOFS => {
+    let read = hivevm_pki::csr::der(&csr.csr)
+        .map(|der| fleet_protocol::csr::proof(&der, fleet_protocol::csr::Proof::Bootstrap));
+    let encoded = match read {
+        Ok(Ok(Some(encoded))) => encoded,
+        Ok(Err(fleet_protocol::csr::ProofError::BothProofs)) => {
             return Some("an enrolling peer's certificate signing request carries both proofs");
         }
         _ => {
@@ -179,7 +178,7 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     match content
         .ok()
         .as_deref()
-        .and_then(fleet_core::bootstrap_proof::decode)
+        .and_then(fleet_protocol::bootstrap_proof::decode)
     {
         Some((certificate, _)) if certificate == presented => None,
         _ => Some("an enrolling peer's bootstrap proof does not name the certificate it presented"),
@@ -998,6 +997,45 @@ impl Forwarding {
 mod tests {
     use super::*;
 
+    /// The DER of the PEM certificate `pem`.
+    fn example_der(pem: &str) -> Vec<u8> {
+        hivevm_tls::certificates(pem.as_bytes()).expect("one certificate")[0].to_vec()
+    }
+
+    /// The fixed bootstrap request is an enrolment of the fixed bootstrap certificate, and of no
+    /// other; the certificate naming a host speaks as it, and the one naming none as the derived
+    /// host of the example (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_requests_and_certificates_are_read_as_their_examples() {
+        let uid = InstanceUid::default();
+        let hostless = example_der(include_str!(
+            "../../../fleet-protocol/examples/hostless-certificate.pem"
+        ));
+        let named = example_der(include_str!(
+            "../../../fleet-protocol/examples/host-certificate.pem"
+        ));
+        let bootstrap = include_bytes!("../../../fleet-protocol/examples/bootstrap-request.pem");
+        assert_eq!(
+            not_an_enrolment(&enrolment(uid, bootstrap.to_vec()), &hostless),
+            None
+        );
+        assert!(not_an_enrolment(&enrolment(uid, bootstrap.to_vec()), &named).is_some());
+        let renewal = include_bytes!("../../../fleet-protocol/examples/renewal-request.pem");
+        assert!(not_an_enrolment(&enrolment(uid, renewal.to_vec()), &named).is_some());
+
+        let host = include_str!("../../../fleet-protocol/examples/host.txt");
+        assert_eq!(cache::host_of(&named).as_deref(), Some(host));
+        assert_eq!(cache::speaker_of(&named).as_deref(), Some(host));
+        assert_eq!(cache::host_of(&hostless), None);
+        assert_eq!(
+            cache::speaker_of(&hostless).as_deref(),
+            Some(include_str!(
+                "../../../fleet-protocol/examples/derived-host.txt"
+            ))
+        );
+    }
+
     /// A Server that takes every report and answers none.
     async fn silent_upstream() -> std::net::SocketAddr {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -1588,7 +1626,7 @@ mod tests {
         let provisioned = certificate();
         // The host the Server names in the renewal, from the certificate's issuer and serial.
         let (issuer, serial) = revocations::certificate_id(&provisioned).expect("an id");
-        let derived = fleet_core::host::derived(&issuer, &serial);
+        let derived = fleet_protocol::host::derived(&issuer, &serial);
         assert_eq!(cache::host_of(&provisioned), None);
         let uid = InstanceUid::default();
         let (before_tx, _before_rx) = mpsc::channel(64);
@@ -1648,9 +1686,9 @@ mod tests {
         use base64::Engine as _;
         format!(
             "{}{}",
-            fleet_core::bootstrap_proof::URI_PREFIX,
+            fleet_protocol::bootstrap_proof::URI_PREFIX,
             base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .encode(fleet_core::bootstrap_proof::encode(certificate, b"sig"))
+                .encode(fleet_protocol::bootstrap_proof::encode(certificate, b"sig"))
         )
     }
 
@@ -1712,7 +1750,10 @@ mod tests {
             proof_of(&forged),
             proof_of(&altered),
             proof_of(&[presented.as_slice(), b"\0"].concat()),
-            csr_with_uri(&format!("{}AAAA", fleet_core::bootstrap_proof::URI_PREFIX)),
+            csr_with_uri(&format!(
+                "{}AAAA",
+                fleet_protocol::bootstrap_proof::URI_PREFIX
+            )),
         ] {
             match forwarding
                 .forward_enrolment(&peer, enrolment(uid, csr))
@@ -1788,7 +1829,7 @@ mod tests {
             enrolment(uid, csr_with_uri("urn:example:nothing")),
             enrolment(
                 uid,
-                csr_with_uri(&format!("{}AAAA", fleet_core::renewal::URI_PREFIX)),
+                csr_with_uri(&format!("{}AAAA", fleet_protocol::renewal::URI_PREFIX)),
             ),
         ] {
             let why = refused(forwarding.forward_enrolment(&peer, report).await);
@@ -1797,7 +1838,7 @@ mod tests {
         }
         // A bootstrap proof of the very certificate presented does not pass with a renewal proof
         // beside it (CLT-modes-and-gateway-bounds §21).
-        let renewal = format!("{}AAAA", fleet_core::renewal::URI_PREFIX);
+        let renewal = format!("{}AAAA", fleet_protocol::renewal::URI_PREFIX);
         let both = csr_with_uris(&[&bootstrap_uri(&presented), &renewal]);
         let why = refused(
             forwarding
@@ -2822,7 +2863,7 @@ mod tests {
         let forwarding = limited(dir.path(), 3).await;
         let provisioned = certificate();
         let (issuer, serial) = revocations::certificate_id(&provisioned).expect("an id");
-        let renewed = certificate_naming(&fleet_core::host::derived(&issuer, &serial));
+        let renewed = certificate_naming(&fleet_protocol::host::derived(&issuer, &serial));
         // Each connection keyed as the endpoint keys it when it opens.
         let mut held = Vec::new();
         let mut sockets: Vec<Downstream> = [&provisioned, &provisioned, &renewed, &renewed]

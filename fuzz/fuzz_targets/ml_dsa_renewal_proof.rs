@@ -3,7 +3,7 @@
 //! A proof that holds for one new key does not hold for another. Verifies: Q-2
 #![no_main]
 
-use fleet_core::renewal;
+use fleet_protocol::renewal;
 use hivevm_pki::read;
 use libfuzzer_sys::fuzz_target;
 

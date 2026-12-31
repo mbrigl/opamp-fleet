@@ -99,7 +99,7 @@ impl Artifact {
 /// would take it.
 #[must_use]
 pub fn host_of(der: &[u8]) -> Option<String> {
-    fleet_core::host::read::host(&hivevm_pki::read::certificate(der).ok()?)
+    fleet_protocol::host::read::host(&hivevm_pki::read::certificate(der).ok()?)
 }
 
 /// The host a downstream certificate speaks as (CLT-modes-and-gateway-bounds §15): the one it
@@ -109,7 +109,7 @@ pub fn host_of(der: &[u8]) -> Option<String> {
 pub fn speaker_of(der: &[u8]) -> Option<String> {
     host_of(der).or_else(|| {
         crate::gateway::revocations::certificate_id(der)
-            .map(|(issuer, serial)| fleet_core::host::derived(&issuer, &serial))
+            .map(|(issuer, serial)| fleet_protocol::host::derived(&issuer, &serial))
     })
 }
 
@@ -2084,7 +2084,7 @@ mod tests {
         let key = rcgen::KeyPair::generate().expect("key");
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_core::host::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_protocol::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));

@@ -12,7 +12,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use fleet_core::revocation_list::{Entry as ListEntry, ListBody};
+use fleet_protocol::revocation_list::{Entry as ListEntry, ListBody};
 use hivevm_opamp::proto::{AgentToServer, ServerToAgent};
 use hivevm_opamp::uid::InstanceUid;
 use tokio::sync::watch;
@@ -1638,7 +1638,7 @@ impl AgentCases {
         // CSR is.
         let pem = std::str::from_utf8(&csr.csr).ok()?;
         let csr_der = hivevm_pki::csr::der(pem.as_bytes()).ok()?;
-        fleet_core::csr::proof(&csr_der, fleet_core::csr::Proof::Bootstrap)
+        fleet_protocol::csr::proof(&csr_der, fleet_protocol::csr::Proof::Bootstrap)
             .ok()
             .flatten()?;
         let der = match crate::trust::ca::bootstrap_proof_certificate(pem) {
@@ -1871,10 +1871,13 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
             let der = hivevm_pki::csr::der(csr_pem.as_bytes())
                 .map_err(|e| crate::trust::error::with_causes(&e))?;
             for proof in [
-                fleet_core::csr::Proof::Bootstrap,
-                fleet_core::csr::Proof::Renewal,
+                fleet_protocol::csr::Proof::Bootstrap,
+                fleet_protocol::csr::Proof::Renewal,
             ] {
-                if fleet_core::csr::proof(&der, proof)?.is_some() {
+                if fleet_protocol::csr::proof(&der, proof)
+                    .map_err(|e| crate::trust::error::with_causes(&e))?
+                    .is_some()
+                {
                     return Err(TOKEN_CARRIES_NO_PROOF.to_string());
                 }
             }
@@ -1892,6 +1895,25 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+    /// The body the Server writes for the fixed list's certificates is the example byte for byte
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, SEC-admission-bootstrap-ca-optional
+    #[test]
+    fn the_gateways_list_is_written_as_its_fixed_example() {
+        let example = include_str!("../../../fleet-protocol/examples/revocation-list.json");
+        let read: serde_json::Value = serde_json::from_str(example).expect("json");
+        let certificates = read["certificates"]
+            .as_array()
+            .expect("certificates")
+            .iter()
+            .map(|entry| ListEntry {
+                issuer: entry["issuer"].as_str().expect("issuer").to_string(),
+                serial: entry["serial"].as_str().expect("serial").to_string(),
+            })
+            .collect();
+        assert_eq!(gateway_list(certificates, None).0, example);
+    }
+
     use super::*;
 
     /// The plain-HTTP peers remembered as recorded stay within their bound however many addresses

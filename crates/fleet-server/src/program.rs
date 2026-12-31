@@ -1324,7 +1324,7 @@ fn uploaded_artifacts_notice(signs_csrs: bool) -> Option<String> {
         format!(
             "without [client_ca], uploaded artifacts reach only hosts whose certificate names a \
              host ({}<id>)",
-            crate::trust::ca::HOST_URI_PREFIX
+            fleet_protocol::host::HOST_URI_PREFIX
         )
     })
 }

@@ -99,7 +99,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
         leaf(CertificateParams::new(vec!["localhost".to_string()]).expect("params"));
     let mut host = CertificateParams::new(Vec::<String>::new()).expect("params");
     host.subject_alt_names.push(SanType::URI(
-        format!("{}edge-01", fleet_server::trust::ca::HOST_URI_PREFIX)
+        format!("{}edge-01", fleet_protocol::host::HOST_URI_PREFIX)
             .try_into()
             .expect("uri"),
     ));

@@ -5,6 +5,11 @@
 //! - `floors` — the two paths the package floors are served on, and their bodies.
 //! - `download` — the route an artifact is downloaded on, and the range a download is resumed with.
 //! - `enrolment_token` — the form of an enrolment token.
+//! - `host` — the URI that names a certificate's host, and the host one that names none is taken
+//!   for; `host::read` reads it from a certificate.
+//! - `renewal` and `bootstrap_proof` — the proofs a renewal and an enrolment request carry, and
+//!   `csr`, which reads them from a request.
+//! - `revocation_list` — the path and the body of the list of revoked certificates a Gateway reads.
 //!
 //! Each body comes with a fixed example under `examples/`, the bytes an end sends, which a program
 //! in another language can read.
@@ -14,6 +19,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bootstrap_proof;
+pub mod csr;
 pub mod download;
 pub mod enrolment_token;
 pub mod floors;
+pub mod host;
+pub mod renewal;
+pub mod revocation_list;

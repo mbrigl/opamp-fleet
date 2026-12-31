@@ -598,7 +598,7 @@ async fn enrol_and_renew(scheme: &str) {
     assert!(
         hivevm_pki::csr::requested_uri(
             &hivevm_pki::csr::der(&csr).expect("one PEM block"),
-            fleet_core::bootstrap_proof::URI_PREFIX
+            fleet_protocol::bootstrap_proof::URI_PREFIX
         )
         .expect("a request")
         .is_some(),

@@ -27,3 +27,7 @@ trim_trailing_whitespace = false
 [crates/fleet-protocol/examples/**]
 # A fixed example is the body byte for byte, as an end sends it: no newline follows it.
 insert_final_newline = false
+
+[crates/fleet-protocol/examples/*.pem]
+# A request and a certificate are PEM as an end writes it, which ends each block with a newline.
+insert_final_newline = true

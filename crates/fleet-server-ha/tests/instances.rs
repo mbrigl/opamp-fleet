@@ -1979,7 +1979,7 @@ impl Pki {
         let key = KeyPair::generate().expect("key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_server::trust::ca::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_protocol::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));
@@ -2803,15 +2803,15 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> (String, KeyPair) {
         .as_ref()
         .to_vec();
     let signature = old_key
-        .sign(&fleet_core::renewal::statement(&Sha256::digest(
+        .sign(&fleet_protocol::renewal::statement(&Sha256::digest(
             new_key.subject_public_key_info(),
         )))
         .expect("sign");
     let proof = format!(
         "{}{}",
-        fleet_core::renewal::URI_PREFIX,
+        fleet_protocol::renewal::URI_PREFIX,
         base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(fleet_core::renewal::encode(&old_der, &signature))
+            .encode(fleet_protocol::renewal::encode(&old_der, &signature))
     );
     let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
     params
