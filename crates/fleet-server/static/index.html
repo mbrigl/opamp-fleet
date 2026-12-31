@@ -1678,15 +1678,16 @@
       };
       const [SIGNING_FORMAT, SIGNING_FORMAT_V2] = SIGNING_FILE.formats;
 
-      // What is wrong with a signing file's shape, as opamp-fleetctl refuses it, or "" when
+      // What is wrong with a signing file's fields, as opamp-fleetctl refuses them, or "" when
       // nothing is: a field it does not name, at the top or in an entry, and a signature_ml_dsa in
-      // a file of the first format. The whole file is read before a request is sent.
+      // a file of the first format. An entry that is no object is skipped below; its types are the
+      // Server's to refuse. The whole file is read before a request is sent.
       function signingFileFault(info) {
         const unknown = Object.keys(info).find((k) => !SIGNING_FILE.fields.includes(k));
         if (unknown !== undefined) return `the field "${unknown}" is not one of a signing file`;
         for (const e of info.entries) {
           if (!e || typeof e !== "object" || Array.isArray(e)) continue;
-          const platform = `${e.os}/${e.arch}`;
+          const platform = `${e.os ?? "?"}/${e.arch ?? "?"}`;
           const field = Object.keys(e).find((k) => !SIGNING_FILE.entry_fields.includes(k));
           if (field !== undefined) return `${platform}: the field "${field}" is not one of a signing file's entry`;
           if (e.signature_ml_dsa != null && info.format !== SIGNING_FORMAT_V2) {

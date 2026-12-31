@@ -15,12 +15,11 @@
 //! (PKG-signed-packages-and-delivery §23). The tool prints each one as it signs it so the
 //! comparison has something to look at.
 
-use fleet_protocol::signing_file;
 use ring::signature::Ed25519KeyPair;
 use std::collections::HashSet;
 use std::path::Path;
 
-use fleet_protocol::signing_file::{FORMAT_V1, FORMAT_V2};
+use fleet_protocol::signing_file::{self, FORMAT_V1, FORMAT_V2};
 
 /// A signing file is a handful of lines per platform; anything near this is not one.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
