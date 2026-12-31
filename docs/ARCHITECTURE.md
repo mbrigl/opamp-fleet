@@ -307,20 +307,23 @@ Fourteen crates in one workspace
   Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
   ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
   no file and no connection, spawns no task, reads no clock, and may name `hivevm-pki` and
-  `hivevm-release` alone of the workspace. Today it holds the package floors (`floors`): the two
+  `hivevm-release` alone of the workspace. It holds the package floors (`floors`): the two
   paths a Server and a Gateway serve them on and their bodies, which the Server writes and the
   Client and the Gateway read with a field they do not know ignored
   ([DEV-client-server-own-repositories §15](adr/DEV-client-server-own-repositories.md)). The
-  Client's kept `package-floors.json` is a type of its own, which refuses one. Each body has a
-  fixed example under `crates/fleet-protocol/examples/`, which the Server's answer and the crate's
-  writer meet byte for byte, and
+  Client's kept `package-floors.json` is a type of its own, which refuses one. It holds the
+  download route (`download`): the route a Server and a Gateway serve an artifact on, the path a
+  Server offers, and the `Range` and `Content-Range` of a resumed download, which the Client
+  writes and reads and both serving ends answer. It holds the form of an enrolment token
+  (`enrolment_token`): its prefix and its two parts, which the Server issues and admits and the
+  Client reads from its token file, held in a zeroized buffer. Each has a fixed example under
+  `crates/fleet-protocol/examples/`, which the ends meet byte for byte, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
-  crate but this one spells a path of the contract.
+  crate but this one spells a path, the route or the token's prefix.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version this build reports (`version`), the
-  statements a package signature and a floor cover, with the one download range both ends serve
-  (`package`)
+  statements a package signature and a floor cover (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
   the adapter `package::pair`, in every build and with no `post-quantum` feature of its own

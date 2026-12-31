@@ -429,9 +429,11 @@ impl Package {
     /// the wire is unchanged.
     fn to_available(&self, entry: &Entry, signature: &[u8]) -> PackageAvailable {
         let file = DownloadableFile {
-            download_url: format!(
-                "/api/v1/packages/{}/{}/file?os={}&arch={}",
-                self.id.agent_type, self.id.version, entry.platform.os, entry.platform.arch
+            download_url: fleet_protocol::download::path(
+                &self.id.agent_type,
+                &self.id.version,
+                &entry.platform.os,
+                &entry.platform.arch,
             ),
             content_hash: entry.content_hash.clone(),
             signature: signature.to_vec(),

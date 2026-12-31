@@ -215,6 +215,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-protocol",
         &[
             ("", Core),
+            // The download route, its offered path and its byte ranges.
+            ("download", Core),
+            // The enrolment token's form: its prefix and its two parts.
+            ("enrolment_token", Core),
             // The two paths of the package floors and their bodies.
             ("floors", Core),
         ],

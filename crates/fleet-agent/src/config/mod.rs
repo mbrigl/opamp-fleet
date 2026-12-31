@@ -1386,7 +1386,7 @@ pub fn enrolment_token_in(path: &Path, bytes: &[u8]) -> Result<zeroize::Zeroizin
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').next().unwrap_or_default();
     let line = line.strip_suffix('\r').unwrap_or(line).trim();
-    if !line.starts_with("ofe1.") || line.split('.').count() != 3 {
+    if fleet_protocol::enrolment_token::parts(line).is_none() {
         return Err(named(
             "its first line is no enrolment token (ofe1.<id>.<secret>)",
         ));

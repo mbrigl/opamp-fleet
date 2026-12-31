@@ -8,6 +8,12 @@ no task and reads no clock.
   `/v1/package-floors` and `/v1/package-floors/ml-dsa-65`, and their bodies: a JSON object that maps
   an Agent type to its floor, read (`read`, `read_pairs`) and written (`write`, `write_pairs`). A
   reader ignores a field it does not know, so a Client reads the floors of a later Server.
+- `download` — the route a Server and a Gateway serve an artifact on,
+  `/api/v1/packages/{agent_type}/{version}/file`, the path a Server offers on it (`path`,
+  `is_path`), and the `Range` a resumed download asks with (`range`) and the `Content-Range` it is
+  answered with (`ranged`, `content_range`, `read_content_range`).
+- `enrolment_token` — the form of an enrolment token, `ofe1.<id>.<secret>`, written into a zeroized
+  buffer (`write`) and split into its two parts (`parts`); what the parts must be is the Server's.
 
 ## Fixed examples
 
@@ -17,7 +23,7 @@ program in any language to read. Their signatures are bytes made for the example
 - `floors.json` — a body of `/v1/package-floors`;
 - `floor-pairs.json` — a body of `/v1/package-floors/ml-dsa-65`;
 - `floors-of-a-later-release.json` — a body of `/v1/package-floors` with a field this release does
-  not know, which a reader ignores.
+  not know, which a reader ignores;
 - `download-path.txt` — the path a Server offers an artifact on, which a Client resolves against
   its endpoint;
 - `range.txt` — the `Range` a resumed download asks with;

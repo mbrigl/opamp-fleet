@@ -285,7 +285,10 @@ pub(crate) async fn send_download(
         let mut request =
             with_headers(client.get(current.clone()), headers).map_err(Unsent::Refused)?;
         if let Some(offset) = range {
-            request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+            request = request.header(
+                reqwest::header::RANGE,
+                fleet_protocol::download::range(offset),
+            );
         }
         let response = request.send().await.map_err(|e| {
             Unsent::Unreached(format!(
@@ -635,7 +638,7 @@ pub(crate) fn resumed(
         return Err(format!("a resumed download was answered {status}"));
     }
     let range = content_range.and_then(|value| value.to_str().ok());
-    match range.and_then(content_range_of) {
+    match range.and_then(fleet_protocol::download::read_content_range) {
         Some((start, end, total))
             if start == held && end + 1 == total && size.is_none_or(|size| size == total) =>
         {
@@ -647,19 +650,6 @@ pub(crate) fn resumed(
             range.unwrap_or("none")
         )),
     }
-}
-
-/// `bytes <start>-<end>/<total>`, digits only, `start <= end < total`; `None` for anything else.
-fn content_range_of(value: &str) -> Option<(u64, u64, u64)> {
-    let (range, total) = value.strip_prefix("bytes ")?.split_once('/')?;
-    let (start, end) = range.split_once('-')?;
-    let number = |text: &str| {
-        (!text.is_empty() && text.len() <= 20 && text.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| text.parse::<u64>().ok())
-            .flatten()
-    };
-    let (start, end, total) = (number(start)?, number(end)?, number(total)?);
-    (start <= end && end < total).then_some((start, end, total))
 }
 
 /// The pace each answer's body keeps up after its grace, or it is cut: the one pair the Client's
@@ -1260,15 +1250,6 @@ pub(crate) mod slow_origin {
 mod tests {
     use super::*;
     use ring::signature::KeyPair;
-
-    /// The fixed example of a `Content-Range` reads as the range it names
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
-    #[test]
-    fn the_fixed_example_of_a_content_range_reads_as_its_range() {
-        let example = include_str!("../../../fleet-protocol/examples/content-range.txt");
-        assert_eq!(content_range_of(example), Some((100, 999, 1000)));
-    }
 
     /// A loopback server answering each request with the next of `answers` — a status and an
     /// optional `Retry-After` — and `200 the-bytes` once they run out; returns its address and the

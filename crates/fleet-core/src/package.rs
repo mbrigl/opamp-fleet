@@ -91,80 +91,9 @@ pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// How a download route answers the `Range` headers of a request for an artifact of `size` bytes
-/// (PKG-resume-bound-counts-waits §5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ranged {
-    /// `200` and the whole artifact: no range, or a form other than `bytes=<n>-`.
-    Whole,
-    /// `206` and the bytes from this offset on.
-    From(u64),
-    /// `416`: the range starts at or past the end.
-    PastTheEnd,
-}
-
-/// The answer to the `Range` header values of a request, for an artifact of `size` bytes. Only one
-/// value of the form `bytes=<n>-`, at most 20 digits, asks for a range; any other form, several
-/// values included, asks for the whole artifact.
-#[must_use]
-pub fn ranged<'a>(values: impl IntoIterator<Item = &'a [u8]>, size: u64) -> Ranged {
-    let mut values = values.into_iter();
-    let (Some(value), None) = (values.next(), values.next()) else {
-        return Ranged::Whole;
-    };
-    let Some(digits) = value
-        .strip_prefix(b"bytes=")
-        .and_then(|rest| rest.strip_suffix(b"-"))
-    else {
-        return Ranged::Whole;
-    };
-    if digits.is_empty() || digits.len() > 20 || !digits.iter().all(u8::is_ascii_digit) {
-        return Ranged::Whole;
-    }
-    let Some(start) = std::str::from_utf8(digits)
-        .ok()
-        .and_then(|digits| digits.parse::<u64>().ok())
-    else {
-        return Ranged::Whole;
-    };
-    if start >= size {
-        Ranged::PastTheEnd
-    } else {
-        Ranged::From(start)
-    }
-}
-
-/// The `Content-Range` of a `206` that carries an artifact of `size` bytes from `start` on, or of
-/// a `416` when `start` is `None`.
-#[must_use]
-pub fn content_range(start: Option<u64>, size: u64) -> String {
-    match start {
-        Some(start) => format!("bytes {start}-{}/{size}", size.saturating_sub(1)),
-        None => format!("bytes */{size}"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The range a resumed download asks with reads as the bytes from its offset on, and the
-    /// `Content-Range` of a `206` and of a `416` are their fixed examples
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
-    #[test]
-    fn the_range_and_the_content_range_meet_their_examples() {
-        let range: &[u8] = include_bytes!("../../fleet-protocol/examples/range.txt");
-        assert_eq!(ranged([range], 1000), Ranged::From(100));
-        assert_eq!(
-            content_range(Some(100), 1000).as_bytes(),
-            include_bytes!("../../fleet-protocol/examples/content-range.txt")
-        );
-        assert_eq!(
-            content_range(None, 1000).as_bytes(),
-            include_bytes!("../../fleet-protocol/examples/content-range-past-the-end.txt")
-        );
-    }
 
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]

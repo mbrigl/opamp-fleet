@@ -3,6 +3,8 @@
 //! connection, spawns no task and reads no clock.
 //!
 //! - `floors` — the two paths the package floors are served on, and their bodies.
+//! - `download` — the route an artifact is downloaded on, and the range a download is resumed with.
+//! - `enrolment_token` — the form of an enrolment token.
 //!
 //! Each body comes with a fixed example under `examples/`, the bytes an end sends, which a program
 //! in another language can read.
@@ -12,4 +14,6 @@
 
 #![forbid(unsafe_code)]
 
+pub mod download;
+pub mod enrolment_token;
 pub mod floors;

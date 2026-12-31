@@ -8,12 +8,18 @@
 //! What it decides: the shipped code of a crate, as `lib.rs` and `main.rs` reach it, without its
 //! test code, read as tokens, so the literals inside a macro's arguments are read too. A doc
 //! comment, the attribute `#[doc = …]` it becomes, is no literal to this test, nor is any other
-//! attribute's. A literal spells a path where the path stands in it as a word: neither before nor
+//! attribute's. A literal spells a part where the part stands in it as a word: neither before nor
 //! after it stands a letter, a digit, `-` or `_`. So `{base}/v1/package-floors` spells one, and
-//! `/api/v1/package-floors`, a route of the Operator plane, spells none.
+//! `/api/v1/package-floors`, a route of the Operator plane, spells none. A part with a hole, as the
+//! download route with its Agent type and version, is spelled by its pieces in their order, the
+//! hole between them anything: so `/api/v1/packages/{}/{}/file` spells the route, and
+//! `/api/v1/packages/{agent_type}/{version}`, a route of the Operator plane, does not.
 //!
-//! What it misses: a path a crate puts together from pieces, and the tests of a crate, which may
-//! spell a path to hold an end to it.
+//! What it passes by name: a text that shows a person the form of a part, a help text or an error
+//! message, which [`SHOWS_THE_FORM`] holds by its file and its words, each still there.
+//!
+//! What it misses: a part a crate puts together from pieces in more than one literal, and the
+//! tests of a crate, which may spell a part to hold an end to it.
 
 #[path = "../../fleet-server/tests/source/mod.rs"]
 mod source;
@@ -23,12 +29,28 @@ use std::path::{Path, PathBuf};
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens as _;
 
-/// What only `fleet-protocol` may spell, each with the part of the contract it is.
-const SPELLED_BY_THE_CONTRACT: &[(&str, &str)] = &[
-    ("/v1/package-floors", "the path of the package floors"),
+/// What only `fleet-protocol` may spell, each by its pieces in their order, with the part of the
+/// contract it is.
+const SPELLED_BY_THE_CONTRACT: &[(&[&str], &str)] = &[
+    (&["/v1/package-floors"], "the path of the package floors"),
     (
-        "/v1/package-floors/ml-dsa-65",
+        &["/v1/package-floors/ml-dsa-65"],
         "the path of the package floors with both signatures",
+    ),
+    (&["/api/v1/packages/", "/file"], "the download route"),
+    (&["ofe1"], "the prefix of an enrolment token"),
+];
+
+/// The texts that show a person the form of a part and may spell it, by the file under `crates/`
+/// and the literal's words.
+const SHOWS_THE_FORM: &[(&str, &str)] = &[
+    (
+        "fleet-agent/src/config/mod.rs",
+        "its first line is no enrolment token (ofe1.<id>.<secret>)",
+    ),
+    (
+        "fleet-agent/src/config/init.rs",
+        "File whose first line is the enrolment token (ofe1.…)",
     ),
 ];
 
@@ -39,15 +61,47 @@ fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Whether `value` holds `spelling` as a word: neither before nor after it a character that is
-/// part of a path's segment.
-fn spells(value: &str, spelling: &str) -> bool {
-    value.match_indices(spelling).any(|(at, _)| {
-        let before = value[..at].chars().next_back();
-        let after = value[at + spelling.len()..].chars().next();
-        before.is_none_or(|c| !(c.is_alphanumeric() || c == '-' || c == '_'))
-            && after.is_none_or(|c| !(c.is_alphanumeric() || c == '-' || c == '_'))
+/// Whether `c` is part of a path's segment.
+fn in_a_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '-' || c == '_'
+}
+
+/// Whether `value` holds the `pieces` in their order as a word: neither before the first nor
+/// after the last a character that is part of a path's segment.
+fn spells(value: &str, pieces: &[&str]) -> bool {
+    fn rest(value: &str, from: usize, pieces: &[&str]) -> bool {
+        let Some((piece, others)) = pieces.split_first() else {
+            return value[from..].chars().next().is_none_or(|c| !in_a_word(c));
+        };
+        value[from..]
+            .match_indices(piece)
+            .any(|(at, _)| rest(value, from + at + piece.len(), others))
+    }
+    let Some((first, others)) = pieces.split_first() else {
+        return false;
+    };
+    value.match_indices(first).any(|(at, _)| {
+        value[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !in_a_word(c))
+            && rest(value, at + first.len(), others)
     })
+}
+
+/// A spelling as a report shows it: its pieces with the hole between them.
+fn shown(pieces: &[&str]) -> String {
+    pieces.join("…")
+}
+
+/// A literal that spells a part of the table.
+struct Spelled {
+    /// The line of the literal.
+    line: usize,
+    /// The literal's value.
+    value: String,
+    /// The spelling and the part, as `"<spelling>, <part>"`.
+    part: String,
 }
 
 /// The value of a string or byte string literal, `None` for any other.
@@ -59,10 +113,10 @@ fn value(literal: &proc_macro2::Literal) -> Option<String> {
     }
 }
 
-/// Each spelling of the table among the literals of `tokens`, by the line of its literal, as
-/// `"<line>: <spelling>, <part>"`. An attribute, `#` and its bracketed group, is skipped.
-fn spelled(tokens: TokenStream) -> Vec<String> {
-    fn walk(tokens: TokenStream, found: &mut Vec<String>) {
+/// Each spelling of the table among the literals of `tokens`. An attribute, `#` and its bracketed
+/// group, is skipped.
+fn spelled(tokens: TokenStream) -> Vec<Spelled> {
+    fn walk(tokens: TokenStream, found: &mut Vec<Spelled>) {
         let mut trees = tokens.into_iter().peekable();
         while let Some(tree) = trees.next() {
             match tree {
@@ -87,13 +141,14 @@ fn spelled(tokens: TokenStream) -> Vec<String> {
                     // not reported as the path of the floors too.
                     let named = SPELLED_BY_THE_CONTRACT
                         .iter()
-                        .filter(|(spelling, _)| spells(&value, spelling))
-                        .max_by_key(|(spelling, _)| spelling.len());
-                    if let Some((spelling, part)) = named {
-                        found.push(format!(
-                            "{}: {spelling}, {part}",
-                            literal.span().start().line
-                        ));
+                        .filter(|(pieces, _)| spells(&value, pieces))
+                        .max_by_key(|(pieces, _)| pieces.iter().map(|p| p.len()).sum::<usize>());
+                    if let Some((pieces, part)) = named {
+                        found.push(Spelled {
+                            line: literal.span().start().line,
+                            value,
+                            part: format!("{}, {part}", shown(pieces)),
+                        });
                     }
                 }
                 _ => {}
@@ -107,6 +162,7 @@ fn spelled(tokens: TokenStream) -> Vec<String> {
 
 /// No crate but `fleet-protocol` spells a part of the contract in its shipped code: each names it
 /// from there (DEV-client-server-own-repositories §12).
+/// A text of [`SHOWS_THE_FORM`] is passed.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn only_the_contract_spells_its_parts() {
@@ -121,11 +177,13 @@ fn only_the_contract_spells_its_parts() {
         }
         for (file, code) in source::production_files(&dir.join("src")) {
             read += 1;
-            let shown = file.strip_prefix(&crates).unwrap().display().to_string();
+            let path = file.strip_prefix(&crates).unwrap().display().to_string();
+            let under = path.replace('\\', "/");
             found.extend(
                 spelled(code.to_token_stream())
                     .into_iter()
-                    .map(|why| format!("{shown}:{why}")),
+                    .filter(|it| !SHOWS_THE_FORM.contains(&(under.as_str(), it.value.as_str())))
+                    .map(|it| format!("{path}:{}: {}", it.line, it.part)),
             );
         }
     }
@@ -146,21 +204,46 @@ fn only_the_contract_spells_its_parts() {
 fn the_contract_spells_each_part_of_the_table() {
     let mut spelled_there = Vec::new();
     for (_, code) in source::production_files(&crates_dir().join(THE_CONTRACT).join("src")) {
-        spelled_there.extend(spelled(code.to_token_stream()));
+        spelled_there.extend(
+            spelled(code.to_token_stream())
+                .into_iter()
+                .map(|it| it.part),
+        );
     }
-    for (spelling, part) in SPELLED_BY_THE_CONTRACT {
+    for (pieces, part) in SPELLED_BY_THE_CONTRACT {
+        let spelling = shown(pieces);
         assert!(
-            spelled_there
-                .iter()
-                .any(|found| found.ends_with(&format!(": {spelling}, {part}"))),
+            spelled_there.contains(&format!("{spelling}, {part}")),
             "{THE_CONTRACT} spells {spelling}: {spelled_there:#?}"
         );
     }
 }
 
+/// Each text of [`SHOWS_THE_FORM`] stands in the shipped code of its file and spells a part, so
+/// the list passes nothing that is gone.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn each_text_that_shows_the_form_is_still_there() {
+    let crates = crates_dir();
+    for (file, words) in SHOWS_THE_FORM {
+        let (crate_name, _) = file.split_once('/').expect("a crate's file");
+        let code = source::production_files(&crates.join(crate_name).join("src"))
+            .into_iter()
+            .find(|(path, _)| path.ends_with(file.split_once('/').unwrap().1))
+            .map(|(_, code)| code)
+            .unwrap_or_else(|| panic!("{file} is shipped code"));
+        assert!(
+            spelled(code.to_token_stream())
+                .iter()
+                .any(|it| it.value == *words),
+            "{file} shows the form in {words:?}"
+        );
+    }
+}
+
 /// The rule finds a path in a literal, in a macro's argument and after a URL's base, names the
-/// longer of two paths once, and passes a doc comment, an attribute, a route of the Operator plane
-/// and a path that only begins with a spelling.
+/// longer of two paths once, finds a part with a hole by its pieces, and passes a doc comment, an
+/// attribute, a route of the Operator plane and a path or a word that only begins with a spelling.
 #[test]
 fn the_spelling_rule_finds_a_path_and_passes_what_only_resembles_it() {
     let code: syn::File = syn::parse_str(
@@ -175,16 +258,62 @@ fn f() {
     tracing::warn!("cannot fetch GET /v1/package-floors now");
 }
 fn g() { let _ = format!("{base}/v1/package-floors"); }
+const E: &str = "/api/v1/packages/{agent_type}/{version}/file";
+const F: &str = "/api/v1/packages/{agent_type}/{version}";
+const G: &str = "/api/v1/packages/{agent_type}/{version}/files";
+fn h() { let _ = format!("/api/v1/packages/{}/{}/file?os={}", t, v, o); }
+const I: &str = "ofe1.aWQ.c2VjcmV0";
+const J: &str = "ofe10";
 "#,
     )
     .expect("the code parses");
+    let found: Vec<String> = spelled(code.to_token_stream())
+        .into_iter()
+        .map(|it| format!("{}: {}", it.line, it.part))
+        .collect();
     assert_eq!(
-        spelled(code.to_token_stream()),
+        found,
         [
             "4: /v1/package-floors, the path of the package floors",
             "5: /v1/package-floors/ml-dsa-65, the path of the package floors with both signatures",
             "9: /v1/package-floors, the path of the package floors",
             "11: /v1/package-floors, the path of the package floors",
+            "12: /api/v1/packages/…/file, the download route",
+            "15: /api/v1/packages/…/file, the download route",
+            "16: ofe1, the prefix of an enrolment token",
         ]
     );
+}
+
+/// The download range moved to the contract: no item of `fleet-core`'s shipped code is named
+/// `Ranged`, `ranged` or `content_range`, and `fleet-core` names no `fleet-protocol` to re-export
+/// them from (the crate edges of `dependency_direction.rs`).
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_download_range_is_gone_from_the_core() {
+    fn idents(tokens: TokenStream, found: &mut Vec<String>) {
+        for tree in tokens {
+            match tree {
+                TokenTree::Group(group) => idents(group.stream(), found),
+                TokenTree::Ident(ident) => found.push(ident.to_string()),
+                _ => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (_, code) in source::production_files(&crates_dir().join("fleet-core").join("src")) {
+        idents(code.to_token_stream(), &mut found);
+    }
+    assert!(
+        found.len() > 1000,
+        "the core is read: {} names",
+        found.len()
+    );
+    let moved: Vec<_> = found
+        .iter()
+        .filter(|name| {
+            ["Ranged", "ranged", "content_range", "fleet_protocol"].contains(&name.as_str())
+        })
+        .collect();
+    assert!(moved.is_empty(), "the core still names {moved:?}");
 }

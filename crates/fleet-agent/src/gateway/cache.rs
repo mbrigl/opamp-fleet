@@ -51,12 +51,6 @@ use hivevm_nofollow::HeldDir;
 /// The cache's directory under the Client's `state_dir`.
 pub const DIR: &str = "gateway-packages";
 
-/// The download route, as the Server serves it and as the Gateway serves it downstream.
-pub const ROUTE: &str = "/api/v1/packages/{agent_type}/{version}/file";
-
-/// What every offered path on the Server's download route begins with.
-const ROUTE_PREFIX: &str = "/api/v1/packages/";
-
 /// How many fetches run at a time (PKG-signed-packages-and-delivery §41): a rollout rarely offers
 /// more distinct artifacts at once, and each one holds a reservation of up to the per-artifact
 /// limit.
@@ -88,12 +82,12 @@ impl Artifact {
     #[must_use]
     pub fn of(file: &DownloadableFile) -> Option<Artifact> {
         let url = &file.download_url;
-        let path = url.split('?').next().unwrap_or_default();
-        (url.starts_with(ROUTE_PREFIX) && path.ends_with("/file") && file.content_hash.len() == 32)
-            .then(|| Artifact {
+        (fleet_protocol::download::is_path(url) && file.content_hash.len() == 32).then(|| {
+            Artifact {
                 path: url.clone(),
                 hash: file.content_hash.clone(),
-            })
+            }
+        })
     }
 
     fn route_path(&self) -> &str {
@@ -1576,7 +1570,7 @@ pub struct Downloads {
 /// The download route on the downstream listener (CLT-modes-and-gateway-bounds §15).
 pub fn router(downloads: Arc<Downloads>) -> axum::Router {
     axum::Router::new()
-        .route(ROUTE, axum::routing::get(serve))
+        .route(fleet_protocol::download::ROUTE, axum::routing::get(serve))
         .with_state(downloads)
 }
 
@@ -1771,25 +1765,25 @@ async fn send(
         .iter()
         .map(HeaderValue::as_bytes);
     let mut response = Response::builder().header(header::CONTENT_TYPE, "application/octet-stream");
-    let length = match fleet_core::package::ranged(ranges, size) {
-        fleet_core::package::Ranged::Whole => size,
-        fleet_core::package::Ranged::From(start) => {
+    let length = match fleet_protocol::download::ranged(ranges, size) {
+        fleet_protocol::download::Ranged::Whole => size,
+        fleet_protocol::download::Ranged::From(start) => {
             use tokio::io::AsyncSeekExt as _;
             if let Err(e) = file.seek(std::io::SeekFrom::Start(start)).await {
                 return Sent::Unreadable(format!("its position {start}: {e}"));
             }
             response = response.status(StatusCode::PARTIAL_CONTENT).header(
                 header::CONTENT_RANGE,
-                fleet_core::package::content_range(Some(start), size),
+                fleet_protocol::download::content_range(Some(start), size),
             );
             size - start
         }
-        fleet_core::package::Ranged::PastTheEnd => {
+        fleet_protocol::download::Ranged::PastTheEnd => {
             let response = (
                 StatusCode::RANGE_NOT_SATISFIABLE,
                 [(
                     header::CONTENT_RANGE,
-                    fleet_core::package::content_range(None, size),
+                    fleet_protocol::download::content_range(None, size),
                 )],
             )
                 .into_response();
@@ -1940,7 +1934,7 @@ mod tests {
         let seen = count.clone();
         let artifacts = Arc::new(artifacts.into_iter().collect::<HashMap<_, _>>());
         let app = axum::Router::new().route(
-            ROUTE,
+            fleet_protocol::download::ROUTE,
             axum::routing::get(move |request: Request| {
                 let (artifacts, gate, seen) = (artifacts.clone(), gate.clone(), seen.clone());
                 async move {
@@ -2777,7 +2771,7 @@ mod tests {
         let seen = count.clone();
         let served = bytes.clone();
         let app = axum::Router::new().route(
-            ROUTE,
+            fleet_protocol::download::ROUTE,
             axum::routing::get(move || {
                 let (seen, served) = (seen.clone(), served.clone());
                 async move {
@@ -2839,7 +2833,7 @@ mod tests {
         let count = Arc::new(AtomicUsize::new(0));
         let seen = count.clone();
         let app = axum::Router::new().route(
-            ROUTE,
+            fleet_protocol::download::ROUTE,
             axum::routing::get(move || {
                 let seen = seen.clone();
                 async move {

@@ -143,7 +143,7 @@ async fn admit_token(
 pub fn download_router(cases: Arc<AgentCases>) -> Router {
     Router::new()
         .route(
-            "/api/v1/packages/{agent_type}/{version}/file",
+            fleet_protocol::download::ROUTE,
             axum::routing::get(download_package),
         )
         .with_state(cases)
@@ -249,7 +249,7 @@ async fn download_package(
             StatusCode::RANGE_NOT_SATISFIABLE,
             [(
                 header::CONTENT_RANGE,
-                fleet_core::package::content_range(None, size),
+                fleet_protocol::download::content_range(None, size),
             )],
         )
             .into_response(),
@@ -262,7 +262,7 @@ async fn download_package(
             if let Some(start) = start {
                 response = response.status(StatusCode::PARTIAL_CONTENT).header(
                     header::CONTENT_RANGE,
-                    fleet_core::package::content_range(Some(start), size),
+                    fleet_protocol::download::content_range(Some(start), size),
                 );
             }
             response
