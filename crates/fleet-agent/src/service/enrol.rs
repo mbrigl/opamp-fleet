@@ -1506,7 +1506,11 @@ mod tests {
     fn with_proxy(mut config: ClientConfig, toml: &str) -> ClientConfig {
         let section: crate::config::ClientConfig = toml::from_str(toml).expect("a [proxy] section");
         config.proxy = section
-            .checked(Path::new("supervisor.toml"), true)
+            .checked(
+                Path::new("supervisor.toml"),
+                true,
+                crate::error::with_causes,
+            )
             .expect("checks")
             .proxy;
         config

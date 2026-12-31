@@ -186,10 +186,13 @@ pub(super) fn derive_missing(database: &Database) -> Result<(), String> {
 
 /// Every row of `agents` with what is joined at read time: whether a connection carries it, its
 /// holder under a live lease, its Host, and the Client Agent of its group with the labels it passes
-/// on (SRV-fleet-record-agents-hosts §19), none in the `fleet.` or `supervisor.` space, which
-/// nothing inherits (SRV-fleet-record-agents-hosts §20). A group is a Host the Agent arrived
-/// over directly, or a Gateway's Host and the machine the Agent reports.
-const PLACED: &str = r#"
+/// on (SRV-fleet-record-agents-hosts §19), none in the `fleet.` or the Supervisor's space, whose
+/// prefix is `fleet-protocol`'s, which nothing inherits (SRV-fleet-record-agents-hosts §20). A
+/// group is a Host the Agent arrived over directly, or a Gateway's Host and the machine the Agent
+/// reports.
+static PLACED: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        r#"
 WITH g AS (
     SELECT a.instance_uid,
         CASE WHEN a.host IS NULL THEN NULL
@@ -210,9 +213,9 @@ v AS (
         l.instance_id::text AS holder_id, l.host AS holder_host,
         coalesce(c.clients, 0) AS clients, c.client_uid,
         CASE WHEN c.clients = 1 AND c.client_uid <> a.instance_uid THEN
-            (SELECT coalesce(json_object_agg(e.key, e.value), '{}'::json)
+            (SELECT coalesce(json_object_agg(e.key, e.value), '{{}}'::json)
              FROM json_each_text(ca.labels) AS e
-             WHERE NOT starts_with(e.key, 'fleet.') AND NOT starts_with(e.key, 'supervisor.'))
+             WHERE NOT starts_with(e.key, 'fleet.') AND NOT starts_with(e.key, '{supervisor}'))
         END AS inherited
     FROM agents AS a
     JOIN g ON g.instance_uid = a.instance_uid
@@ -221,7 +224,10 @@ v AS (
     LEFT JOIN c ON c.grp = g.grp
     LEFT JOIN agents AS ca ON ca.instance_uid = c.client_uid AND c.clients = 1
 )
-"#;
+"#,
+        supervisor = fleet_protocol::attributes::SUPERVISOR_PREFIX
+    )
+});
 
 /// The `fleet.host.*` keys and the field of a Host's subject values each is
 /// (SRV-fleet-record-agents-hosts §18), in the order of their keys.
@@ -421,7 +427,8 @@ pub(super) fn query_page(database: &Database, query: &PageQuery<'_>) -> Result<A
     }
     derive_missing(database)?;
     let mut c = conditions(query);
-    let count_sql = format!("{PLACED} SELECT count(*) FROM v{}", c.sql());
+    let placed: &str = &PLACED;
+    let count_sql = format!("{placed} SELECT count(*) FROM v{}", c.sql());
     let (column, text) = sort_column(query.sort);
     let sorted = if text {
         format!("{column} COLLATE \"C\"")
@@ -444,7 +451,7 @@ pub(super) fn query_page(database: &Database, query: &PageQuery<'_>) -> Result<A
     }
     let limit = c.bind(i64::try_from(query.limit).unwrap_or(i64::MAX));
     let page_sql = format!(
-        "{PLACED} SELECT v.instance_uid, v.live, v.holder_id, v.holder_host, v.clients, \
+        "{placed} SELECT v.instance_uid, v.live, v.holder_id, v.holder_host, v.clients, \
          v.client_uid, v.inherited::text, {column} FROM v{} ORDER BY {column} {}, \
          v.instance_uid COLLATE \"C\" LIMIT {limit}",
         c.sql(),

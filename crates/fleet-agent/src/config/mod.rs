@@ -721,10 +721,11 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
             .is_some_and(|word| key == word && value.is_table());
         if reserved || key.starts_with(crate::supervisor::agent::SUPERVISOR_PREFIX) {
             return Err(D::Error::custom(format!(
-                "[attributes] {:?}: a key starting with `supervisor.` is the Supervisor's own \
+                "[attributes] {:?}: a key starting with `{}` is the Supervisor's own \
                  statement — the kinds this Client carries, the version of the Package a \
                  Supervisor installed — and cannot be configured. Remove the entry.",
-                first_leaf(key, &value)
+                first_leaf(key, &value),
+                crate::supervisor::agent::SUPERVISOR_PREFIX
             )));
         }
         // Which package signatures this Client requires is said by its keys, never by an
@@ -1617,11 +1618,18 @@ impl ClientConfig {
     /// names the file in the error.
     ///
     /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available`
-    /// answers (SEC-post-quantum-hybrid §5).
+    /// answers (SEC-post-quantum-hybrid §5). `with_causes` is the program's printer of a library's
+    /// error, [`crate::error::with_causes`], which the caller hands in
+    /// (DEV-client-server-own-repositories §11).
     ///
     /// # Errors
     /// Returns the first rule the configuration breaks, naming the file.
-    pub fn checked(self, path: &Path, ml_dsa_65: bool) -> Result<Self, String> {
+    pub fn checked(
+        self,
+        path: &Path,
+        ml_dsa_65: bool,
+        with_causes: fn(&(dyn std::error::Error + 'static)) -> String,
+    ) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
         // A name no block can ever carry would switch nothing off, silently
@@ -1716,16 +1724,11 @@ impl ClientConfig {
                     path.display()
                 ));
             }
-            // The words of each refusal, with the hex error a text that is no hex leaves to
-            // `source()` (DEV-client-server-own-repositories §11).
             let key = fleet_protocol::package::ml_dsa_public_key(key_hex).map_err(|e| {
-                let why = match &e {
-                    fleet_protocol::package::KeyError::Hex(hex) => format!("{e}: {hex}"),
-                    fleet_protocol::package::KeyError::Length(_) => e.to_string(),
-                };
                 format!(
-                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {why}",
-                    path.display()
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {}",
+                    path.display(),
+                    with_causes(&e)
                 )
             })?;
             config.package_key_ml_dsa = Some(key);
@@ -3644,7 +3647,7 @@ mod tests {
         let load = |text: String| {
             toml::from_str::<ClientConfig>(&text)
                 .expect("parses")
-                .checked(path, false)
+                .checked(path, false, crate::error::with_causes)
         };
         let ml_dsa = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let ed25519 = "07".repeat(32);
