@@ -195,9 +195,14 @@ async fn select_package(server: &TestServer, version: &str) -> Ui {
 /// Chooses a signing file holding `file` and imports it, then waits until the entries show
 /// `pills`, as [`ENTRY_PILLS`] reads them, and answers the import's result.
 async fn import(ui: &Ui, file: &serde_json::Value, pills: &serde_json::Value) -> String {
+    import_text(ui, &file.to_string(), pills).await
+}
+
+/// [`import`] of a signing file of the bytes `text`.
+async fn import_text(ui: &Ui, text: &str, pills: &serde_json::Value) -> String {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("signed.json");
-    std::fs::write(&path, file.to_string()).expect("write the signing file");
+    std::fs::write(&path, text).expect("write the signing file");
     ui.choose_file("#set-sig-file", &path).await;
     ui.click("#set-sig-import").await;
     ui.wait_for(
@@ -514,6 +519,50 @@ async fn the_packages_tab_imports_a_v2_signing_file_and_shows_both_signatures_st
             "{platform}"
         );
     }
+    ui.finish().await;
+}
+
+/// The page imports each fixed example of `fleet-protocol` and writes its signatures: the v1
+/// example with Ed25519 alone, the v2 example with both. The Server holds no key, so each is
+/// `unchecked` (DEV-client-server-own-repositories §16).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+#[tokio::test]
+async fn the_packages_tab_imports_each_fixed_example() {
+    let server = support::spawn().await;
+    let artifact: &[u8] = b"the artifact of the example";
+    store_package(&server, "1.2.3", &[("linux/amd64", artifact)]).await;
+    let ui = select_package(&server, "1.2.3").await;
+
+    let v1 = include_str!("../../fleet-protocol/examples/signing-file-v1.json");
+    let result = import_text(&ui, v1, &serde_json::json!([["linux-amd64", "🔏 signed"]])).await;
+    assert_eq!(
+        result,
+        format!(
+            "{AGENT_TYPE}@1.2.3\n\
+             linux/amd64: recorded — Ed25519 unchecked, ML-DSA-65 missing"
+        )
+    );
+
+    let v2 = include_str!("../../fleet-protocol/examples/signing-file-v2.json");
+    let result = import_text(
+        &ui,
+        v2,
+        &serde_json::json!([["linux-amd64", "🔏 signed", "ML-DSA-65 signed"]]),
+    )
+    .await;
+    assert_eq!(
+        result,
+        format!(
+            "{AGENT_TYPE}@1.2.3\n\
+             linux/amd64: recorded — Ed25519 unchecked, ML-DSA-65 unchecked"
+        )
+    );
+    let stored = package(&server, "1.2.3").await;
+    let example: serde_json::Value = serde_json::from_str(v2).expect("json");
+    assert_eq!(
+        entry(&stored, "linux/amd64")["signature"],
+        example["entries"][0]["signature"]
+    );
     ui.finish().await;
 }
 

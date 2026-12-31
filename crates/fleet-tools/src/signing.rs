@@ -372,6 +372,43 @@ mod tests {
         assert!(error.contains("far smaller"), "{error}");
     }
 
+    /// Each fixed example of `fleet-protocol` reads as its format and is written back byte for
+    /// byte: the file `package sign --signing-info` writes is the example of its format
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    #[test]
+    fn each_fixed_example_reads_and_is_written_back_byte_for_byte() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (name, example, both_keys) in [
+            (
+                "signing-file-v1.json",
+                include_str!("../../fleet-protocol/examples/signing-file-v1.json"),
+                false,
+            ),
+            (
+                "signing-file-v2.json",
+                include_str!("../../fleet-protocol/examples/signing-file-v2.json"),
+                true,
+            ),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, example).expect("write");
+            let file = if both_keys {
+                read_for_both_keys(&path)
+            } else {
+                read(&path)
+            }
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let out = dir.path().join("out.json");
+            file.write(&out).expect("write");
+            assert_eq!(
+                std::fs::read_to_string(&out).expect("read"),
+                example,
+                "{name}"
+            );
+        }
+    }
+
     /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
     fn ml_dsa_key() -> (
         hivevm_pki::ml_dsa::MlDsaKey,

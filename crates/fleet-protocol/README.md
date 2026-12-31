@@ -50,7 +50,10 @@ program in any language to read. Their signatures are bytes made for the example
   `hostless-certificate.pem`;
 - `revocation-list.json` — a body of `/v1/gateway/revocations` naming both certificates;
 - `revocation-list-of-a-later-release.json` — the same with fields this release does not know,
-  which a reader ignores.
+  which a reader ignores;
+- `signing-file-v1.json` and `signing-file-v2.json` — a signing file signed with the Ed25519 key
+  alone and with both keys, as `opamp-fleetctl package sign --signing-info` writes it. A signing
+  file is a file an operator keeps, so each ends with a newline.
 
 A PEM file ends with a newline, as an end writes it. Its keys were made for the example and kept
 nowhere, so a request proves only what the example shows.
