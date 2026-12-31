@@ -118,6 +118,7 @@ repo() {
                     crates/hivevm-pki/src/lib.rs crates/hivevm-release/src/lib.rs \
                     crates/hivevm-tls/src/lib.rs \
                     crates/hivevm-transport/src/lib.rs crates/fleet-core/src/lib.rs \
+                    crates/fleet-protocol/src/lib.rs \
                     crates/fleet-server/src/lib.rs crates/fleet-server-ha/src/lib.rs \
                     crates/fleet-tools/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"

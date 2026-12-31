@@ -803,12 +803,19 @@ impl AgentCases {
     /// yet. Each Client checks the signatures itself, so the Server serves what it stores whatever
     /// its own check found.
     pub(crate) fn package_floors(&self, enrolling: bool, peer: Option<IpAddr>) -> Option<String> {
-        self.served_floors(enrolling, peer, |floor| {
-            Some(serde_json::json!({
-                "version": floor.version,
-                "signature": hex::encode(floor.ed25519()),
-            }))
-        })
+        let floors = self.served_floors(enrolling, peer)?;
+        Some(fleet_protocol::floors::write(
+            &floors
+                .into_iter()
+                .map(|(agent_type, floor)| {
+                    let served = fleet_protocol::floors::Floor {
+                        signature: hex::encode(floor.ed25519()),
+                        version: floor.version,
+                    };
+                    (agent_type, served)
+                })
+                .collect(),
+        ))
     }
 
     /// The floors that carry both signatures, for every admitted member
@@ -820,25 +827,28 @@ impl AgentCases {
         enrolling: bool,
         peer: Option<IpAddr>,
     ) -> Option<String> {
-        self.served_floors(enrolling, peer, |floor| {
-            floor.ml_dsa().map(|ml_dsa| {
-                serde_json::json!({
-                    "version": floor.version,
-                    "signature": hex::encode(floor.ed25519()),
-                    "signature_ml_dsa": hex::encode(ml_dsa),
+        let floors = self.served_floors(enrolling, peer)?;
+        Some(fleet_protocol::floors::write_pairs(
+            &floors
+                .into_iter()
+                .filter_map(|(agent_type, floor)| {
+                    let served = fleet_protocol::floors::FloorPair {
+                        signature: hex::encode(floor.ed25519()),
+                        signature_ml_dsa: hex::encode(floor.ml_dsa()?),
+                        version: floor.version,
+                    };
+                    Some((agent_type, served))
                 })
-            })
-        })
+                .collect(),
+        ))
     }
 
-    /// The floors as `served` writes each, the ones it answers `None` for left out; `None`,
-    /// audited, for an enrolling host.
+    /// Every floor the Server stores, by Agent type; `None`, audited, for an enrolling host.
     fn served_floors(
         &self,
         enrolling: bool,
         peer: Option<IpAddr>,
-        served: impl Fn(&crate::domain::floors::Floor) -> Option<serde_json::Value>,
-    ) -> Option<String> {
+    ) -> Option<std::collections::BTreeMap<String, crate::domain::floors::Floor>> {
         if enrolling {
             self.state.audit_refusal(
                 Entry::new("package_floors.refused", "refused")
@@ -848,15 +858,12 @@ impl AgentCases {
             );
             return None;
         }
-        let floors: serde_json::Map<String, serde_json::Value> = self
-            .state
-            .floors()
-            .map(|floors| floors.all())
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(agent_type, floor)| served(&floor).map(|value| (agent_type, value)))
-            .collect();
-        Some(serde_json::Value::Object(floors).to_string())
+        Some(
+            self.state
+                .floors()
+                .map(|floors| floors.all())
+                .unwrap_or_default(),
+        )
     }
 }
 

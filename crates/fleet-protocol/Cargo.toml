@@ -1,0 +1,24 @@
+[package]
+name = "fleet-protocol"
+description = "The contract of opamp-fleet beside OpAMP: what a Client, a Server and the operator tool must read alike"
+# A semantic version of its own, from 0.1.0 on (DEV-client-server-own-repositories §1).
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["opamp", "fleet", "protocol", "contract"]
+categories = ["encoding"]
+include = ["src/**", "examples/**", "README.md", "LICENSE", "NOTICE"]
+# `examples/` holds the fixed examples of the contract, no program to build.
+autoexamples = false
+
+# It opens no file and no connection, spawns no task and reads no clock: the bodies are JSON text
+# (DEV-client-server-own-repositories §12).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Its errors (DEV-client-server-own-repositories §11).
+thiserror.workspace = true

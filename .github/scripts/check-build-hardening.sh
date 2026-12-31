@@ -66,6 +66,7 @@ FORBID_UNSAFE=(
   crates/hivevm-tls/src/lib.rs
   crates/hivevm-transport/src/lib.rs
   crates/fleet-core/src/lib.rs
+  crates/fleet-protocol/src/lib.rs
   crates/fleet-server/src/lib.rs
   crates/fleet-server-ha/src/lib.rs
   crates/fleet-tools/src/main.rs

@@ -1481,10 +1481,7 @@ async fn an_instance_whose_clock_jumps_past_its_lapse_serves_nothing_until_it_ho
     let mut session = websocket(&instance, &pki, &cert, &key).await;
     exchange(&mut session).await;
     let client = agent_client(&pki, &cert, &key);
-    let url = agent_url(
-        &instance,
-        fleet_server::agent_plane::transport::PACKAGE_FLOORS_PATH,
-    );
+    let url = agent_url(&instance, "/v1/package-floors");
     let answered = tokio::time::timeout(Duration::from_secs(5), client.get(&url).send())
         .await
         .expect("an answer in time")

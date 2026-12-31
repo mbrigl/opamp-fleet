@@ -3601,6 +3601,48 @@ async fn put_floor(
         .expect("put floor")
 }
 
+/// Each floors route of the Agent plane answers its fixed example of the contract byte for byte:
+/// the keys in the order of the alphabet, no space, no newline after the body
+/// (DEV-client-server-own-repositories §16).
+/// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+#[tokio::test]
+async fn each_floors_route_answers_its_fixed_example() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let floors = server.state.floors().expect("armed").clone();
+    floors
+        .put_pair(
+            "otelcol",
+            "2.0.0",
+            vec![7; 64],
+            Some(vec![5; hivevm_pki::ML_DSA_65_SIGNATURE_LEN]),
+        )
+        .expect("put");
+    floors
+        .put_pair("promtail", "3.0.0", vec![8; 64], None)
+        .expect("put");
+    for (path, example) in [
+        (
+            "/v1/package-floors",
+            &include_bytes!("../../fleet-protocol/examples/floors.json")[..],
+        ),
+        (
+            "/v1/package-floors/ml-dsa-65",
+            &include_bytes!("../../fleet-protocol/examples/floor-pairs.json")[..],
+        ),
+    ] {
+        let body = reqwest::Client::new()
+            .get(format!("http://{}{path}", server.addr))
+            .send()
+            .await
+            .expect("fetch")
+            .bytes()
+            .await
+            .expect("body");
+        assert_eq!(&body[..], example, "{path} answers its example");
+    }
+}
+
 /// A floor stored with an ML-DSA-65 signature is listed with it beside its state. The Agent plane
 /// answers `GET /v1/package-floors` byte for byte as before, every floor with its Ed25519
 /// signature alone, and `GET /v1/package-floors/ml-dsa-65` with the floors that carry both, the

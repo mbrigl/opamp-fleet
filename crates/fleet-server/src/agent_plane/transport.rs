@@ -52,14 +52,6 @@ fn unauthorized(text: &'static str) -> Response {
 /// (SEC-admission-bootstrap-ca-optional §34).
 pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 
-/// Where every member fetches the floor of each Agent type
-/// (PKG-versions-high-water-mark-floor §15).
-pub const PACKAGE_FLOORS_PATH: &str = "/v1/package-floors";
-
-/// Where a member that holds both package keys fetches the floors that carry both signatures
-/// (SEC-post-quantum-hybrid §27).
-pub const PACKAGE_FLOOR_PAIRS_PATH: &str = "/v1/package-floors/ml-dsa-65";
-
 /// The Agent plane's OpAMP endpoint and its two member routes, guarded by admission when
 /// `cases` requires it.
 pub fn router(cases: Arc<AgentCases>) -> Router {
@@ -70,9 +62,14 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
             GATEWAY_REVOCATIONS_PATH,
             axum::routing::get(gateway_revocations),
         )
-        .route(PACKAGE_FLOORS_PATH, axum::routing::get(package_floors))
+        // The floors of each Agent type (PKG-versions-high-water-mark-floor §15), and those that
+        // carry both signatures (SEC-post-quantum-hybrid §27).
         .route(
-            PACKAGE_FLOOR_PAIRS_PATH,
+            fleet_protocol::floors::PATH,
+            axum::routing::get(package_floors),
+        )
+        .route(
+            fleet_protocol::floors::PATH_ML_DSA,
             axum::routing::get(package_floor_pairs),
         )
         .with_state(cases.clone());

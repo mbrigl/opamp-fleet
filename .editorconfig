@@ -23,3 +23,7 @@ indent_size = 2
 [*.md]
 # Two trailing spaces are a hard line break in Markdown — trimming them changes the rendering.
 trim_trailing_whitespace = false
+
+[crates/fleet-protocol/examples/**]
+# A fixed example is the body byte for byte, as an end sends it: no newline follows it.
+insert_final_newline = false

@@ -21,10 +21,10 @@
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/hivevm-release", "crates/fleet-core", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/hivevm-release", "crates/fleet-protocol", "crates/fleet-core", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
-version = "0.8.18"
+version = "0.8.19"
 edition = "2021"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -40,6 +40,8 @@ hivevm-transport = { path = "crates/hivevm-transport", version = "0.8" }
 hivevm-nofollow = { path = "crates/hivevm-nofollow", version = "0.8" }
 hivevm-archive = { path = "crates/hivevm-archive", version = "0.8" }
 hivevm-release = { path = "crates/hivevm-release", version = "0.8" }
+# The contract, with a version of its own (DEV-client-server-own-repositories §1).
+fleet-protocol = { path = "crates/fleet-protocol", version = "0.1" }
 fleet-core = { path = "crates/fleet-core" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
 axum = "0.8"

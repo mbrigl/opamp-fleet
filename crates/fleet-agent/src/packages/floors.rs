@@ -18,19 +18,14 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
+use fleet_protocol::floors::{FloorPair, FloorPairs, PATH, PATH_ML_DSA};
+
 use crate::config::ClientConfig;
 
 /// The file under `state_dir` that holds the floors. Like the high-water marks
 /// (PKG-versions-high-water-mark-floor §8) it sits outside `supervisor_dir`, and its name holds a
 /// `.`, which no Supervisor name can: no purge of a Supervisor's directory deletes it.
 pub const FILE: &str = "package-floors.json";
-
-/// Where the floors are fetched from, on the Agent plane and downstream of a Gateway alike.
-pub const PATH: &str = "/v1/package-floors";
-
-/// Where a Client that holds both package keys fetches the floors that carry both signatures, on
-/// the Agent plane and downstream of a Gateway alike (SEC-post-quantum-hybrid §24).
-pub const PATH_ML_DSA: &str = "/v1/package-floors/ml-dsa-65";
 
 /// How often the floors are fetched while nothing is offered.
 pub const REFRESH: Duration = Duration::from_secs(3600);
@@ -47,8 +42,10 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 /// types. With the 6 618 hex digits of an ML-DSA-65 signature beside, it holds about 150.
 const MAX_BYTES: usize = 1 << 20;
 
-/// One floor as the Server serves it and this Client keeps it: the version, and the operator's
-/// signature over its statement in hex (`fleet_core::package::floor_statement`).
+/// One floor as this Client keeps it: the version, and the operator's signature over its
+/// statement in hex (`fleet_core::package::floor_statement`). The file is the Client's own and no
+/// part of the contract, so it refuses a field it does not know
+/// (DEV-client-server-own-repositories §15); a served floor is `fleet_protocol::floors::Floor`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Floor {
@@ -56,30 +53,8 @@ pub struct Floor {
     pub signature: String,
 }
 
-/// Floors by Agent type: what is served, and what is kept.
+/// Floors by Agent type, as kept.
 pub type Floors = BTreeMap<String, Floor>;
-
-/// One floor as [`PATH_ML_DSA`] serves it: the version, the operator's Ed25519 signature and its
-/// ML-DSA-65 signature over the floor statement, each in hex (SEC-post-quantum-hybrid §24).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FloorPair {
-    pub version: String,
-    pub signature: String,
-    pub signature_ml_dsa: String,
-}
-
-/// Floors with both signatures by Agent type, as [`PATH_ML_DSA`] serves them.
-pub type FloorPairs = BTreeMap<String, FloorPair>;
-
-/// The floors with both signatures a body names.
-///
-/// # Errors
-/// Returns an error for a body that is not a JSON object mapping an Agent type to a version and
-/// the two signatures.
-pub fn parse_pairs(body: &[u8]) -> Result<FloorPairs, String> {
-    serde_json::from_slice(body).map_err(|e| e.to_string())
-}
 
 /// Whether `floor` is the operator's for `agent_type` by both keys: its version SemVer, its
 /// Ed25519 signature one `key` verifies and its ML-DSA-65 signature one `ml_dsa_key` verifies,
@@ -114,20 +89,11 @@ pub fn verifies_pair(
         .is_ok()
 }
 
-/// The floors a body names.
-///
-/// # Errors
-/// Returns an error for a body that is not a JSON object mapping an Agent type to a version and a
-/// signature.
-pub fn parse(body: &[u8]) -> Result<Floors, String> {
-    serde_json::from_slice(body).map_err(|e| e.to_string())
-}
-
 /// Whether `floor` is the operator's for `agent_type`: its version SemVer
 /// (PKG-versions-high-water-mark-floor §2) and its signature one `key` verifies over the floor
 /// statement (PKG-versions-high-water-mark-floor §14).
 #[must_use]
-pub fn verifies(key: &[u8], agent_type: &str, floor: &Floor) -> bool {
+pub fn verifies(key: &[u8], agent_type: &str, floor: &fleet_protocol::floors::Floor) -> bool {
     let Ok(signature) = hex::decode(&floor.signature) else {
         return false;
     };
@@ -206,7 +172,7 @@ impl FloorFile {
     /// Keeps, per Agent type, each served floor that verifies and orders above the one kept, and
     /// writes the file when one was kept. One that does not verify, or orders below the one kept,
     /// is ignored and logged. An unreadable file stays as the operator finds it.
-    pub fn take(&self, served: Floors) {
+    pub fn take(&self, served: fleet_protocol::floors::Floors) {
         let Some(key) = &self.key else {
             return;
         };
@@ -218,16 +184,22 @@ impl FloorFile {
             );
             return;
         }
-        self.keep(served.into_iter().filter(|(agent_type, floor)| {
-            let verified = verifies(key, agent_type, floor);
-            if !verified {
+        self.keep(served.into_iter().filter_map(|(agent_type, floor)| {
+            if !verifies(key, &agent_type, &floor) {
                 warn!(
                     agent_type, version = %floor.version,
                     "ignoring a package floor that does not verify against [packages] \
                      verification_key"
                 );
+                return None;
             }
-            verified
+            Some((
+                agent_type,
+                Floor {
+                    version: floor.version,
+                    signature: floor.signature,
+                },
+            ))
         }));
     }
 
@@ -328,11 +300,13 @@ impl FloorFile {
         let fetched = match self.ml_dsa_key {
             Some(_) if self.ml_dsa_65 => fetch_from(config, PATH_ML_DSA)
                 .await
-                .and_then(|body| parse_pairs(&body))
+                .and_then(|body| {
+                    fleet_protocol::floors::read_pairs(&body).map_err(|e| e.to_string())
+                })
                 .map(|served| self.take_pairs(served)),
             _ => fetch(config)
                 .await
-                .and_then(|body| parse(&body))
+                .and_then(|body| fleet_protocol::floors::read(&body).map_err(|e| e.to_string()))
                 .map(|served| self.take(served)),
         };
         if let Err(e) = fetched {
@@ -359,7 +333,7 @@ impl FloorFile {
 /// The floors a kept file holds, or why they cannot be read: a JSON object of floors, each version
 /// SemVer.
 fn parse_kept(bytes: &[u8]) -> Result<Floors, String> {
-    let floors = parse(bytes)?;
+    let floors: Floors = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if let Some((agent_type, floor)) = floors
         .iter()
         .find(|(_, floor)| !hivevm_release::version::is_semver(&floor.version))
@@ -427,6 +401,7 @@ mod tests {
     use super::*;
     use crate::supervisor::ports::PackageFloors as _;
     use axum::response::IntoResponse as _;
+    use fleet_protocol::floors::{Floor as Served, Floors as ServedFloors};
     use ring::signature::{Ed25519KeyPair, KeyPair as _};
 
     fn keypair() -> Ed25519KeyPair {
@@ -434,8 +409,9 @@ mod tests {
         Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair")
     }
 
-    fn signed(keypair: &Ed25519KeyPair, agent_type: &str, version: &str) -> Floor {
-        Floor {
+    /// A floor as a Server serves it, signed by `keypair`.
+    fn signed(keypair: &Ed25519KeyPair, agent_type: &str, version: &str) -> Served {
+        Served {
             version: version.to_string(),
             signature: hex::encode(
                 keypair.sign(&fleet_core::package::floor_statement(agent_type, version)),
@@ -456,7 +432,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let operator = keypair();
         let floors = file(dir.path(), &operator);
-        floors.take(Floors::from([(
+        floors.take(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "2.0.0"),
         )]));
@@ -471,7 +447,7 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600);
         }
 
-        let package = Floor {
+        let package = Served {
             version: "3.0.0".to_string(),
             signature: hex::encode(operator.sign(&fleet_core::package::statement(
                 "otelcol", "3.0.0", &[0; 32],
@@ -483,14 +459,14 @@ mod tests {
             ("a package signature", package),
             ("below the kept one", signed(&operator, "otelcol", "1.9.4")),
         ] {
-            floors.take(Floors::from([("otelcol".to_string(), floor)]));
+            floors.take(ServedFloors::from([("otelcol".to_string(), floor)]));
             assert_eq!(
                 floors.floor("otelcol"),
                 Ok(Some("2.0.0".to_string())),
                 "{why} is ignored"
             );
         }
-        floors.take(Floors::from([(
+        floors.take(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "2.1.0"),
         )]));
@@ -510,7 +486,7 @@ mod tests {
     fn a_kept_floor_is_not_verified_again_when_the_file_is_read() {
         let dir = tempfile::tempdir().expect("tempdir");
         let operator = keypair();
-        file(dir.path(), &operator).take(Floors::from([(
+        file(dir.path(), &operator).take(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "2.0.0"),
         )]));
@@ -520,9 +496,10 @@ mod tests {
         );
     }
 
-    /// A file that does not parse, or maps a type to a version that is not SemVer, is never read
-    /// as empty: every floor answers a reason naming the file, and nothing fetched replaces it.
-    /// Verifies: PKG-versions-high-water-mark-floor
+    /// A file that does not parse, maps a type to a version that is not SemVer, or holds a field
+    /// the Client does not know, is never read as empty: every floor answers a reason naming the
+    /// file, and nothing fetched replaces it.
+    /// Verifies: PKG-versions-high-water-mark-floor, DEV-client-server-own-repositories
     #[test]
     fn an_unreadable_floors_file_answers_every_floor_with_its_name() {
         let operator = keypair();
@@ -532,6 +509,13 @@ mod tests {
                 "not SemVer",
                 serde_json::json!({"otelcol": {"version": "1.19", "signature": "00"}}).to_string(),
             ),
+            // The kept file is the Client's own, so it stays strict where the served body is not
+            // (DEV-client-server-own-repositories §15).
+            (
+                "with a field it does not know",
+                serde_json::json!({"otelcol": {"version": "2.0.0", "signature": "00", "x": 1}})
+                    .to_string(),
+            ),
         ] {
             let dir = tempfile::tempdir().expect("tempdir");
             std::fs::write(dir.path().join(FILE), &content).expect("write");
@@ -540,7 +524,7 @@ mod tests {
                 let why = floors.floor(agent_type).expect_err(what);
                 assert!(why.contains(FILE), "{what}: {why}");
             }
-            floors.take(Floors::from([(
+            floors.take(ServedFloors::from([(
                 "otelcol".to_string(),
                 signed(&operator, "otelcol", "2.0.0"),
             )]));
@@ -617,7 +601,7 @@ mod tests {
     async fn a_failed_fetch_keeps_the_kept_floors() {
         hivevm_tls::install_ring_provider();
         let operator = keypair();
-        let served = std::sync::Arc::new(Mutex::new(Some(Floors::from([(
+        let served = std::sync::Arc::new(Mutex::new(Some(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "2.0.0"),
         )]))));
@@ -656,7 +640,7 @@ mod tests {
             "a failed fetch keeps what is held"
         );
 
-        *served.lock().expect("lock") = Some(Floors::from([(
+        *served.lock().expect("lock") = Some(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "3.0.0"),
         )]));
@@ -668,6 +652,110 @@ mod tests {
         );
         floors.update_older_than(&config, Duration::ZERO).await;
         assert_eq!(floors.floor("otelcol"), Ok(Some("3.0.0".to_string())));
+    }
+
+    /// Fetches the floors once from a stub endpoint that answers `body` on [`PATH`], into a
+    /// file under `dir` that holds `kept` first, and returns what it logged.
+    fn update_from(dir: &Path, operator: &Ed25519KeyPair, kept: &str, body: String) -> String {
+        hivevm_tls::install_ring_provider();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let floors = file(dir, operator);
+        if !kept.is_empty() {
+            floors.take(ServedFloors::from([(
+                "otelcol".to_string(),
+                signed(operator, "otelcol", kept),
+            )]));
+        }
+        let ((), logged) = crate::test_support::capture_logs(|| {
+            runtime.block_on(async {
+                let app = axum::Router::new().route(
+                    PATH,
+                    axum::routing::get(move || {
+                        let body = body.clone();
+                        async move { ([("content-type", "application/json")], body) }
+                    }),
+                );
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .expect("bind");
+                let server = listener.local_addr().expect("addr");
+                tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+                let path = dir.join(crate::config::init::FILE_NAME);
+                std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n"))
+                    .expect("write");
+                floors
+                    .update(&ClientConfig::load(&path).expect("config"))
+                    .await;
+            });
+        });
+        logged
+    }
+
+    /// A Server of a later release serves a raised floor with a field this Client does not know:
+    /// the Client keeps the raised floor, so it refuses an offer below it, where it dropped the
+    /// whole body before (DEV-client-server-own-repositories §15).
+    /// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+    #[test]
+    fn a_raised_floor_served_with_a_field_of_a_later_release_is_kept() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let operator = keypair();
+        let raised = signed(&operator, "otelcol", "3.0.0");
+        let body = serde_json::json!({
+            "otelcol": {
+                "published": "2027-01-04",
+                "signature": raised.signature,
+                "version": raised.version,
+            }
+        })
+        .to_string();
+        let logged = update_from(dir.path(), &operator, "2.0.0", body);
+        assert_eq!(
+            file(dir.path(), &operator).floor("otelcol"),
+            Ok(Some("3.0.0".to_string())),
+            "the raised floor is kept: {logged}"
+        );
+        assert!(
+            !logged.contains("cannot fetch the package floors"),
+            "{logged}"
+        );
+    }
+
+    /// Floors with a field missing, or of another type, are no floors: the Client logs why and
+    /// decides by the floors it holds.
+    /// Verifies: PKG-versions-high-water-mark-floor
+    #[test]
+    fn floors_with_a_field_missing_or_of_another_type_keep_the_floors_held() {
+        let operator = keypair();
+        let raised = signed(&operator, "otelcol", "3.0.0");
+        for (what, body) in [
+            (
+                "missing",
+                serde_json::json!({"otelcol": {"version": "3.0.0"}}).to_string(),
+            ),
+            (
+                "of another type",
+                serde_json::json!({"otelcol": {"signature": raised.signature, "version": 3}})
+                    .to_string(),
+            ),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let logged = update_from(dir.path(), &operator, "2.0.0", body);
+            assert_eq!(
+                file(dir.path(), &operator).floor("otelcol"),
+                Ok(Some("2.0.0".to_string())),
+                "a field {what}: the floor held decides"
+            );
+            assert!(
+                logged.contains(
+                    "cannot fetch the package floors; deciding offers against the \
+                     floors held"
+                ),
+                "a field {what}: the Client logs why: {logged}"
+            );
+        }
     }
 
     /// A fresh ML-DSA-65 key pair: the expanded signing key and the raw public key.
@@ -743,7 +831,7 @@ mod tests {
                 "{why} is ignored"
             );
         }
-        floors.take(Floors::from([(
+        floors.take(ServedFloors::from([(
             "otelcol".to_string(),
             signed(&operator, "otelcol", "3.0.0"),
         )]));
@@ -815,7 +903,8 @@ mod tests {
         hivevm_tls::install_ring_provider();
         let operator = keypair();
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
-        let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
+        let alone =
+            ServedFloors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
         let pairs = FloorPairs::from([(
             "otelcol".to_string(),
             signed_pair(&operator, &ml_dsa, "otelcol", "2.0.0"),
@@ -865,7 +954,8 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         hivevm_tls::install_ring_provider();
         let operator = keypair();
-        let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
+        let alone =
+            ServedFloors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
         let hits = std::sync::Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
         let (plain, pairs) = (std::sync::Arc::clone(&hits), std::sync::Arc::clone(&hits));
         let app = axum::Router::new()

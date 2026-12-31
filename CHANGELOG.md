@@ -15,6 +15,20 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
+## [0.8.19]
+
+### Changed
+
+- **A Client takes a raised floor from a Server of a later release**
+  ([DEV-client-server-own-repositories §15](docs/adr/DEV-client-server-own-repositories.md)). The
+  package floors a Server serves on `/v1/package-floors` and `/v1/package-floors/ml-dsa-65` are now
+  read with any field the Client does not know ignored. Before, a Client dropped every served floor
+  of a body that carried one, logged that it could not fetch them, and went on deciding offers by
+  the floors it held, so it could take a package below a floor raised since. A Gateway relays such
+  a body as it came, where it kept the last one before. The bodies a Server serves are the same
+  bytes as before, and `package-floors.json`, the file a Client keeps, still refuses a field it
+  does not know. **What to do:** nothing.
+
 ## [0.8.17] - 2026-12-27
 
 ### Fixed

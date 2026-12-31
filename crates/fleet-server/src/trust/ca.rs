@@ -2339,7 +2339,8 @@ mod tests {
             "fleet-agent/src/gateway",
         ];
         // No request reaches these: the TLS crate reads certificates, the rest read no PEM.
-        const EXEMPT: [&str; 8] = [
+        const EXEMPT: [&str; 9] = [
+            "fleet-protocol",
             "fleet-tools",
             "hivevm-archive",
             "hivevm-nofollow",
