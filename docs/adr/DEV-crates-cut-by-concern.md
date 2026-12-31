@@ -108,7 +108,7 @@ splits moved, old paths in the names of their day, new ones in today's:
 - `crates/fleet-core/src/x509.rs` and `fleet_core::x509` to `crates/hivevm-pki/src/lib.rs` and the
   root of `hivevm_pki`, and `crates/fleet-core/src/x509/` to `crates/hivevm-pki/src/`; the host URI
   and its reading stayed in `fleet_core::host`;
-- the decode of a request and the reading of a requested URI in `crates/fleet-protocol/src/csr.rs` to
+- the decode of a request and the reading of a requested URI in `crates/fleet-core/src/csr.rs` to
   `crates/hivevm-pki/src/csr.rs`;
 - `crates/opamp/src/server/listen.rs` and `crates/opamp/src/server/pace.rs` to
   `crates/hivevm-transport/src/server/`, as `hivevm_transport::server::listen` and

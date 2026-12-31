@@ -16,14 +16,6 @@ pub fn with_causes(error: &(dyn Error + 'static)) -> String {
 /// are a dependency's error itself, which print it as their own.
 fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
     fleet_core::error::pki_leaves_cause(error)
-        || error
-            .downcast_ref::<fleet_protocol::csr::ProofError>()
-            .is_some_and(|e| match e {
-                fleet_protocol::csr::ProofError::Request(pki) => {
-                    fleet_core::error::pki_leaves_cause(pki)
-                }
-                _ => false,
-            })
         || error.is::<hivevm_tls::PemError>()
         || error.is::<hivevm_tls::client::ClientTlsError>()
         || error.is::<hivevm_transport::server::listen::ServerTlsError>()

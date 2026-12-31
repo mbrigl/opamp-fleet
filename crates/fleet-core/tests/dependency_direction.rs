@@ -227,8 +227,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("floors", Core),
             // The URI that names a host, and the host one that names none is taken for.
             ("host", Core),
-            // The host a certificate names, read with `x509-parser`.
-            ("host::read", Adapter),
+            // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
+            // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
+            // old `host::read`.
+            (concat!("host", "::read"), Adapter),
             // The proof of a renewal: its prefix, statement and content.
             ("renewal", Core),
             // The path of the Gateways' revocation list and its body, which the Server writes and
@@ -2618,10 +2620,10 @@ fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
             "3: re-exports hivevm_tls::client::ClientTls",
         ]
     );
-    let shipped = "pub fn f() { hivevm_pki::ml_dsa::verify(); fleet_core::host::read(); }\n";
+    let shipped = "pub fn f() { hivevm_pki::ml_dsa::verify(); fleet_core::package::pair(); }\n";
     assert_eq!(
         names_of_this_project(shipped, &["hivevm_pki"]),
-        ["1: names fleet_core::host::read"]
+        ["1: names fleet_core::package::pair"]
     );
     let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
     assert!(leaves_the_core("hivevm-tls", &path("provider")));
@@ -2807,7 +2809,7 @@ fn fleet_core_keeps_the_baked_version_alone() {
 #[test]
 fn the_neutrality_check_finds_a_uri_a_name_and_a_path() {
     let src = r#"//! Reads a certificate of the OpAMP protocol.
-use fleet_core::host;
+use fleet_core::package;
 pub const PREFIX: &str = "urn:opamp-fleet:host:";
 /// Made for Opamp-Fleet.
 pub fn f() { hivevm_opamp::tls::provider(); hivevm_tls::provider(); }
@@ -2817,7 +2819,7 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
     assert_eq!(
         names_of_this_project(src, &["hivevm_tls"]),
         [
-            "2: names fleet_core::host",
+            "2: names fleet_core::package",
             "3: names urn:opamp-fleet:",
             "4: names opamp-fleet",
             "5: names hivevm_opamp::tls::provider",

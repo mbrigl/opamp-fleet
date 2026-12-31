@@ -1481,8 +1481,9 @@ mod tests {
     /// Each fixed request of `fleet-protocol` is read as the Server reads it: the bootstrap
     /// request's proof names the bootstrap certificate and holds, and each renewal request's
     /// proof, the ML-DSA-65 one among them, names a certificate of the example's host and its
-    /// signature holds over the request's key; the certificate that names no host is taken for the
-    /// example's derived host (DEV-client-server-own-repositories §16).
+    /// signature holds over the request's key, read as `renewal_proof` reads it, short of the CA's
+    /// checks, which need a key the example does not keep; the certificate that names no host is
+    /// taken for the example's derived host (DEV-client-server-own-repositories §16).
     /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_requests_are_read_as_their_proofs() {
@@ -2137,6 +2138,22 @@ mod tests {
             .expect("csr")
             .pem()
             .expect("pem")
+    }
+
+    /// A PEM block of a request whose bytes are no request is refused by the reader of a proof
+    /// with the words `hivevm-pki` gives it, and its causes, as before the proof's error became
+    /// the contract's own.
+    /// Verifies: CLT-modes-and-gateway-bounds, DEV-client-server-own-repositories
+    #[test]
+    fn a_request_that_does_not_parse_is_refused_with_the_libraries_words() {
+        use base64::Engine as _;
+        let pem = format!(
+            "-----BEGIN CERTIFICATE REQUEST-----\n{}\n-----END CERTIFICATE REQUEST-----\n",
+            base64::engine::general_purpose::STANDARD.encode(b"no request at all")
+        );
+        let expected = fleet_core::error::pki(&hivevm_pki::Error::RequestUnparsed);
+        assert_eq!(bootstrap_proof(&pem), Err(expected.clone()));
+        assert_eq!(bootstrap_proof_certificate(&pem), Err(expected));
     }
 
     /// The fixed examples' proofs, both in one request, torn, or under the other's prefix, are

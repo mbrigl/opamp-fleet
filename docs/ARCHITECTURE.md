@@ -318,17 +318,18 @@ Fourteen crates in one workspace
   (`enrolment_token`): its prefix and its two parts, which the Server issues, in a zeroized buffer,
   and admits, and the Client reads from its token file. It holds what a certificate request
   proves: the renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries,
-  read from a CSR by the adapter `csr` through `hivevm-pki`'s, whose refusal is an error of its own
-  that the Server and the Gateway tell apart by its kind, the URI that names a certificate's host
-  and the host a certificate that names none is taken for (`host`), with the host a certificate
-  names read by the adapter `host::read`. It holds where the Server serves the Gateways'
-  revocation list and its body (`revocation_list`), which the Server writes and a Gateway reads
-  with a field it does not know ignored. Each has a fixed example under
+  read from a CSR by the adapter `csr` through `hivevm-pki`'s, whose refusal is an error of its
+  own, which the Gateway tells apart by its kind and the Server prints with its causes, the URI
+  that names a certificate's host and the host a certificate that names none is taken for
+  (`host`), with the host a certificate names read by the adapter `host::read`. It holds where
+  the Server serves the Gateways' revocation list and its body (`revocation_list`), which the
+  Server writes and a Gateway reads with a field it does not know ignored. Each has a fixed
+  example under
   `crates/fleet-protocol/examples/`, which the crate's writer meets byte for byte and the ends
   read, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
-  proof, or a proof's statement.
+  proof, a proof's statement, or the revocation list's path.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version this build reports (`version`), the

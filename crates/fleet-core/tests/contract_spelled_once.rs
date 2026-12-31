@@ -9,7 +9,8 @@
 //! test code, read as tokens, so the literals inside a macro's arguments are read too. A doc
 //! comment, the attribute `#[doc = …]` it becomes, is no literal to this test, nor is any other
 //! attribute's. A literal spells a part where the part stands in it as a word: neither before nor
-//! after it stands a letter, a digit, `-` or `_`. So `{base}/v1/package-floors` spells one, and
+//! after it stands a letter, a digit, `-` or `_`. A part that ends in no such character, as a
+//! URI's prefix, may stand before anything. So `{base}/v1/package-floors` spells one, and
 //! `/api/v1/package-floors`, a route of the Operator plane, spells none. A part with a hole, as the
 //! download route with its Agent type and version, is spelled by its pieces in their order, the
 //! hole between them anything but whitespace: so `/api/v1/packages/{}/{}/file` spells the route,

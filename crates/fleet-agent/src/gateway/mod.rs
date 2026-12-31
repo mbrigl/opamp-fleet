@@ -995,6 +995,8 @@ impl Forwarding {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// The DER of the PEM certificate `pem`.
     fn example_der(pem: &str) -> Vec<u8> {
         hivevm_tls::certificates(pem.as_bytes()).expect("one certificate")[0].to_vec()
@@ -1033,8 +1035,6 @@ mod tests {
             ))
         );
     }
-
-    use super::*;
 
     /// A Server that takes every report and answers none.
     async fn silent_upstream() -> std::net::SocketAddr {

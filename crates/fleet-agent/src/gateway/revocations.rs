@@ -265,6 +265,8 @@ pub(crate) fn unreadable(error: &hivevm_transport::response::ReadError) -> Strin
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     /// The fixed list reads as its two certificates, and a list of a later release with fields
     /// this one does not know reads as the same (DEV-client-server-own-repositories §15, §16).
     /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
@@ -292,8 +294,6 @@ mod tests {
             assert_eq!(parse_list(example), Ok(expected.clone()));
         }
     }
-
-    use super::*;
 
     fn certificate() -> Vec<u8> {
         let key = rcgen::KeyPair::generate().expect("key");
