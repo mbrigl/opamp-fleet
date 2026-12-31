@@ -215,6 +215,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-protocol",
         &[
             ("", Core),
+            // This project's own attribute keys, the `supervisor.*` namespace, and the Client's
+            // Agent type.
+            ("attributes", Core),
             // The proof of an enrolment by a bootstrap certificate: its prefix and statement.
             ("bootstrap_proof", Core),
             // The proofs a CSR carries, read through `hivevm_pki::csr`.
@@ -223,6 +226,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("download", Core),
             // The enrolment token's form: its prefix and its two parts.
             ("enrolment_token", Core),
+            // The two formats of the signing file and their fields.
+            ("signing_file", Core),
             // The two paths of the package floors and their bodies.
             ("floors", Core),
             // The URI that names a host, and the host one that names none is taken for.
@@ -231,6 +236,11 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
             // old `host::read`.
             (concat!("host", "::read"), Adapter),
+            // What a package signature and a floor signature cover, and the pair's sizes.
+            ("package", Core),
+            // The check of a package signature pair, through `hivevm-pki`
+            // (SEC-post-quantum-hybrid). Spelled in two pieces, as `host::read` is.
+            (concat!("package", "::pair"), Adapter),
             // The proof of a renewal: its prefix, statement and content.
             ("renewal", Core),
             // The path of the Gateways' revocation list and its body, which the Server writes and
@@ -242,8 +252,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-core",
         &[
             ("", Root),
-            // This project's own attribute keys, the `supervisor.*` namespace.
-            ("attributes", Core),
+            // What the Client and the operator tool say of an archive they cannot open.
+            ("archive", Core),
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("ending", Core),
@@ -257,10 +267,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // A bootstrap identity opened through `pkcs12::file`.
             ("identity::pkcs12", Adapter),
             ("naming", Core),
-            ("package", Core),
-            // The check of a package signature pair, with `ring` and `hivevm-pki`
-            // (SEC-post-quantum-hybrid).
-            ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token): its rule, and its
             // binding to `p12-keystore`.
             ("pkcs12", Core),
@@ -2620,10 +2626,10 @@ fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
             "3: re-exports hivevm_tls::client::ClientTls",
         ]
     );
-    let shipped = "pub fn f() { hivevm_pki::ml_dsa::verify(); fleet_core::package::pair(); }\n";
+    let shipped = "pub fn f() { hivevm_pki::ml_dsa::verify(); fleet_protocol::package::pair(); }\n";
     assert_eq!(
         names_of_this_project(shipped, &["hivevm_pki"]),
-        ["1: names fleet_core::package::pair"]
+        ["1: names fleet_protocol::package::pair"]
     );
     let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
     assert!(leaves_the_core("hivevm-tls", &path("provider")));
@@ -2809,7 +2815,7 @@ fn fleet_core_keeps_the_baked_version_alone() {
 #[test]
 fn the_neutrality_check_finds_a_uri_a_name_and_a_path() {
     let src = r#"//! Reads a certificate of the OpAMP protocol.
-use fleet_core::package;
+use fleet_protocol::package;
 pub const PREFIX: &str = "urn:opamp-fleet:host:";
 /// Made for Opamp-Fleet.
 pub fn f() { hivevm_opamp::tls::provider(); hivevm_tls::provider(); }
@@ -2819,7 +2825,7 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
     assert_eq!(
         names_of_this_project(src, &["hivevm_tls"]),
         [
-            "2: names fleet_core::package",
+            "2: names fleet_protocol::package",
             "3: names urn:opamp-fleet:",
             "4: names opamp-fleet",
             "5: names hivevm_opamp::tls::provider",

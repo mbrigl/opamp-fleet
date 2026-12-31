@@ -323,33 +323,40 @@ Fourteen crates in one workspace
   that names a certificate's host and the host a certificate that names none is taken for
   (`host`), with the host a certificate names read by the adapter `host::read`. It holds where
   the Server serves the Gateways' revocation list and its body (`revocation_list`), which the
-  Server writes and a Gateway reads with a field it does not know ignored. Each has a fixed
-  example under
-  `crates/fleet-protocol/examples/`, which the crate's writer meets byte for byte and the ends
-  read, and
+  Server writes and a Gateway reads with a field it does not know ignored. It holds the signing
+  file (`signing_file`): its two formats and their fields, which `opamp-fleetctl` reads and
+  writes, refusing a field it does not know, and which the Packages tab states in JavaScript, held
+  to them by a Server test. It holds the statements a package signature and a floor signature
+  cover (`package`)
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and the
+  check of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and
+  `ml_dsa`, in the adapter `package::pair`, in every build and with no `post-quantum` feature of
+  its own ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)); a key it refuses is an
+  error of its own, which each program prints with its causes. It holds the project's own
+  `supervisor.*` attribute keys, which a Client states and the Server reads, and the Client's
+  Agent type (`attributes`). The Client states its Agent type and the prefix `supervisor.` itself,
+  held to these by a Client test, and the Server fills the Agent type and the attribute by which an
+  Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
+  fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
+  byte and the ends read, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
-  proof, a proof's statement, or the revocation list's path.
+  proof, a proof's statement, the revocation list's path, a signing file's format, a signature
+  statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  project's own `supervisor.*` attribute keys, which a Client states and the Server reads
-  (`attributes`), the version this build reports (`version`), the
-  statements a package signature and a floor cover (`package`)
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
-  of an Ed25519 and ML-DSA-65 signature pair over them with `hivevm-pki`'s `read` and `ml_dsa`, in
-  the adapter `package::pair`, in every build and with no `post-quantum` feature of its own
-  ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)), when a
-  certificate counts as ending, with its end read and put in the line `pki status` prints by the
-  adapter `ending::read`, for both programs and the running Server, what a certificate is called
-  (`naming`),
-  the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
-  of the Server's and the Client's audit chains, the read once more of a record that breaks while
+  version this build reports (`version`), when a certificate counts as ending, with its end read
+  and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the
+  running Server, what a certificate is called (`naming`), the token buckets the Server and a
+  Gateway count a sender in (`rate`), the hash and the genesis of the Server's and the Client's
+  audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
   verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
   `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
   operator tool each calls with the libraries' error types it knows, the reading of a password
-  file by a reader the program hands in (`password`), and a bootstrap identity as PEM
-  (`identity`), opened from a PKCS#12 file by the adapter `identity::pkcs12` — the last two shared
-  by the Client and the operator tool alone —
+  file by a reader the program hands in (`password`), a bootstrap identity as PEM
+  (`identity`), opened from a PKCS#12 file by the adapter `identity::pkcs12`, and what both say
+  of an archive they cannot open (`archive`) — the last three shared by the Client and the
+  operator tool alone —
   the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
   `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token)
@@ -1042,8 +1049,8 @@ new one does not stay up. A failed or refused offer is echoed from the Agent's
 `package-echo.json` after a restart too
 ([CLT-supervisor-set-and-log-level](adr/CLT-supervisor-set-and-log-level.md)). A broken
 download resumes within its attempt by `Range`, from the Server or a Gateway. The routes serve the
-range by the rule in `fleet_core::package`. The Client's download and the Gateway's fetch ask for
-it through one loop in `packages`
+range by the rule in `fleet_protocol::download`. The Client's download and the Gateway's fetch ask
+for it through one loop in `packages`
 ([PKG-resume-bound-counts-waits](adr/PKG-resume-bound-counts-waits.md)). The
 loop counts the waits and the requests against the bound, and holds each body to one pace floor.
 Before anything is downloaded, an offer below the floor the operator

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-10-26
 - **Deciders:** Markus Brigl
-- **Applies to:** the version rule of `crates/hivevm-release/src/version.rs` and its callers, the floor statement in `crates/fleet-core/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/domain/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/operator_plane/api/packages.rs`, the floors' store in `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/stores/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/agent_plane/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
+- **Applies to:** the version rule of `crates/hivevm-release/src/version.rs` and its callers, the floor statement in `crates/fleet-protocol/src/package.rs`, the Package identity and the store's reading of it in `crates/fleet-server/src/domain/packages.rs`, `crates/fleet-server/src/stores/fs/packages.rs` and `crates/fleet-server/src/migrate.rs`, the candidate test of `crates/fleet-server/src/domain/packages.rs`, the package and `/api/v1/package-floors` routes of `crates/fleet-server/src/operator_plane/api/packages.rs`, the floors' store in `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/`, the layout of `data_dir` in `crates/fleet-server/src/stores/fs/mod.rs`, the `/v1/package-floors` route on the Agent plane in `crates/fleet-server/src/agent_plane/transport.rs` and downstream of a Gateway in `crates/fleet-agent/src/gateway/`, the command trees of `opamp-fleetctl` and its `package sign`, `package fetch` and `package floor` commands in `crates/fleet-tools/`, the Supervisor's check of a package offer in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the self-update's check of an offered version in `crates/fleet-agent/src/packages/update/`, the installed-package record in `crates/fleet-agent/src/platform/storage.rs`, the Client's fetch of the floors in `crates/fleet-agent/src/packages/floors.rs`, the files `package-high-water.json` and `package-floors.json` under the Client's `state_dir`, the purge in `crates/fleet-agent/src/reconfigure.rs`, and every document that tells an operator how a Package is numbered, how an old signed build is kept off the fleet, or how a Supervisor is moved to an older version
 
 ## Context
 
@@ -468,7 +468,7 @@ None.
     does not parse and of a lower version.
   - `crates/fleet-agent/src/supervisor/process.rs` (`is_semver`), the leading-zero rule of SemVer
     item 9 that `parse` does not hold.
-  - `crates/fleet-core/src/package.rs`, the signed statement.
+  - `crates/fleet-protocol/src/package.rs`, the signed statement.
   - `crates/fleet-agent/src/config/mod.rs`, the Supervisor name grammar, which has no `.`.
 - Semantic Versioning 2.0.0: item 2, a normal version is `X.Y.Z` of non-negative integers without
   leading zeros; item 9, a numeric pre-release identifier has no leading zero; item 10, build
@@ -534,7 +534,7 @@ None.
 Tests that carry `Verifies: PKG-versions-high-water-mark-floor`:
 
 - **fleet-core**, in [`version.rs`](../../crates/hivevm-release/src/version.rs) and
-  [`package.rs`](../../crates/fleet-core/src/package.rs):
+  [`package.rs`](../../crates/fleet-protocol/src/package.rs):
   - The SemVer predicate takes `1.2.3`, `1.19.0` and `1.2.3-rc.1+abc`. It refuses `1.19`,
     `24.04.1`, `v1.2.3`, `1.0.0-01`, `nightly` and a value of 65 characters
     (`a_package_version_is_semver`, clauses 1, 2).

@@ -24,8 +24,10 @@ fleet-server = { path = "../fleet-server" }
 # The feature above, the TLS of the connections to the stores and the lengths of a signature.
 hivevm-pki.workspace = true
 hivevm-tls.workspace = true
-# The lengths of a signature, which a floor is stored with, and the version this build reports.
+# The version this build reports.
 fleet-core.workspace = true
+# The lengths of a signature, which a floor is stored with (DEV-client-server-own-repositories §12).
+fleet-protocol.workspace = true
 # The order of two versions, which a floor, a package and the schema's oldest Server are compared by
 # (DEV-client-server-own-repositories §4).
 hivevm-release.workspace = true
@@ -85,9 +87,6 @@ uuid.workspace = true
 axum.workspace = true
 base64.workspace = true
 fleet-agent = { path = "../fleet-agent" }
-# The renewal proof and the host URI a test's request carries (DEV-client-server-own-repositories
-# §12).
-fleet-protocol.workspace = true
 toml.workspace = true
 x509-parser = { workspace = true, features = ["verify"] }
 # The CA key the instances share on one token.

@@ -287,9 +287,9 @@ pub struct Package {
 
 /// One platform's artifact of a Package: an uploaded file, the hash that identifies what an Agent
 /// installs, and the operator's signature over it (PKG-signed-packages-and-delivery). The signature
-/// lives here because what it covers — `fleet_core::package::statement` — names the Agent type, the
-/// version and this hash, and no Deployment: one signature serves every Deployment that holds the
-/// Package.
+/// lives here because what it covers — `fleet_protocol::package::statement` — names the Agent
+/// type, the version and this hash, and no Deployment: one signature serves every Deployment that
+/// holds the Package.
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub platform: Platform,
@@ -318,8 +318,10 @@ pub struct Entry {
 #[must_use]
 pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {
-        hivevm_opamp::attributes::reported(description, fleet_core::package::SIGNATURE_ATTRIBUTE)
-            == Some(fleet_core::package::SIGNATURE_HYBRID)
+        hivevm_opamp::attributes::reported(
+            description,
+            fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+        ) == Some(fleet_protocol::package::SIGNATURE_HYBRID)
     })
 }
 
@@ -351,7 +353,7 @@ impl SignatureState {
 }
 
 /// The length of an Ed25519 signature (RFC 8032).
-pub const ED25519_SIGNATURE_LEN: usize = fleet_core::package::ED25519_SIGNATURE_LEN;
+pub const ED25519_SIGNATURE_LEN: usize = fleet_protocol::package::ED25519_SIGNATURE_LEN;
 
 /// The signature check's port (DEV-ports-and-adapters, PKG-signed-packages-and-delivery): whether
 /// `signature` is the operator's over `statement`. The Ed25519 adapter over
@@ -362,8 +364,8 @@ pub trait SignatureVerifier: Send + Sync {
 }
 
 /// Checks one entry's signature over the statement a Client verifies
-/// (`fleet_core::package::statement`, PKG-signed-packages-and-delivery §52) with `verifier`, the
-/// operator's public key when the Server holds it (PKG-signed-packages-and-delivery).
+/// (`fleet_protocol::package::statement`, PKG-signed-packages-and-delivery §52) with `verifier`,
+/// the operator's public key when the Server holds it (PKG-signed-packages-and-delivery).
 pub fn signature_state(
     verifier: Option<&dyn SignatureVerifier>,
     id: &PackageId,
@@ -376,7 +378,7 @@ pub fn signature_state(
         return SignatureState::Unchecked;
     };
     let statement =
-        fleet_core::package::statement(&id.agent_type, &id.version, &entry.content_hash);
+        fleet_protocol::package::statement(&id.agent_type, &id.version, &entry.content_hash);
     if verifier.verifies(&statement, signature) {
         SignatureState::Valid
     } else {
@@ -400,7 +402,7 @@ pub fn signature_ml_dsa_state(
         return SignatureState::Unchecked;
     };
     let statement =
-        fleet_core::package::statement(&id.agent_type, &id.version, &entry.content_hash);
+        fleet_protocol::package::statement(&id.agent_type, &id.version, &entry.content_hash);
     if verifier.verifies(&statement, signature) {
         SignatureState::Valid
     } else {
@@ -1927,7 +1929,7 @@ fn upgrades(
 fn installed_package_version(description: Option<&AgentDescription>) -> Option<&str> {
     hivevm_opamp::attributes::string_value(
         &description?.non_identifying_attributes,
-        fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
+        fleet_protocol::attributes::SUPERVISOR_PACKAGE_VERSION,
     )
     .filter(|version| hivevm_release::version::parse(version).is_some())
 }
@@ -1994,8 +1996,8 @@ fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
          keys (opamp-fleetctl package sign --ml-dsa-key …)",
         platform.os,
         platform.arch,
-        fleet_core::package::SIGNATURE_ATTRIBUTE,
-        fleet_core::package::SIGNATURE_HYBRID,
+        fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+        fleet_protocol::package::SIGNATURE_HYBRID,
     )
 }
 
@@ -2211,8 +2213,8 @@ mod tests {
         description
             .non_identifying_attributes
             .push(hivevm_opamp::attributes::string_attr(
-                fleet_core::package::SIGNATURE_ATTRIBUTE,
-                fleet_core::package::SIGNATURE_HYBRID,
+                fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+                fleet_protocol::package::SIGNATURE_HYBRID,
             ));
         description
     }
@@ -2650,7 +2652,9 @@ mod tests {
                 .expect("entry");
             let hash = Sha256::digest(b"linux").to_vec();
             let good = keypair
-                .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+                .sign(&fleet_protocol::package::statement(
+                    "otelcol", "1.0.0", &hash,
+                ))
                 .as_ref()
                 .to_vec();
             assert_eq!(
@@ -2659,7 +2663,9 @@ mod tests {
             );
             // A signature over another type's statement does not verify for this one.
             let wrong = keypair
-                .sign(&fleet_core::package::statement("promtail", "1.0.0", &hash))
+                .sign(&fleet_protocol::package::statement(
+                    "promtail", "1.0.0", &hash,
+                ))
                 .as_ref()
                 .to_vec();
             assert_eq!(
@@ -2737,7 +2743,7 @@ mod tests {
                     .expect("entry");
             }
             let statement = |bytes: &[u8]| {
-                fleet_core::package::statement("otelcol", "1.0.0", &Sha256::digest(bytes))
+                fleet_protocol::package::statement("otelcol", "1.0.0", &Sha256::digest(bytes))
             };
             assert_eq!(
                 store.put_signatures(
@@ -2806,7 +2812,7 @@ mod tests {
     /// A fresh ML-DSA-65 key and its public key, as `[packages] verification_key_ml_dsa` gives it.
     fn ml_dsa_keys() -> (
         ml_dsa::SigningKey<ml_dsa::MlDsa65>,
-        fleet_core::package::pair::MlDsa65Key,
+        fleet_protocol::package::pair::MlDsa65Key,
     ) {
         use ring::rand::SecureRandom as _;
         let mut seed = [0u8; 32];
@@ -2814,7 +2820,7 @@ mod tests {
             .fill(&mut seed)
             .expect("seed");
         let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+        let public = fleet_protocol::package::pair::MlDsa65Key::from_bytes(
             &key.expanded_key().verifying_key().encode(),
         )
         .expect("a public key");

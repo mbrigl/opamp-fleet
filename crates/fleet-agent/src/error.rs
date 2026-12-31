@@ -4,6 +4,9 @@
 
 use std::error::Error;
 
+use fleet_protocol::package::pair::DecodeError;
+use fleet_protocol::package::KeyError;
+
 use hivevm_opamp_connect::client::connection::ConnectionError;
 use hivevm_transport::client::ws::Connect;
 
@@ -25,8 +28,22 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_archive::ArchiveError>()
         || error.is::<ConnectionError>()
         || error
+            .downcast_ref::<KeyError>()
+            .is_some_and(key_leaves_cause)
+        || error
+            .downcast_ref::<DecodeError>()
+            .is_some_and(|e| match e {
+                DecodeError::Form(key) => key_leaves_cause(key),
+                DecodeError::Pki(pki) => fleet_core::error::pki_leaves_cause(pki),
+            })
+        || error
             .downcast_ref::<Connect>()
             .is_some_and(|e| !matches!(e, Connect::Refused(_)))
+}
+
+/// Whether a key's text leaves its cause: the hex error it is not.
+fn key_leaves_cause(error: &KeyError) -> bool {
+    matches!(error, KeyError::Hex(_))
 }
 
 #[cfg(test)]

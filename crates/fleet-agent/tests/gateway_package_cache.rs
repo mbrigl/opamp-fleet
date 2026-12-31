@@ -1121,7 +1121,7 @@ async fn a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_rea
             .as_ref(),
     )
     .expect("key pair");
-    let statement = fleet_core::package::statement("otelcol", "1.0.0", &sha256(&bytes));
+    let statement = fleet_protocol::package::statement("otelcol", "1.0.0", &sha256(&bytes));
     let signature = signing.sign(&statement).as_ref().to_vec();
     let uid = InstanceUid::default();
     let mut offered = offer(&[("otelcol", PATH_1, sha256(&bytes))]);
@@ -1449,7 +1449,7 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
             .as_ref(),
     )
     .expect("key pair");
-    let statement = fleet_core::package::statement("otelcol", "1.0.0", &sha256(&bytes));
+    let statement = fleet_protocol::package::statement("otelcol", "1.0.0", &sha256(&bytes));
     state
         .put_package_entry_signature(&id, &linux, signing.sign(&statement).as_ref().to_vec())
         .expect("signature");

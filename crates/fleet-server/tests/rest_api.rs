@@ -1407,9 +1407,9 @@ async fn the_ui_colours_an_effective_configuration_by_the_agents_type() {
     );
     assert!(
         html.contains(
-            r#"const CONFIG_GRAMMARS = new Map([["supervisor", "toml"], ["fluent-bit", "ini"]]);"#
+            r#"const CONFIG_GRAMMARS = new Map([[CONTRACT.client_agent_type, "toml"], ["fluent-bit", "ini"]]);"#
         ),
-        "supervisor is not TOML, or fluent-bit is not INI"
+        "the Client's own type is not TOML, or fluent-bit is not INI"
     );
     assert!(
         html.contains(
@@ -2132,6 +2132,76 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
     }
 }
 
+/// The Packages tab states the formats of the signing file and their fields as `fleet-protocol`
+/// does, so the page writes and reads the file `opamp-fleetctl` signs; a format or a field on
+/// either side alone breaks here (DEV-client-server-own-repositories §12).
+/// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+#[tokio::test]
+async fn the_ui_states_the_signing_file_as_the_contract_does() {
+    use fleet_protocol::signing_file::{ENTRY_FIELDS, FIELDS, FORMAT_V1, FORMAT_V2};
+    let server = spawn().await;
+    let html = reqwest::get(url(server.rest_addr, "/"))
+        .await
+        .expect("get the UI")
+        .text()
+        .await
+        .expect("html");
+    let start = "const SIGNING_FILE = ";
+    let at = html.find(start).expect("the page states the signing file") + start.len();
+    let length = html[at..].find("};").expect("the end of the statement") + 1;
+    let stated: serde_json::Value =
+        serde_json::from_str(&html[at..at + length]).expect("the statement is JSON");
+    assert_eq!(
+        stated,
+        serde_json::json!({
+            "formats": [FORMAT_V1, FORMAT_V2],
+            "fields": FIELDS,
+            "entry_fields": ENTRY_FIELDS,
+        })
+    );
+}
+
+/// The page the Server serves holds the Client's own Agent type and the attribute, with its value,
+/// by which an Agent asks for both package signatures, as `fleet-protocol` states them; the page as
+/// it is embedded states none of them, so the Server's answer is where the UI takes them from
+/// (DEV-client-server-own-repositories §12).
+/// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+#[tokio::test]
+async fn the_ui_takes_the_agent_type_and_the_signature_attribute_from_the_server() {
+    let server = spawn().await;
+    let html = reqwest::get(url(server.rest_addr, "/"))
+        .await
+        .expect("get the UI")
+        .text()
+        .await
+        .expect("html");
+    let start = "const CONTRACT = ";
+    let at = html.find(start).expect("the page names the contract") + start.len();
+    let length = html[at..].find("};").expect("the end of the statement") + 1;
+    let served: serde_json::Value =
+        serde_json::from_str(&html[at..at + length]).expect("the Server fills in JSON");
+    assert_eq!(
+        served,
+        serde_json::json!({
+            "client_agent_type": fleet_protocol::attributes::CLIENT_AGENT_TYPE,
+            "signature_attribute": fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+            "signature_hybrid": fleet_protocol::package::SIGNATURE_HYBRID,
+        })
+    );
+    let embedded = include_str!("../static/index.html");
+    for value in [
+        fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+        fleet_protocol::package::SIGNATURE_HYBRID,
+    ] {
+        assert!(!embedded.contains(value), "the page states {value:?}");
+    }
+    let agent_type = format!("\"{}\"", fleet_protocol::attributes::CLIENT_AGENT_TYPE);
+    assert!(
+        !embedded.contains(&agent_type),
+        "the page states {agent_type}"
+    );
+}
+
 /// The Packages tab imports a signing file signed with both keys, `opamp-fleet-signing-v2`, by
 /// writing each entry's pair through its signature route, and shows both signature states; the
 /// Agents tab shows which Agents require both signatures and why a package is no candidate for one
@@ -2159,22 +2229,13 @@ async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_state
         "e.signature_ml_dsa_state",
         "{ signature, signature_ml_dsa: mlDsa }",
         "a.package_signature_missing",
-        "[\"opamp_fleet.package.signature\"] === \"ed25519+ml-dsa-65\"",
+        "[CONTRACT.signature_attribute] === CONTRACT.signature_hybrid",
     ] {
         assert!(
             html.contains(needle),
             "the UI no longer contains {needle:?}"
         );
     }
-    assert!(
-        html.contains(&format!(
-            "[\"{}\"] === \"{}\"",
-            fleet_core::package::SIGNATURE_ATTRIBUTE,
-            fleet_core::package::SIGNATURE_HYBRID
-        )),
-        "the UI reads the attribute the Client reports"
-    );
-
     let document: serde_json::Value = client
         .get(url(server.rest_addr, "/api/v1/openapi.json"))
         .send()

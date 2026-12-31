@@ -105,20 +105,48 @@ pub struct Args {
     repack: u32,
 }
 
-/// The agents this tool knows how to fetch. Adding one is this enum, its [`Source`], and nothing
-/// else — the rest of the tool works from what the source says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+/// The agents this tool knows how to fetch. Adding one is this enum, its value below, its
+/// [`Source`], and nothing else — the rest of the tool works from what the source says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AgentKind {
     /// The OpenTelemetry Collector, core distribution.
-    #[value(name = "otelcol")]
     Otelcol,
     /// The OpenTelemetry Collector, Contrib distribution — the one carrying `opampextension`.
-    #[value(name = "otelcol-contrib")]
     OtelcolContrib,
     /// This fleet's own Client — the package a Client updates *itself* from
     /// (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout).
-    #[value(name = "supervisor")]
     Supervisor,
+}
+
+/// Each agent's value on the command line. The Client's own is its Agent type, which only
+/// `fleet-protocol` states (DEV-client-server-own-repositories §12).
+impl ValueEnum for AgentKind {
+    fn value_variants<'a>() -> &'a [Self] {
+        &[
+            AgentKind::Otelcol,
+            AgentKind::OtelcolContrib,
+            AgentKind::Supervisor,
+        ]
+    }
+
+    fn to_possible_value(&self) -> Option<clap::builder::PossibleValue> {
+        use clap::builder::PossibleValue;
+        Some(match self {
+            AgentKind::Otelcol => {
+                PossibleValue::new("otelcol").help("The OpenTelemetry Collector, core distribution")
+            }
+            AgentKind::OtelcolContrib => PossibleValue::new("otelcol-contrib").help(
+                "The OpenTelemetry Collector, Contrib distribution — the one carrying \
+                 `opampextension`",
+            ),
+            AgentKind::Supervisor => {
+                PossibleValue::new(fleet_protocol::attributes::CLIENT_AGENT_TYPE).help(
+                    "This fleet's own Client — the package a Client updates *itself* from \
+                     (CLT-self-update-one-lifecycle, CLT-installed-service-and-layout)",
+                )
+            }
+        })
+    }
 }
 
 /// Everything that differs between one upstream project and the next, in one place.
@@ -146,7 +174,7 @@ impl AgentKind {
             // every other agent's is — and by OPS-releases-glibc-floor-installers it is named and
             // packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
-                service_name: "supervisor",
+                service_name: fleet_protocol::attributes::CLIENT_AGENT_TYPE,
                 repo: "mbrigl/opamp-fleet",
             },
         }
@@ -1713,6 +1741,28 @@ async fn get_github(url: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
+    /// The agents keep their values on the command line, and the Client's is its Agent type as
+    /// `fleet-protocol` states it (DEV-client-server-own-repositories §12).
+    /// Verifies: DEV-client-server-own-repositories
+    #[test]
+    fn each_agent_keeps_its_value_and_the_clients_is_its_agent_type() {
+        use clap::ValueEnum as _;
+        let values: Vec<String> = super::AgentKind::value_variants()
+            .iter()
+            .map(|kind| {
+                kind.to_possible_value()
+                    .expect("a value")
+                    .get_name()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(values, ["otelcol", "otelcol-contrib", "supervisor"]);
+        assert_eq!(
+            super::AgentKind::from_str(fleet_protocol::attributes::CLIENT_AGENT_TYPE, false),
+            Ok(super::AgentKind::Supervisor)
+        );
+    }
+
     /// The agent menu names the systems each agent can be fetched for, which is not something to
     /// discover three questions later. Every variant answers —
     /// adding one without a line here is the omission this catches.

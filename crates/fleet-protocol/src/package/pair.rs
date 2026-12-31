@@ -7,6 +7,17 @@
 
 use super::split_pair;
 
+/// Why a key is not decoded (DEV-client-server-own-repositories §11).
+#[derive(Debug, thiserror::Error)]
+pub enum DecodeError {
+    /// Its text is not the hex form of a key.
+    #[error(transparent)]
+    Form(#[from] super::KeyError),
+    /// `hivevm-pki` refuses its bytes, as a build without ML-DSA-65 does.
+    #[error(transparent)]
+    Pki(#[from] hivevm_pki::Error),
+}
+
 /// An ML-DSA-65 public key, decoded once (SEC-post-quantum-hybrid §20 and §21) by
 /// `hivevm-pki`.
 #[derive(Clone)]
@@ -18,7 +29,7 @@ impl MlDsa65Key {
     /// # Errors
     /// Returns what is wrong with it: not hex, not the 1 952 bytes of an ML-DSA-65 key, or a build
     /// that carries no ML-DSA-65.
-    pub fn from_hex(text: &str) -> Result<Self, String> {
+    pub fn from_hex(text: &str) -> Result<Self, DecodeError> {
         Self::from_bytes(&super::ml_dsa_public_key(text)?)
     }
 
@@ -27,10 +38,10 @@ impl MlDsa65Key {
     /// # Errors
     /// Returns an error when `bytes` is not 1 952 bytes long, or when the build carries no
     /// ML-DSA-65. Otherwise every encoding of that length is a key.
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        hivevm_pki::ml_dsa::PublicKey::from_bytes(bytes)
-            .map(MlDsa65Key)
-            .map_err(|e| crate::error::pki(&e))
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, DecodeError> {
+        Ok(MlDsa65Key(hivevm_pki::ml_dsa::PublicKey::from_bytes(
+            bytes,
+        )?))
     }
 
     /// The raw encoding, as [`from_bytes`](Self::from_bytes) reads it.
@@ -91,8 +102,8 @@ pub fn verify_pair(
 mod tests {
     use ml_dsa::MlDsa65;
 
+    use super::super::{floor_statement, statement, ED25519_SIGNATURE_LEN};
     use super::*;
-    use crate::package::{floor_statement, statement, ED25519_SIGNATURE_LEN};
 
     /// A fresh ML-DSA-65 key pair from a random seed, and a fresh Ed25519 one.
     fn keys() -> (
@@ -218,8 +229,11 @@ mod tests {
         );
         assert!(MlDsa65Key::from_hex("zz")
             .expect_err("not hex")
+            .to_string()
             .contains("hex"));
-        let short = MlDsa65Key::from_hex(&hex[..64]).expect_err("short");
+        let short = MlDsa65Key::from_hex(&hex[..64])
+            .expect_err("short")
+            .to_string();
         assert!(short.contains("1952"), "{short}");
     }
 }

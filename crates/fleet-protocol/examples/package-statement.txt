@@ -1,0 +1,4 @@
+opamp-fleet-package-v1
+io.opentelemetry.collector
+1.2.3
+60f36f4a92ec51c3b36fa1e0e339009957f329c6e467be8779e6f98117140201

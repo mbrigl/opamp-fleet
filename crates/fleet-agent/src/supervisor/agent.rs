@@ -102,7 +102,16 @@ pub struct Handled {
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
 /// name (CLT-self-update-one-lifecycle).
-pub use fleet_core::attributes::CLIENT_AGENT_TYPE;
+///
+/// The Client states it itself, as it states [`SUPERVISOR_PREFIX`], and a test holds both to
+/// `fleet_protocol::attributes` (DEV-client-server-own-repositories §12).
+pub const CLIENT_AGENT_TYPE: &str = "supervisor";
+
+/// The namespace that is the Supervisor's own statement, which neither a Managed Process nor an
+/// operator's `[attributes]` may state (CLT-client-measures §8 and §10). The Client states it
+/// itself, and a test holds it to `fleet_protocol::attributes::SUPERVISOR_PREFIX`
+/// (DEV-client-server-own-repositories §12).
+pub const SUPERVISOR_PREFIX: &str = "supervisor.";
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
@@ -1165,6 +1174,21 @@ mod tests {
             CLIENT_AGENT_TYPE,
             crate::service::layout::COMPONENT,
             "the type, the program and the service are one word (CLT-installed-service-and-layout)"
+        );
+    }
+
+    /// The Agent type and the prefix `supervisor.` the Client states are the contract's: one that
+    /// differs from `fleet-protocol` fails here (DEV-client-server-own-repositories §12).
+    /// Verifies: DEV-client-server-own-repositories
+    #[test]
+    fn the_client_states_its_agent_type_and_prefix_as_the_contract_does() {
+        assert_eq!(
+            CLIENT_AGENT_TYPE,
+            fleet_protocol::attributes::CLIENT_AGENT_TYPE
+        );
+        assert_eq!(
+            SUPERVISOR_PREFIX,
+            fleet_protocol::attributes::SUPERVISOR_PREFIX
         );
     }
 

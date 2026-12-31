@@ -17,10 +17,10 @@ use crate::domain::packages::{
 };
 
 /// One stored floor: the version and the operator's signature over its statement
-/// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14).
+/// (`fleet_protocol::package::floor_statement`, PKG-versions-high-water-mark-floor §14).
 ///
 /// `signature` is the Ed25519 signature alone, 64 bytes, or the pair a Client with both keys
-/// checks, Ed25519 then ML-DSA-65, [`PAIR_LEN`](fleet_core::package::PAIR_LEN) bytes
+/// checks, Ed25519 then ML-DSA-65, [`PAIR_LEN`](fleet_protocol::package::PAIR_LEN) bytes
 /// (SEC-post-quantum-hybrid §27). The halves are read through [`Floor::ed25519`] and
 /// [`Floor::ml_dsa`]; each store keeps them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,14 +33,14 @@ impl Floor {
     /// The Ed25519 signature: what `GET /v1/package-floors` serves and the Server checks.
     #[must_use]
     pub fn ed25519(&self) -> &[u8] {
-        fleet_core::package::split_pair(&self.signature)
+        fleet_protocol::package::split_pair(&self.signature)
             .map_or(&self.signature[..], |(ed25519, _)| ed25519)
     }
 
     /// The ML-DSA-65 signature, when the floor carries one.
     #[must_use]
     pub fn ml_dsa(&self) -> Option<&[u8]> {
-        fleet_core::package::split_pair(&self.signature).map(|(_, ml_dsa)| ml_dsa)
+        fleet_protocol::package::split_pair(&self.signature).map(|(_, ml_dsa)| ml_dsa)
     }
 
     /// The floor at `version` with the Ed25519 signature `ed25519` and, when given, the ML-DSA-65
@@ -181,7 +181,7 @@ impl PackageFloors {
         let Some(verifier) = &self.ml_dsa_verifier else {
             return SignatureState::Unchecked;
         };
-        let statement = fleet_core::package::floor_statement(agent_type, &floor.version);
+        let statement = fleet_protocol::package::floor_statement(agent_type, &floor.version);
         if verifier.verifies(&statement, signature) {
             SignatureState::Valid
         } else {
@@ -194,7 +194,7 @@ impl PackageFloors {
         let Some(verifier) = &self.verifier else {
             return SignatureState::Unchecked;
         };
-        let statement = fleet_core::package::floor_statement(agent_type, &floor.version);
+        let statement = fleet_protocol::package::floor_statement(agent_type, &floor.version);
         if verifier.verifies(&statement, floor.ed25519()) {
             SignatureState::Valid
         } else {
@@ -401,11 +401,13 @@ pub(crate) mod tests {
                 keypair.public_key().as_ref().to_vec(),
             ))));
         let good = keypair
-            .sign(&fleet_core::package::floor_statement("otelcol", "2.0.0"))
+            .sign(&fleet_protocol::package::floor_statement(
+                "otelcol", "2.0.0",
+            ))
             .as_ref()
             .to_vec();
         let package = keypair
-            .sign(&fleet_core::package::statement(
+            .sign(&fleet_protocol::package::statement(
                 "otelcol", "2.0.0", &[0; 32],
             ))
             .as_ref()
@@ -437,7 +439,9 @@ pub(crate) mod tests {
                 keypair.public_key().as_ref().to_vec(),
             ))));
         let good = keypair
-            .sign(&fleet_core::package::floor_statement("otelcol", "2.0.0"))
+            .sign(&fleet_protocol::package::floor_statement(
+                "otelcol", "2.0.0",
+            ))
             .as_ref()
             .to_vec();
         let ml_dsa = vec![9; ML_DSA_65_SIGNATURE_LEN];
@@ -479,14 +483,14 @@ pub(crate) mod tests {
             .fill(&mut seed)
             .expect("seed");
         let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+        let public = fleet_protocol::package::pair::MlDsa65Key::from_bytes(
             &key.expanded_key().verifying_key().encode(),
         )
         .expect("public key");
         let sign = |version: &str| {
             key.expanded_key()
                 .sign_randomized(
-                    &fleet_core::package::floor_statement("otelcol", version),
+                    &fleet_protocol::package::floor_statement("otelcol", version),
                     b"",
                     &mut ml_dsa::common::getrandom::SysRng,
                 )

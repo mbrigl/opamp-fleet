@@ -986,7 +986,7 @@ fn verify_staged_with(
         ));
     }
     let statement =
-        fleet_core::package::statement(&package.name, &package.version, &package.content_hash);
+        fleet_protocol::package::statement(&package.name, &package.version, &package.content_hash);
     match ml_dsa_key {
         Some(ml_dsa_key) => check_pair(&statement, &package.signature, key, ml_dsa_key),
         None => check_signature(&statement, &package.signature, key),
@@ -1063,12 +1063,12 @@ fn pair_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<Option<&'a
     let Some(key) = key else {
         return Ok(None);
     };
-    if signature.len() != fleet_core::package::PAIR_LEN {
+    if signature.len() != fleet_protocol::package::PAIR_LEN {
         return Err(format!(
             "refusing the package: [packages] verification_key_ml_dsa is set, so a package must \
              carry an Ed25519 and an ML-DSA-65 signature ({} bytes), and the offer carries {} — \
              sign the entry with both keys (opamp-fleetctl package sign --ml-dsa-key …)",
-            fleet_core::package::PAIR_LEN,
+            fleet_protocol::package::PAIR_LEN,
             signature.len()
         ));
     }
@@ -1077,15 +1077,19 @@ fn pair_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<Option<&'a
 
 /// Checks both halves of a pair over `statement`, and names each that fails.
 fn check_pair(statement: &[u8], pair: &[u8], key: &[u8], ml_dsa_key: &[u8]) -> Result<(), String> {
-    use fleet_core::package::pair::{verify_pair, MlDsa65Key, PairRefusal};
-    let ml_dsa_key = MlDsa65Key::from_bytes(ml_dsa_key)
-        .map_err(|e| format!("[packages] verification_key_ml_dsa: {e}"))?;
+    use fleet_protocol::package::pair::{verify_pair, MlDsa65Key, PairRefusal};
+    let ml_dsa_key = MlDsa65Key::from_bytes(ml_dsa_key).map_err(|e| {
+        format!(
+            "[packages] verification_key_ml_dsa: {}",
+            crate::error::with_causes(&e)
+        )
+    })?;
     match verify_pair(statement, pair, key, &ml_dsa_key) {
         Ok(()) => Ok(()),
         Err(PairRefusal::Length(len)) => Err(format!(
             "the artifact's signature is {len} bytes, not the {} of an Ed25519 and an ML-DSA-65 \
              signature",
-            fleet_core::package::PAIR_LEN
+            fleet_protocol::package::PAIR_LEN
         )),
         Err(PairRefusal::Invalid { ed25519, ml_dsa_65 }) => {
             let failed = match (ed25519, ml_dsa_65) {
@@ -1734,7 +1738,7 @@ mod tests {
         let (_, staged) = stage(&dir, b"artifact");
         let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let signature = keypair
-            .sign(&fleet_core::package::statement(
+            .sign(&fleet_protocol::package::statement(
                 "otelcol",
                 "1.0.0",
                 &staged.content_hash,
@@ -1762,7 +1766,9 @@ mod tests {
         let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
-            .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+            .sign(&fleet_protocol::package::statement(
+                "otelcol", "1.0.0", &hash,
+            ))
             .as_ref()
             .to_vec();
 
@@ -1798,7 +1804,9 @@ mod tests {
         let (_, staged) = stage(&dir, b"the-binary");
         let hash = staged.content_hash.clone();
         let mut signature = keypair
-            .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+            .sign(&fleet_protocol::package::statement(
+                "otelcol", "1.0.0", &hash,
+            ))
             .as_ref()
             .to_vec();
         signature[0] ^= 0xff;
@@ -1828,7 +1836,9 @@ mod tests {
         let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
-            .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+            .sign(&fleet_protocol::package::statement(
+                "otelcol", "1.0.0", &hash,
+            ))
             .as_ref()
             .to_vec();
         let mut other_type = offer(hash.clone(), signature.clone());
@@ -1985,7 +1995,7 @@ mod tests {
         .expect("config");
         config.package_key = Some(public);
         let content_hash = Sha256::digest(artifact).to_vec();
-        let statement = fleet_core::package::statement("otelcol", "1.0.0", &content_hash);
+        let statement = fleet_protocol::package::statement("otelcol", "1.0.0", &content_hash);
         let mut package = offer(content_hash, keypair.sign(&statement).as_ref().to_vec());
         package.download_url = "/file".to_string();
         (config, package)
@@ -2056,7 +2066,7 @@ mod tests {
         let (_, staged) = stage(&dir, b"the-binary");
         let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
-        let statement = fleet_core::package::statement("otelcol", "1.0.0", &hash);
+        let statement = fleet_protocol::package::statement("otelcol", "1.0.0", &hash);
         let signed = pair(&ed25519, &ml_dsa, &statement);
         assert_eq!(signed.len(), 3373);
         let check = |signature: Vec<u8>| {
@@ -2090,7 +2100,7 @@ mod tests {
         let other = pair(
             &ed25519,
             &ml_dsa,
-            &fleet_core::package::statement("otelcol", "1.0.1", &hash),
+            &fleet_protocol::package::statement("otelcol", "1.0.1", &hash),
         );
         let refused = check(other).expect_err("both cover the version");
         assert!(refused.contains("Ed25519 and ML-DSA-65"), "{refused}");
@@ -2140,7 +2150,8 @@ mod tests {
         let (mut config, mut package) = resuming_client(server, dir.path(), &artifact);
         config.package_key = Some(public);
         config.package_key_ml_dsa = Some(ml_dsa_public);
-        let statement = fleet_core::package::statement("otelcol", "1.0.0", &package.content_hash);
+        let statement =
+            fleet_protocol::package::statement("otelcol", "1.0.0", &package.content_hash);
         package.signature = pair(&ed25519, &ml_dsa, &statement);
 
         let path =

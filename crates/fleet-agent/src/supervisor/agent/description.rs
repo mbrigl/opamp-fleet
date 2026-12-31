@@ -164,7 +164,7 @@ impl Local {
         if self.managed {
             if let Some(installed) = &self.installed_package {
                 non_identifying_attributes.push(string_attr(
-                    fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
+                    fleet_protocol::attributes::SUPERVISOR_PACKAGE_VERSION,
                     &installed.version,
                 ));
             }
@@ -174,8 +174,8 @@ impl Local {
         // key only `[attributes]` could set would ask for a pair this Client cannot check.
         if self.hybrid_signatures {
             non_identifying_attributes.push(string_attr(
-                fleet_core::package::SIGNATURE_ATTRIBUTE,
-                fleet_core::package::SIGNATURE_HYBRID,
+                fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+                fleet_protocol::package::SIGNATURE_HYBRID,
             ));
         }
         let mut description = AgentDescription {

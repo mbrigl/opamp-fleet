@@ -31,3 +31,12 @@ insert_final_newline = false
 [crates/fleet-protocol/examples/*.pem]
 # A request and a certificate are PEM as an end writes it, which ends each block with a newline.
 insert_final_newline = true
+
+[crates/fleet-protocol/examples/signing-file-*.json]
+# A signing file is a file an operator keeps and carries, and ends with a newline as
+# `opamp-fleetctl` writes it.
+insert_final_newline = true
+
+[crates/fleet-protocol/examples/*-statement.txt]
+# A signed statement ends each of its lines with a newline, its last one too.
+insert_final_newline = true

@@ -716,26 +716,27 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
     let raw = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
     let mut attributes = BTreeMap::new();
     for (key, value) in raw {
-        let reserved = fleet_core::attributes::SUPERVISOR_PREFIX
+        let reserved = crate::supervisor::agent::SUPERVISOR_PREFIX
             .strip_suffix('.')
             .is_some_and(|word| key == word && value.is_table());
-        if reserved || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX) {
+        if reserved || key.starts_with(crate::supervisor::agent::SUPERVISOR_PREFIX) {
             return Err(D::Error::custom(format!(
-                "[attributes] {:?}: a key starting with `supervisor.` is the Supervisor's own \
+                "[attributes] {:?}: a key starting with `{}` is the Supervisor's own \
                  statement — the kinds this Client carries, the version of the Package a \
                  Supervisor installed — and cannot be configured. Remove the entry.",
-                first_leaf(key, &value)
+                first_leaf(key, &value),
+                crate::supervisor::agent::SUPERVISOR_PREFIX
             )));
         }
         // Which package signatures this Client requires is said by its keys, never by an
         // attribute (SEC-post-quantum-hybrid §22): set by hand, it would ask the Server for a
         // pair this Client cannot check, or claim a check it does not make.
-        if first_leaf(key.clone(), &value) == fleet_core::package::SIGNATURE_ATTRIBUTE {
+        if first_leaf(key.clone(), &value) == fleet_protocol::package::SIGNATURE_ATTRIBUTE {
             return Err(D::Error::custom(format!(
                 "[attributes] {:?}: the Client reports this key itself, from the keys it holds — \
                  set [packages] verification_key_ml_dsa beside verification_key to require both \
                  signatures. Remove the entry.",
-                fleet_core::package::SIGNATURE_ATTRIBUTE
+                fleet_protocol::package::SIGNATURE_ATTRIBUTE
             )));
         }
         match value {
@@ -1617,11 +1618,18 @@ impl ClientConfig {
     /// names the file in the error.
     ///
     /// `ml_dsa_65` is whether the build carries ML-DSA-65, as `hivevm_pki::ml_dsa::available`
-    /// answers (SEC-post-quantum-hybrid §5).
+    /// answers (SEC-post-quantum-hybrid §5). `with_causes` is the program's printer of a library's
+    /// error, [`crate::error::with_causes`], which the caller hands in: this module is core and
+    /// `error` an adapter, so the core names no adapter (DEV-ports-and-adapters).
     ///
     /// # Errors
     /// Returns the first rule the configuration breaks, naming the file.
-    pub fn checked(self, path: &Path, ml_dsa_65: bool) -> Result<Self, String> {
+    pub fn checked(
+        self,
+        path: &Path,
+        ml_dsa_65: bool,
+        with_causes: fn(&(dyn std::error::Error + 'static)) -> String,
+    ) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
         // A name no block can ever carry would switch nothing off, silently
@@ -1716,10 +1724,11 @@ impl ClientConfig {
                     path.display()
                 ));
             }
-            let key = fleet_core::package::ml_dsa_public_key(key_hex).map_err(|e| {
+            let key = fleet_protocol::package::ml_dsa_public_key(key_hex).map_err(|e| {
                 format!(
-                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {e}",
-                    path.display()
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {}",
+                    path.display(),
+                    with_causes(&e)
                 )
             })?;
             config.package_key_ml_dsa = Some(key);
@@ -3545,6 +3554,39 @@ mod tests {
             .is_none());
     }
 
+    /// A malformed `verification_key_ml_dsa` is refused in the words of today, with the hex error a
+    /// text that is no hex leaves to its cause (DEV-client-server-own-repositories §11).
+    /// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+    #[test]
+    fn a_malformed_ml_dsa_key_is_refused_with_its_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let ed25519 = "07".repeat(32);
+        let not_hex = hex::decode("zz").expect_err("no hex");
+        for (key, why) in [
+            ("zz", format!("not valid hex: {not_hex}")),
+            (
+                "abcd",
+                "an ML-DSA-65 public key is 1952 bytes (3904 hex characters), not 2".to_string(),
+            ),
+        ] {
+            std::fs::write(
+                &path,
+                format!(
+                    "[packages]\nverification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{key}\"\n"
+                ),
+            )
+            .expect("write");
+            assert_eq!(
+                ClientConfig::load(&path).expect_err(key),
+                format!(
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {why}",
+                    path.display()
+                )
+            );
+        }
+    }
+
     /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or
     /// malformed, it fails the start naming the key (SEC-post-quantum-hybrid §20).
     /// Verifies: SEC-post-quantum-hybrid
@@ -3605,7 +3647,7 @@ mod tests {
         let load = |text: String| {
             toml::from_str::<ClientConfig>(&text)
                 .expect("parses")
-                .checked(path, false)
+                .checked(path, false, crate::error::with_causes)
         };
         let ml_dsa = "ab".repeat(hivevm_pki::ML_DSA_65_PUBLIC_KEY_LEN);
         let ed25519 = "07".repeat(32);

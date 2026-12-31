@@ -197,9 +197,15 @@ impl Beside {
                 ));
             }
             let text = read_key(&path)?;
-            fleet_core::package::ml_dsa_public_key(&text)
+            fleet_protocol::package::ml_dsa_public_key(&text)
                 .map(|_| text)
-                .map_err(|e| format!("{} holds no ML-DSA-65 public key: {e}", path.display()))
+                .map_err(|e| {
+                    format!(
+                        "{} holds no ML-DSA-65 public key: {}",
+                        path.display(),
+                        crate::error::with_causes(&e)
+                    )
+                })
         });
         Beside {
             ca_file: file(SERVER_CA_FILE),
@@ -3800,7 +3806,9 @@ mod tests {
             ..answers()
         });
         let loaded: ClientConfig = toml::from_str(&rendered).expect("parses");
-        let loaded = loaded.checked(Path::new("rendered"), true).expect("checks");
+        let loaded = loaded
+            .checked(Path::new("rendered"), true, crate::error::with_causes)
+            .expect("checks");
         assert_eq!(
             loaded.http_proxy().map(ToString::to_string).as_deref(),
             Some("http://[::1]:3128")
@@ -3861,7 +3869,7 @@ mod tests {
         );
         assert_eq!(
             edited
-                .checked(Path::new("edited"), true)
+                .checked(Path::new("edited"), true, crate::error::with_causes)
                 .expect("checks")
                 .http_proxy()
                 .map(ToString::to_string)
@@ -3904,7 +3912,7 @@ mod tests {
         .expect("edit");
         let added: ClientConfig = toml::from_str(&added).expect("parses");
         assert!(added
-            .checked(Path::new("added"), true)
+            .checked(Path::new("added"), true, crate::error::with_causes)
             .expect("checks")
             .http_proxy()
             .is_some());

@@ -136,7 +136,7 @@ pub(crate) async fn read_all(
 fn floor_of(row: &tokio_postgres::Row) -> Option<(String, Floor)> {
     let agent_type: String = row.get(0);
     let signature: Vec<u8> = row.get(2);
-    if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN {
+    if signature.len() != fleet_protocol::package::ED25519_SIGNATURE_LEN {
         tracing::warn!(
             agent_type,
             ed25519 = signature.len(),
@@ -387,7 +387,7 @@ mod tests {
         for (what, signature, half) in [
             (
                 "a pair's length alone",
-                hex::encode([7u8; fleet_core::package::PAIR_LEN]),
+                hex::encode([7u8; fleet_protocol::package::PAIR_LEN]),
                 None,
             ),
             ("63 bytes", hex::encode([7u8; 63]), None),
@@ -433,7 +433,7 @@ mod tests {
              ('pair-long', '2.0.0', decode('{pair}', 'hex'), NULL), \
              ('short', '2.0.0', decode('{short}', 'hex'), decode('{ml_dsa}', 'hex')), \
              ('half', '2.0.0', decode('{good}', 'hex'), decode('{good}', 'hex'))",
-            pair = "07".repeat(fleet_core::package::PAIR_LEN),
+            pair = "07".repeat(fleet_protocol::package::PAIR_LEN),
             short = "07".repeat(63),
             good = "07".repeat(64),
             ml_dsa = "05".repeat(hivevm_pki::ML_DSA_65_SIGNATURE_LEN),

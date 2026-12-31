@@ -19,8 +19,18 @@
 //! What it passes by name: a text that shows a person the form of a part, a help text or an error
 //! message, which [`SHOWS_THE_FORM`] holds by its file and its words, each still there.
 //!
-//! What it misses: a part a crate puts together from pieces in more than one literal, and the
-//! tests of a crate, which may spell a part to hold an end to it.
+//! What it misses: a part a crate puts together from pieces in more than one literal, the tests of
+//! a crate, which may spell a part to hold an end to it, and the bundled UI, which is no Rust code:
+//! the Server's test `the_ui_states_the_signing_file_as_the_contract_does` holds its formats of the
+//! signing file to the contract's, and its test
+//! `the_ui_takes_the_agent_type_and_the_signature_attribute_from_the_server` finds the page
+//! stating neither.
+//!
+//! What it passes as no part: a name that begins with a spelling of the table and is no key, which
+//! [`NOT_KEYS`] holds, as the Client's configuration file `supervisor.toml`; and the one second
+//! statement of a part in Rust that DEV-client-server-own-repositories §12 allows, the Client's own
+//! prefix `supervisor.`, which [`SECOND_STATEMENTS`] holds by its file and which the Client's test
+//! `the_client_states_its_agent_type_and_prefix_as_the_contract_does` holds to the contract's.
 
 #[path = "../../fleet-server/tests/source/mod.rs"]
 mod source;
@@ -64,6 +74,42 @@ const SPELLED_BY_THE_CONTRACT: &[(&[&str], &str)] = &[
         &["/v1/gateway/revocations"],
         "the path of the Gateways' revocation list",
     ),
+    (
+        &["opamp-fleet-signing-v1"],
+        "the format of a signing file signed with the Ed25519 key",
+    ),
+    (
+        &["opamp-fleet-signing-v2"],
+        "the format of a signing file signed with both keys",
+    ),
+    (
+        &["opamp-fleet-package-v1"],
+        "the prefix of a package signature's statement",
+    ),
+    (
+        &["opamp-fleet-floor-v1"],
+        "the prefix of a floor signature's statement",
+    ),
+    (
+        &["opamp_fleet.package.signature"],
+        "the attribute that asks for both package signatures",
+    ),
+    (
+        &["ed25519+ml-dsa-65"],
+        "the value of the attribute that asks for both package signatures",
+    ),
+    (
+        &["supervisor."],
+        "the Supervisor's own namespace of attribute keys",
+    ),
+    (
+        &["supervisor.kind."],
+        "the prefix of the kinds a Client carries",
+    ),
+    (
+        &["supervisor.package.version"],
+        "the version of the Package a Supervisor installed",
+    ),
 ];
 
 /// The texts that show a person the form of a part and may spell it, by the file under `crates/`
@@ -78,6 +124,17 @@ const SHOWS_THE_FORM: &[(&str, &str)] = &[
         "File whose first line is the enrolment token (ofe1.…)",
     ),
 ];
+
+/// The second statements DEV-client-server-own-repositories §12 allows in Rust, by the file under
+/// `crates/` and the literal: the Client states the prefix `supervisor.` itself, which its test
+/// `the_client_states_its_agent_type_and_prefix_as_the_contract_does` holds to the contract's.
+const SECOND_STATEMENTS: &[(&str, &str)] =
+    &[("fleet-agent/src/supervisor/agent.rs", "supervisor.")];
+
+/// The names that begin with a spelling of the table and spell no part, where no character of a
+/// word follows them: the Client's configuration file and its program, and the table
+/// `[supervisor.attributes]` of a block of that file, begin with `supervisor.` and are no keys.
+const NOT_KEYS: &[&str] = &["supervisor.toml", "supervisor.exe", "supervisor.attributes"];
 
 /// The crate that spells them.
 const THE_CONTRACT: &str = "fleet-protocol";
@@ -113,7 +170,13 @@ fn spells(value: &str, pieces: &[&str]) -> bool {
         return false;
     };
     value.match_indices(first).any(|(at, _)| {
-        value[..at]
+        !NOT_KEYS.iter().any(|name| {
+            value[at..].starts_with(name)
+                && value[at + name.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !in_a_word(c))
+        }) && value[..at]
             .chars()
             .next_back()
             .is_none_or(|c| !in_a_word(c))
@@ -194,7 +257,7 @@ fn spelled(tokens: TokenStream) -> Vec<Spelled> {
 
 /// No crate but `fleet-protocol` spells a part of the contract in its shipped code: each names it
 /// from there (DEV-client-server-own-repositories §12).
-/// A text of [`SHOWS_THE_FORM`] is passed.
+/// A text of [`SHOWS_THE_FORM`] and a statement of [`SECOND_STATEMENTS`] are passed.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn only_the_contract_spells_its_parts() {
@@ -214,7 +277,10 @@ fn only_the_contract_spells_its_parts() {
             found.extend(
                 spelled(code.to_token_stream())
                     .into_iter()
-                    .filter(|it| !SHOWS_THE_FORM.contains(&(under.as_str(), it.value.as_str())))
+                    .filter(|it| {
+                        let it = (under.as_str(), it.value.as_str());
+                        !SHOWS_THE_FORM.contains(&it) && !SECOND_STATEMENTS.contains(&it)
+                    })
                     .map(|it| format!("{path}:{}: {}", it.line, it.part)),
             );
         }
@@ -251,13 +317,47 @@ fn the_contract_spells_each_part_of_the_table() {
     }
 }
 
-/// Each text of [`SHOWS_THE_FORM`] stands in the shipped code of its file and spells a part, so
-/// the list passes nothing that is gone.
+/// Each name of [`NOT_KEYS`] stands in the shipped code of a crate but the contract's, so the list
+/// passes nothing that is gone.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn each_name_that_is_no_key_is_still_there() {
+    let crates = crates_dir();
+    let mut values = Vec::new();
+    for entry in std::fs::read_dir(&crates).expect("the crates") {
+        let dir = entry.expect("an entry").path();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        if name == THE_CONTRACT || !dir.join("Cargo.toml").exists() {
+            continue;
+        }
+        for (_, code) in source::production_files(&dir.join("src")) {
+            let mut stack = vec![code.to_token_stream()];
+            while let Some(tokens) = stack.pop() {
+                for tree in tokens {
+                    match tree {
+                        TokenTree::Group(group) => stack.push(group.stream()),
+                        TokenTree::Literal(literal) => values.extend(value(&literal)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    for name in NOT_KEYS {
+        assert!(
+            values.iter().any(|value| value.contains(name)),
+            "no shipped literal names {name:?}"
+        );
+    }
+}
+
+/// Each text of [`SHOWS_THE_FORM`] and each statement of [`SECOND_STATEMENTS`] stands in the
+/// shipped code of its file and spells a part, so the lists pass nothing that is gone.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn each_text_that_shows_the_form_is_still_there() {
     let crates = crates_dir();
-    for (file, words) in SHOWS_THE_FORM {
+    for (file, words) in SHOWS_THE_FORM.iter().chain(SECOND_STATEMENTS) {
         let (crate_name, _) = file.split_once('/').expect("a crate's file");
         let code = source::production_files(&crates.join(crate_name).join("src"))
             .into_iter()
@@ -299,6 +399,9 @@ const J: &str = "ofe10";
 fn k() { let _ = format!("urn:opamp-fleet:host:{host}"); }
 const L: &str = "urn:opamp-fleet:hostile";
 const K: &str = "/api/v1/packages/ x\n see <dir>/file";
+const M: &str = "supervisor.kind.collector";
+const N: &str = "cannot read supervisor.toml";
+fn p() { let _ = key.starts_with("supervisor."); }
 "#,
     )
     .expect("the code parses");
@@ -317,6 +420,8 @@ const K: &str = "/api/v1/packages/ x\n see <dir>/file";
             "15: /api/v1/packages/…/file, the download route",
             "16: ofe1, the prefix of an enrolment token",
             "18: urn:opamp-fleet:host:, the URI prefix of a certificate's host",
+            "21: supervisor.kind., the prefix of the kinds a Client carries",
+            "23: supervisor., the Supervisor's own namespace of attribute keys",
         ]
     );
 }
@@ -354,12 +459,9 @@ fn the_download_range_is_gone_from_the_core() {
     assert!(moved.is_empty(), "the core still names {moved:?}");
 }
 
-/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
-/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and names no
+/// Whether `fleet-core` still declares or holds one of the `moved` modules, or names
 /// `fleet-protocol` to re-export them from (the crate edges of `dependency_direction.rs`).
-/// Verifies: DEV-client-server-own-repositories
-#[test]
-fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
+fn gone_from_the_core(moved: &[&str]) {
     let src = crates_dir().join("fleet-core").join("src");
     let lib: syn::File = syn::parse_str(&std::fs::read_to_string(src.join("lib.rs")).expect("lib"))
         .expect("lib.rs parses");
@@ -371,14 +473,7 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
             _ => None,
         })
         .collect();
-    assert!(modules.contains(&"package".to_string()), "{modules:?}");
-    let moved = [
-        "host",
-        "csr",
-        "renewal",
-        "bootstrap_proof",
-        "revocation_list",
-    ];
+    assert!(modules.contains(&"pkcs12".to_string()), "{modules:?}");
     let still: Vec<_> = modules
         .iter()
         .filter(|m| moved.contains(&m.as_str()))
@@ -406,4 +501,26 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
         }
     }
     assert!(names.is_empty(), "the core names fleet_protocol");
+}
+
+/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
+/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
+    gone_from_the_core(&[
+        "host",
+        "csr",
+        "renewal",
+        "bootstrap_proof",
+        "revocation_list",
+    ]);
+}
+
+/// The statements, the pair check and this project's attribute keys moved to the contract:
+/// `fleet-core` declares no module `package` or `attributes`, and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_statements_and_the_attributes_are_gone_from_the_core() {
+    gone_from_the_core(&["package", "attributes"]);
 }

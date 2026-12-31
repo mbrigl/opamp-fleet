@@ -2065,7 +2065,7 @@ mod tests {
         let public =
             std::fs::read_to_string(offline.join("package-signing-key-ml-dsa.pub")).expect("read");
         let public = public.strip_suffix('\n').expect("one line");
-        let key = fleet_core::package::ml_dsa_public_key(public).expect("an ML-DSA-65 key");
+        let key = fleet_protocol::package::ml_dsa_public_key(public).expect("an ML-DSA-65 key");
         let fragment: toml::Table =
             std::fs::read_to_string(offline.join("supervisor.toml.fragment"))
                 .expect("read")
@@ -2081,7 +2081,7 @@ mod tests {
             hex::decode(crate::package::ml_dsa_sign(&signing, b"a statement").expect("sign"))
                 .expect("hex");
         assert!(
-            fleet_core::package::pair::MlDsa65Key::from_bytes(&key)
+            fleet_protocol::package::pair::MlDsa65Key::from_bytes(&key)
                 .expect("key")
                 .verifies(b"a statement", &signature),
             "the seed signs for the public key"

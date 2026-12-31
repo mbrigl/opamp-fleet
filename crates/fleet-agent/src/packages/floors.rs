@@ -43,8 +43,8 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BYTES: usize = 1 << 20;
 
 /// One floor as this Client keeps it: the version, and the operator's signature over its
-/// statement in hex (`fleet_core::package::floor_statement`). The file is the Client's own and no
-/// part of the contract, so it refuses a field it does not know
+/// statement in hex (`fleet_protocol::package::floor_statement`). The file is the Client's own
+/// and no part of the contract, so it refuses a field it does not know
 /// (DEV-client-server-own-repositories §15); a served floor is `fleet_protocol::floors::Floor`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +62,7 @@ pub type Floors = BTreeMap<String, Floor>;
 #[must_use]
 pub fn verifies_pair(
     key: &[u8],
-    ml_dsa_key: &fleet_core::package::pair::MlDsa65Key,
+    ml_dsa_key: &fleet_protocol::package::pair::MlDsa65Key,
     agent_type: &str,
     floor: &FloorPair,
 ) -> bool {
@@ -74,14 +74,14 @@ pub fn verifies_pair(
     };
     // Each half by its own length, as the Server takes them: two halves of other lengths that
     // add up to a pair's are no pair.
-    if ed25519.len() != fleet_core::package::ED25519_SIGNATURE_LEN
+    if ed25519.len() != fleet_protocol::package::ED25519_SIGNATURE_LEN
         || ml_dsa.len() != hivevm_pki::ML_DSA_65_SIGNATURE_LEN
     {
         return false;
     }
     hivevm_release::version::is_semver(&floor.version)
-        && fleet_core::package::pair::verify_pair(
-            &fleet_core::package::floor_statement(agent_type, &floor.version),
+        && fleet_protocol::package::pair::verify_pair(
+            &fleet_protocol::package::floor_statement(agent_type, &floor.version),
             &[ed25519, ml_dsa].concat(),
             key,
             ml_dsa_key,
@@ -100,7 +100,7 @@ pub fn verifies(key: &[u8], agent_type: &str, floor: &fleet_protocol::floors::Fl
     hivevm_release::version::is_semver(&floor.version)
         && hivevm_pki::read::ed25519_verifies(
             key,
-            &fleet_core::package::floor_statement(agent_type, &floor.version),
+            &fleet_protocol::package::floor_statement(agent_type, &floor.version),
             &signature,
         )
 }
@@ -211,11 +211,11 @@ impl FloorFile {
         let (Some(key), Some(ml_dsa_key)) = (&self.key, &self.ml_dsa_key) else {
             return;
         };
-        let ml_dsa_key = match fleet_core::package::pair::MlDsa65Key::from_bytes(ml_dsa_key) {
+        let ml_dsa_key = match fleet_protocol::package::pair::MlDsa65Key::from_bytes(ml_dsa_key) {
             Ok(ml_dsa_key) => ml_dsa_key,
             Err(e) => {
                 error!(
-                    error = %e,
+                    error = %crate::error::with_causes(&e),
                     "ignoring the package floors: [packages] verification_key_ml_dsa is no key"
                 );
                 return;
@@ -413,9 +413,9 @@ mod tests {
     fn signed(keypair: &Ed25519KeyPair, agent_type: &str, version: &str) -> Served {
         Served {
             version: version.to_string(),
-            signature: hex::encode(
-                keypair.sign(&fleet_core::package::floor_statement(agent_type, version)),
-            ),
+            signature: hex::encode(keypair.sign(&fleet_protocol::package::floor_statement(
+                agent_type, version,
+            ))),
         }
     }
 
@@ -449,7 +449,7 @@ mod tests {
 
         let package = Served {
             version: "3.0.0".to_string(),
-            signature: hex::encode(operator.sign(&fleet_core::package::statement(
+            signature: hex::encode(operator.sign(&fleet_protocol::package::statement(
                 "otelcol", "3.0.0", &[0; 32],
             ))),
         };
@@ -777,7 +777,7 @@ mod tests {
         agent_type: &str,
         version: &str,
     ) -> FloorPair {
-        let statement = fleet_core::package::floor_statement(agent_type, version);
+        let statement = fleet_protocol::package::floor_statement(agent_type, version);
         let second = ml_dsa
             .sign_randomized(&statement, b"", &mut ml_dsa::common::getrandom::SysRng)
             .expect("sign")
@@ -869,7 +869,8 @@ mod tests {
     fn a_floor_pair_split_at_another_byte_does_not_verify() {
         let operator = keypair();
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
-        let key = fleet_core::package::pair::MlDsa65Key::from_bytes(&ml_dsa_public).expect("key");
+        let key =
+            fleet_protocol::package::pair::MlDsa65Key::from_bytes(&ml_dsa_public).expect("key");
         let good = signed_pair(&operator, &ml_dsa, "otelcol", "2.0.0");
         assert!(verifies_pair(
             operator.public_key().as_ref(),

@@ -41,13 +41,13 @@ impl Keys {
 
     /// The hex Ed25519 signature over the statement of `version`'s artifact of SHA-256 `hash`.
     fn ed25519(&self, version: &str, hash: &[u8]) -> String {
-        let statement = fleet_core::package::statement(AGENT_TYPE, version, hash);
+        let statement = fleet_protocol::package::statement(AGENT_TYPE, version, hash);
         hex::encode(self.ed25519.sign(&statement).as_ref())
     }
 
     /// The hex ML-DSA-65 signature over the same statement.
     fn ml_dsa(&self, version: &str, hash: &[u8]) -> String {
-        let statement = fleet_core::package::statement(AGENT_TYPE, version, hash);
+        let statement = fleet_protocol::package::statement(AGENT_TYPE, version, hash);
         hex::encode(
             self.ml_dsa
                 .expanded_key()
@@ -66,7 +66,7 @@ async fn spawn_checking(keys: &Keys) -> TestServer {
     let ed25519 = ring::signature::KeyPair::public_key(&keys.ed25519)
         .as_ref()
         .to_vec();
-    let ml_dsa = fleet_core::package::pair::MlDsa65Key::from_bytes(
+    let ml_dsa = fleet_protocol::package::pair::MlDsa65Key::from_bytes(
         &keys.ml_dsa.expanded_key().verifying_key().encode(),
     )
     .expect("public key");
@@ -195,9 +195,14 @@ async fn select_package(server: &TestServer, version: &str) -> Ui {
 /// Chooses a signing file holding `file` and imports it, then waits until the entries show
 /// `pills`, as [`ENTRY_PILLS`] reads them, and answers the import's result.
 async fn import(ui: &Ui, file: &serde_json::Value, pills: &serde_json::Value) -> String {
+    import_text(ui, &file.to_string(), pills).await
+}
+
+/// [`import`] of a signing file of the bytes `text`.
+async fn import_text(ui: &Ui, text: &str, pills: &serde_json::Value) -> String {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("signed.json");
-    std::fs::write(&path, file.to_string()).expect("write the signing file");
+    std::fs::write(&path, text).expect("write the signing file");
     ui.choose_file("#set-sig-file", &path).await;
     ui.click("#set-sig-import").await;
     ui.wait_for(
@@ -513,6 +518,109 @@ async fn the_packages_tab_imports_a_v2_signing_file_and_shows_both_signatures_st
             state,
             "{platform}"
         );
+    }
+    ui.finish().await;
+}
+
+/// The page imports each fixed example of `fleet-protocol` and writes its signatures: the v1
+/// example with Ed25519 alone, the v2 example with both. The Server holds no key, so each is
+/// `unchecked` (DEV-client-server-own-repositories §16).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+#[tokio::test]
+async fn the_packages_tab_imports_each_fixed_example() {
+    let server = support::spawn().await;
+    let artifact: &[u8] = b"the artifact of the example";
+    store_package(&server, "1.2.3", &[("linux/amd64", artifact)]).await;
+    let ui = select_package(&server, "1.2.3").await;
+
+    let v1 = include_str!("../../fleet-protocol/examples/signing-file-v1.json");
+    let result = import_text(&ui, v1, &serde_json::json!([["linux-amd64", "🔏 signed"]])).await;
+    assert_eq!(
+        result,
+        format!(
+            "{AGENT_TYPE}@1.2.3\n\
+             linux/amd64: recorded — Ed25519 unchecked, ML-DSA-65 missing"
+        )
+    );
+
+    let v2 = include_str!("../../fleet-protocol/examples/signing-file-v2.json");
+    let result = import_text(
+        &ui,
+        v2,
+        &serde_json::json!([["linux-amd64", "🔏 signed", "ML-DSA-65 signed"]]),
+    )
+    .await;
+    assert_eq!(
+        result,
+        format!(
+            "{AGENT_TYPE}@1.2.3\n\
+             linux/amd64: recorded — Ed25519 unchecked, ML-DSA-65 unchecked"
+        )
+    );
+    let stored = package(&server, "1.2.3").await;
+    let example: serde_json::Value = serde_json::from_str(v2).expect("json");
+    assert_eq!(
+        entry(&stored, "linux/amd64")["signature"],
+        example["entries"][0]["signature"]
+    );
+    ui.finish().await;
+}
+
+/// The page refuses a signing file with a field it does not know, at the top or in an entry, and
+/// a v1 file whose entry carries `signature_ml_dsa`, as `opamp-fleetctl` refuses them: it names
+/// the field and sends no request, so the entry stays unsigned
+/// (DEV-client-server-own-repositories §12, SEC-post-quantum-hybrid §28).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+#[tokio::test]
+async fn the_packages_tab_refuses_a_field_it_does_not_know_and_sends_nothing() {
+    let server = support::spawn().await;
+    let artifact: &[u8] = b"the artifact of the example";
+    store_package(&server, "1.2.3", &[("linux/amd64", artifact)]).await;
+    let ui = select_package(&server, "1.2.3").await;
+
+    let example: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fleet-protocol/examples/signing-file-v1.json"
+    ))
+    .expect("json");
+    let v2: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fleet-protocol/examples/signing-file-v2.json"
+    ))
+    .expect("json");
+    let mut top = example.clone();
+    top["deployment"] = "edge".into();
+    let mut in_an_entry = example.clone();
+    in_an_entry["entries"][0]["size"] = 7.into();
+    let mut ml_dsa_in_v1 = example.clone();
+    ml_dsa_in_v1["entries"][0]["signature_ml_dsa"] = v2["entries"][0]["signature_ml_dsa"].clone();
+    for (case, file, expected) in [
+        (
+            "top",
+            &top,
+            "signed.json: the field \"deployment\" is not one of a signing file — nothing imported",
+        ),
+        (
+            "entry",
+            &in_an_entry,
+            "signed.json: linux/amd64: the field \"size\" is not one of a signing file's entry — \
+             nothing imported",
+        ),
+        (
+            "signature_ml_dsa in v1",
+            &ml_dsa_in_v1,
+            "signed.json: linux/amd64: signature_ml_dsa belongs to \"opamp-fleet-signing-v2\", \
+             not \"opamp-fleet-signing-v1\" — nothing imported",
+        ),
+    ] {
+        let result = import(&ui, file, &serde_json::json!([["linux-amd64", "unsigned"]])).await;
+        assert_eq!(result, expected, "{case}");
+        let stored = package(&server, "1.2.3").await;
+        assert_eq!(
+            entry(&stored, "linux/amd64")["signature_state"],
+            "missing",
+            "{case}: no request was sent"
+        );
+        ui.eval::<bool>("(document.getElementById('set-sig-result').textContent = '', true)")
+            .await;
     }
     ui.finish().await;
 }

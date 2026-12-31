@@ -1148,8 +1148,8 @@ pub fn the_list_answers(state: &AppState) {
     // reserved, matches nothing: only a report can say a Client requires both signatures
     // (SEC-post-quantum-hybrid §26).
     let hybrid = (
-        fleet_core::package::SIGNATURE_ATTRIBUTE,
-        fleet_core::package::SIGNATURE_HYBRID,
+        fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+        fleet_protocol::package::SIGNATURE_HYBRID,
     );
     label_unchecked(state, &B2, &[hybrid]);
     assert_eq!(
