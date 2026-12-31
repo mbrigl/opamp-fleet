@@ -1473,6 +1473,36 @@ mod source;
 
 #[cfg(test)]
 mod tests {
+    /// A CA whose certificates would be named at the bound of a common name is taken, and one past
+    /// it refused in the words of today (OPS-operator-program-fleetctl §19).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_leaf_name_at_its_bound_is_taken_and_one_past_it_refused() {
+        let ca = |name: &str| {
+            let key = rcgen::KeyPair::generate().expect("key");
+            let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+            params
+                .distinguished_name
+                .push(rcgen::DnType::CommonName, name);
+            params.self_signed(&key).expect("ca").der().to_vec()
+        };
+        let path = std::path::Path::new("client-ca.pem");
+        let at = format!("{} CA", "x".repeat(52));
+        assert_eq!(
+            super::leaf_name(path, &ca(&at)).expect("64 characters"),
+            format!("{} Certificate", "x".repeat(52))
+        );
+        let past = format!("{} CA", "x".repeat(53));
+        assert_eq!(
+            super::leaf_name(path, &ca(&past)).expect_err("65 characters"),
+            format!(
+                "client-ca.pem: the certificates of a CA named {past:?} would be named {:?}, \
+                 longer than 64 characters",
+                format!("{} Certificate", "x".repeat(53))
+            )
+        );
+    }
+
     /// The DER of the PEM certificate `pem`.
     fn example_der(pem: &str) -> Vec<u8> {
         hivevm_tls::certificates(pem.as_bytes()).expect("one certificate")[0].to_vec()

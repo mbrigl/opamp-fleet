@@ -50,6 +50,39 @@ fn key_leaves_cause(error: &KeyError) -> bool {
 mod tests {
     use super::*;
 
+    /// A bootstrap file the Client cannot open is refused in the words of today, with its causes:
+    /// under a wrong password, a legacy file of OpenSSL, a file past the size limit and one that is
+    /// no PKCS#12 file (SEC-enrolment-bootstrap-or-token §26).
+    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-client-server-own-repositories
+    #[test]
+    fn a_bootstrap_file_it_cannot_open_is_refused_in_the_words_of_today() {
+        let path = std::path::Path::new("bootstrap.p12");
+        let example = include_bytes!("../../fleet-protocol/examples/bootstrap.p12");
+        let legacy = include_bytes!("../../fleet-core/tests/data/openssl-3-legacy-bootstrap.p12");
+        let large = vec![0u8; 64 * 1024 + 1];
+        let refused = |bytes: &[u8], password: &str| {
+            let e = fleet_core::identity::pkcs12::open(path, bytes, password).expect_err("refused");
+            with_causes(&e)
+        };
+        assert_eq!(
+            refused(example, "not the password"),
+            "the password does not open it"
+        );
+        assert_eq!(
+            refused(legacy, "fuzzing password"),
+            "bootstrap.p12: its MAC is not HMAC with SHA-2 (1.3.14.3.2.26)"
+        );
+        assert_eq!(
+            refused(&large, "the example's password"),
+            "bootstrap.p12: larger than 65536 bytes"
+        );
+        assert_eq!(
+            refused(b"not der", "the example's password"),
+            "bootstrap.p12: not a PKCS#12 file: unexpected ASN.1 DER tag: expected SEQUENCE, got \
+             APPLICATION [14] (constructed)"
+        );
+    }
+
     /// A cause two libraries deep is shown, and the dependency's error ends the line.
     #[test]
     fn the_causes_of_the_tls_are_shown() {

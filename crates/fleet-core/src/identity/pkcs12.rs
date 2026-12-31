@@ -38,6 +38,32 @@ pub fn open(path: &Path, bytes: &[u8], password: &str) -> Result<BootstrapIdenti
 mod tests {
     use super::*;
 
+    /// The fixed bootstrap file opens under its password to the example's certificate and to the
+    /// key that certificate names (DEV-client-server-own-repositories §16).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn the_fixed_bootstrap_file_opens_to_the_examples_certificate_and_its_key() {
+        let bytes = include_bytes!("../../../fleet-protocol/examples/bootstrap.p12");
+        let certificate =
+            include_str!("../../../fleet-protocol/examples/bootstrap-certificate.pem");
+        let identity = open(Path::new("bootstrap.p12"), bytes, "the example's password")
+            .expect("the example opens");
+        assert_eq!(identity.cert_pem, certificate.as_bytes());
+        let opened = crate::pkcs12::file::open(bytes, "the example's password").expect("opens");
+        assert_eq!(
+            pem_block("PRIVATE KEY", &opened.private_key_der).as_bytes(),
+            identity.key_pem.as_slice()
+        );
+        let key = rcgen::KeyPair::try_from(opened.private_key_der.as_slice()).expect("a key");
+        let (_, parsed) =
+            x509_parser::parse_x509_certificate(&opened.certificate_der).expect("parses");
+        assert_eq!(
+            key.public_key_raw(),
+            &*parsed.public_key().subject_public_key.data,
+            "the key is the certificate's"
+        );
+    }
+
     /// A sealed bootstrap file opens to its certificate and key as PEM under its password; a
     /// wrong password is `WrongPassword`, and anything else is `Invalid`, naming the file
     /// (SEC-enrolment-bootstrap-or-token §26).

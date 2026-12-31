@@ -64,6 +64,19 @@ pub fn check_organization(value: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// The leaf of the fixed CA is named as the example says (DEV-client-server-own-repositories
+    /// §16).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn the_fixed_cas_leaf_is_named_as_the_example() {
+        assert_eq!(
+            leaf_common_name(include_str!(
+                "../../fleet-protocol/examples/ca-common-name.txt"
+            )),
+            include_str!("../../fleet-protocol/examples/leaf-common-name.txt")
+        );
+    }
+
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn a_leaf_is_named_for_its_ca_with_ca_turned_into_certificate() {

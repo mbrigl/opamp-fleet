@@ -2284,6 +2284,34 @@ mod tests {
         }
     }
 
+    /// A product and an organization at their bounds are taken, and past them refused in the words
+    /// of today (OPS-operator-program-fleetctl §17 and §18).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_product_and_an_organization_at_their_bounds_are_taken_and_past_them_refused() {
+        assert_eq!(check_product(&"x".repeat(40)), Ok(()));
+        let product = "x".repeat(41);
+        assert_eq!(
+            check_product(&product),
+            Err(format!(
+                "--product {product:?}: letters, digits, space, '.' and '-', 1 to 40 characters, \
+                 no leading or trailing space"
+            ))
+        );
+        let organization = |value: String| Organization {
+            organization: Some(value),
+            organizational_unit: None,
+        };
+        assert_eq!(organization("ü".repeat(64)).check(), Ok(()));
+        let past = "ü".repeat(65);
+        assert_eq!(
+            organization(past.clone()).check(),
+            Err(format!(
+                "--organization {past:?}: 1 to 64 characters without control characters"
+            ))
+        );
+    }
+
     /// A product or an organization outside its grammar is refused, and nothing is written
     /// (OPS-operator-program-fleetctl §17 and §18).
     // Verifies: OPS-operator-program-fleetctl

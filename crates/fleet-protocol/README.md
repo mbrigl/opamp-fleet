@@ -74,7 +74,15 @@ of the signing files are bytes made for the example, of no key.
   the examples are made with;
 - `package-signature.hex` and `floor-signature.hex` — the Ed25519 signature over each statement;
 - `package-signature-pair.hex` and `floor-signature-pair.hex` — the pair over each, the Ed25519
-  signature and then the ML-DSA-65 one.
+  signature and then the ML-DSA-65 one;
+- `client-attributes.txt` and `managed-attributes.txt` — what a Client's own Agent and the Agent of
+  a Managed Process report under this project's keys, one `key=value` per line: the Agent type as
+  `service.name`, a kind the build carries, the ask for both signatures, and the version of the
+  Package a Supervisor installed;
+- `bootstrap.p12` and `bootstrap-certificate.pem` — a bootstrap file sealed under the password
+  `the example's password`, and the certificate it holds beside the certificate's key;
+- `ca-common-name.txt` and `leaf-common-name.txt` — the common name of a CA, and the name of the
+  certificates it signs.
 
 A PEM file ends with a newline, as an end writes it. The keys of the PEM files and of the
 signatures were made for the example and kept nowhere, so a request or a signature proves only what

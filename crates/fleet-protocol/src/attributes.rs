@@ -28,6 +28,36 @@ pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 mod tests {
     use super::*;
 
+    /// The pairs of a fixed example, one `key=value` per line.
+    fn pairs(text: &str) -> Vec<(&str, &str)> {
+        text.lines()
+            .map(|line| line.split_once('=').expect("key=value"))
+            .collect()
+    }
+
+    /// The fixed examples hold what a Client's own Agent and a Managed Process's Agent report under
+    /// this project's keys: the Agent type, a kind the build carries and the ask for both
+    /// signatures, and the version of the installed Package (DEV-client-server-own-repositories
+    /// §16).
+    /// Verifies: DEV-client-server-own-repositories, CLT-client-measures
+    #[test]
+    fn the_fixed_attributes_are_this_projects_keys() {
+        let client = pairs(include_str!("../examples/client-attributes.txt"));
+        assert_eq!(client[0], ("service.name", CLIENT_AGENT_TYPE));
+        assert!(client[1].0.starts_with(SUPERVISOR_KIND_PREFIX));
+        assert_eq!(client[1].1, "true");
+        assert_eq!(
+            client[2],
+            (
+                crate::package::SIGNATURE_ATTRIBUTE,
+                crate::package::SIGNATURE_HYBRID
+            )
+        );
+        let managed = pairs(include_str!("../examples/managed-attributes.txt"));
+        assert_eq!(managed, [(SUPERVISOR_PACKAGE_VERSION, "1.2.3")]);
+        assert!(SUPERVISOR_PACKAGE_VERSION.starts_with(SUPERVISOR_PREFIX));
+    }
+
     /// The kind prefix is the wire spelling both ends share, and it sits inside the Supervisor's
     /// namespace, so refusing every `supervisor.*` key of `[attributes]` also refuses a forged kind
     /// (CLT-client-measures §10, SRV-fleet-record-agents-hosts §19).
