@@ -7,11 +7,13 @@
 #
 # The hivevm-opamp-connect crate is linted once per feature as well: inside the workspace Cargo
 # builds it with every feature any crate asks for, so only a build of each feature on its own shows
-# that it stands alone (DEV-shared-communication-libraries §2); hivevm-opamp has no feature, and
+# that it stands alone (DEV-communication-libraries-count-senders §2); hivevm-opamp has no feature,
+# and
 # the workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
 # `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
 # `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-shared-communication-libraries §2), and hivevm-archive, with no
+# `client` and with `server` (DEV-communication-libraries-count-senders §2), and hivevm-archive,
+# with no
 # feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
 # (SEC-post-quantum-hybrid §2).
 #
@@ -22,7 +24,7 @@
 # does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
 # operator tool turns on (DEV-client-server-own-repositories §4). The checks run in every scope.
 #
-# hivevm-opamp-connect links no certificate code (DEV-shared-communication-libraries §10,
+# hivevm-opamp-connect links no certificate code (DEV-communication-libraries-count-senders §10,
 # DEV-client-server-own-repositories §8): the normal dependency graph of hivevm-opamp-connect, read
 # for that
 # package alone with `client` and `server`, must not name hivevm-pki, which hivevm-tls names only
@@ -30,7 +32,7 @@
 # root, or the check fails as one that cannot run. The check runs in every scope.
 #
 # A build of hivevm-transport without a feature has no dependency
-# (DEV-shared-communication-libraries §11): the normal and build dependency graph of
+# (DEV-communication-libraries-count-senders §11): the normal and build dependency graph of
 # hivevm-transport alone, with its default features, none, must name hivevm-transport and nothing
 # else. The graph is read on its own, so a failing 'cargo tree' fails the run, and a graph that does
 # not name hivevm-transport fails as one that cannot run. The check runs in every scope.
@@ -375,21 +377,21 @@ fi
 if ! opamp_graph="$(cargo tree -p hivevm-opamp-connect --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-opamp-connect' failed, so the check that hivevm-opamp-connect links no hivevm-pki" \
-    "(DEV-shared-communication-libraries §10) cannot run" >&2
+    "(DEV-communication-libraries-count-senders §10) cannot run" >&2
   exit 1
 fi
 # A graph that names neither hivevm-opamp-connect nor its hivevm-tls is no graph of
 # hivevm-opamp-connect, and proves nothing.
 if ! grep -qE '^hivevm-opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^hivevm-tls ' <<< "$opamp_graph"; then
   echo "'cargo tree -p hivevm-opamp-connect' printed no graph that names hivevm-opamp-connect and hivevm-tls, so" \
-    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-shared-communication-libraries §10)" \
+    "the check that hivevm-opamp-connect links no hivevm-pki (DEV-communication-libraries-count-senders §10)" \
     "cannot run" >&2
   exit 1
 fi
 if grep -qE '^hivevm-pki ' <<< "$opamp_graph"; then
   echo "hivevm-opamp-connect links hivevm-pki: the normal dependency graph of hivevm-opamp-connect with client" \
     "and server names it, which hivevm-tls takes only behind its own post-quantum" \
-    "(DEV-shared-communication-libraries §10, DEV-client-server-own-repositories §8); 'cargo tree -p hivevm-opamp-connect" \
+    "(DEV-communication-libraries-count-senders §10, DEV-client-server-own-repositories §8); 'cargo tree -p hivevm-opamp-connect" \
     "-e normal,features --no-default-features --features client,server -i hivevm-pki' shows the" \
     "path" >&2
   exit 1
@@ -399,20 +401,20 @@ fi
 if ! transport_graph="$(cargo tree -p hivevm-transport --locked -e normal,build --target all \
   --prefix none --format '{p}')"; then
   echo "'cargo tree -p hivevm-transport' failed, so the check that a build of hivevm-transport" \
-    "without a feature has no dependency (DEV-shared-communication-libraries §11) cannot run" >&2
+    "without a feature has no dependency (DEV-communication-libraries-count-senders §11) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of hivevm-transport, and proves nothing.
 if ! grep -qE '^hivevm-transport ' <<< "$transport_graph"; then
   echo "'cargo tree -p hivevm-transport' printed no graph of hivevm-transport, so the check that a" \
-    "build of it without a feature has no dependency (DEV-shared-communication-libraries §11)" \
+    "build of it without a feature has no dependency (DEV-communication-libraries-count-senders §11)" \
     "cannot run" >&2
   exit 1
 fi
 transport_deps="$(grep -vE '^hivevm-transport ' <<< "$transport_graph" || true)"
 if [[ -n "$transport_deps" ]]; then
   echo "a build of hivevm-transport without a feature has a dependency, which" \
-    "DEV-shared-communication-libraries §11 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
+    "DEV-communication-libraries-count-senders §11 forbids: $(tr '\n' ' ' <<< "$transport_deps");" \
     "'cargo tree -p hivevm-transport -e normal,build,features' shows why" >&2
   exit 1
 fi

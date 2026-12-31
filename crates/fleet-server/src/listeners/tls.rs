@@ -1,7 +1,7 @@
 //! The listeners' TLS material (SEC-tls13-transports-bounded,
 //! SEC-admission-bootstrap-ca-optional), read from the files `[tls]`, `[rest.tls]` and
 //! `[enrolment]` name and handed to `hivevm-transport`'s listener
-//! (DEV-shared-communication-libraries §5).
+//! (DEV-communication-libraries-count-senders §5).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
 //! certificate in the handshake, verified against the client CA and, while `[enrolment]` is set,

@@ -21,7 +21,7 @@
 //!
 //! Every WebSocket either side opens takes one configuration, private to the crate.
 
-// DEV-client-server-own-repositories §9, DEV-shared-communication-libraries §11.
+// DEV-client-server-own-repositories §9, DEV-communication-libraries-count-senders §11.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
