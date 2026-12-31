@@ -996,6 +996,48 @@ impl Forwarding {
 
 #[cfg(test)]
 mod tests {
+    /// The DER of the PEM certificate `pem`.
+    fn example_der(pem: &str) -> Vec<u8> {
+        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+            .expect("one PEM block")
+            .1
+            .contents
+    }
+
+    /// The fixed bootstrap request is an enrolment of the fixed bootstrap certificate, and of no
+    /// other; the certificate naming a host speaks as it, and the one naming none as the derived
+    /// host of the example (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_requests_and_certificates_are_read_as_their_examples() {
+        let uid = InstanceUid::default();
+        let hostless = example_der(include_str!(
+            "../../../fleet-protocol/examples/hostless-certificate.pem"
+        ));
+        let named = example_der(include_str!(
+            "../../../fleet-protocol/examples/host-certificate.pem"
+        ));
+        let bootstrap = include_bytes!("../../../fleet-protocol/examples/bootstrap-request.pem");
+        assert_eq!(
+            not_an_enrolment(&enrolment(uid, bootstrap.to_vec()), &hostless),
+            None
+        );
+        assert!(not_an_enrolment(&enrolment(uid, bootstrap.to_vec()), &named).is_some());
+        let renewal = include_bytes!("../../../fleet-protocol/examples/renewal-request.pem");
+        assert!(not_an_enrolment(&enrolment(uid, renewal.to_vec()), &named).is_some());
+
+        let host = include_str!("../../../fleet-protocol/examples/host.txt");
+        assert_eq!(cache::host_of(&named).as_deref(), Some(host));
+        assert_eq!(cache::speaker_of(&named).as_deref(), Some(host));
+        assert_eq!(cache::host_of(&hostless), None);
+        assert_eq!(
+            cache::speaker_of(&hostless).as_deref(),
+            Some(include_str!(
+                "../../../fleet-protocol/examples/derived-host.txt"
+            ))
+        );
+    }
+
     use super::*;
 
     /// A Server that takes every report and answers none.

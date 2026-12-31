@@ -1465,6 +1465,73 @@ mod source;
 
 #[cfg(test)]
 mod tests {
+    /// The DER of the PEM certificate `pem`.
+    fn example_der(pem: &str) -> Vec<u8> {
+        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+            .expect("one PEM block")
+            .1
+            .contents
+    }
+
+    /// Each fixed request of `fleet-protocol` is read as the Server reads it: the bootstrap
+    /// request's proof names the bootstrap certificate and holds, and each renewal request's
+    /// proof, the ML-DSA-65 one among them, names a certificate of the example's host and its
+    /// signature holds over the request's key; the certificate that names no host is taken for the
+    /// example's derived host (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_requests_are_read_as_their_proofs() {
+        use base64::Engine as _;
+        use sha2::{Digest as _, Sha256};
+        let host = include_str!("../../../fleet-protocol/examples/host.txt");
+        let hostless = example_der(include_str!(
+            "../../../fleet-protocol/examples/hostless-certificate.pem"
+        ));
+        let bootstrap = include_str!("../../../fleet-protocol/examples/bootstrap-request.pem");
+        assert_eq!(bootstrap_proof(bootstrap), Ok(Some(hostless.clone())));
+        assert_eq!(
+            bootstrap_proof_certificate(bootstrap),
+            Ok(Some(hostless.clone()))
+        );
+        let id = cert_id(&hostless).expect("parses");
+        assert_eq!(
+            fleet_core::host::derived(&id.issuer, &id.serial),
+            include_str!("../../../fleet-protocol/examples/derived-host.txt")
+        );
+        assert_eq!(facts(&hostless).expect("facts").host, None);
+
+        for (request, ml_dsa_65) in [
+            (
+                include_str!("../../../fleet-protocol/examples/renewal-request.pem"),
+                false,
+            ),
+            (
+                include_str!("../../../fleet-protocol/examples/ml-dsa-renewal-request.pem"),
+                true,
+            ),
+        ] {
+            let (csr_der, _) = read_request(request, ml_dsa_65).expect("the request reads");
+            let encoded = fleet_core::csr::proof(&csr_der, Proof::Renewal)
+                .expect("one proof")
+                .expect("a renewal proof");
+            assert_eq!(fleet_core::csr::proof(&csr_der, Proof::Bootstrap), Ok(None));
+            let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(encoded)
+                .expect("base64url");
+            let (old_der, signature) = fleet_core::renewal::decode(&content).expect("parses");
+            let old = hivevm_pki::read::certificate(old_der).expect("a certificate");
+            let statement = fleet_core::renewal::statement(&Sha256::digest(
+                requested_key(&csr_der).expect("its key"),
+            ));
+            hivevm_pki::read::verify(old.public_key(), &statement, signature).expect("holds");
+            assert_eq!(facts(old_der).expect("facts").host.as_deref(), Some(host));
+        }
+        let named = example_der(include_str!(
+            "../../../fleet-protocol/examples/host-certificate.pem"
+        ));
+        assert_eq!(facts(&named).expect("facts").host.as_deref(), Some(host));
+    }
+
     use super::*;
     use rcgen::{ExtendedKeyUsagePurpose, KeyUsagePurpose};
 
@@ -2062,6 +2129,90 @@ mod tests {
             .expect("csr")
             .pem()
             .expect("pem")
+    }
+
+    /// The fixed examples' proofs, both in one request, torn, or under the other's prefix, are
+    /// refused with the messages of before the proofs moved to `fleet-protocol`.
+    /// Verifies: CLT-modes-and-gateway-bounds, DEV-client-server-own-repositories
+    #[test]
+    fn a_fixed_proof_both_torn_or_under_the_others_prefix_is_refused_with_its_message() {
+        let encoded = |pem: &str, proof| {
+            let der = hivevm_pki::csr::der(pem.as_bytes()).expect("one block");
+            fleet_core::csr::proof(&der, proof)
+                .expect("one proof")
+                .expect("a proof")
+        };
+        let bootstrap = encoded(
+            include_str!("../../../fleet-protocol/examples/bootstrap-request.pem"),
+            Proof::Bootstrap,
+        );
+        let renewal = encoded(
+            include_str!("../../../fleet-protocol/examples/renewal-request.pem"),
+            Proof::Renewal,
+        );
+        let request = |uris: &[String]| {
+            let key = KeyPair::generate().expect("key");
+            let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+            for uri in uris {
+                params
+                    .subject_alt_names
+                    .push(SanType::URI(uri.clone().try_into().expect("uri")));
+            }
+            params
+                .serialize_request(&key)
+                .expect("csr")
+                .pem()
+                .expect("pem")
+        };
+        let bootstrap_prefix = fleet_core::bootstrap_proof::URI_PREFIX;
+        let renewal_prefix = fleet_core::renewal::URI_PREFIX;
+        let ca = client_ca(30);
+        for (case, uris, expected) in [
+            (
+                "both",
+                vec![
+                    format!("{bootstrap_prefix}{bootstrap}"),
+                    format!("{renewal_prefix}{renewal}"),
+                ],
+                "the certificate signing request carries both a renewal proof and a bootstrap \
+                 proof",
+            ),
+            (
+                "torn",
+                vec![format!("{bootstrap_prefix}{}", &bootstrap[..12])],
+                "the bootstrap proof does not hold: it does not parse",
+            ),
+            (
+                "a renewal proof under the bootstrap prefix",
+                vec![format!("{bootstrap_prefix}{renewal}")],
+                "the bootstrap proof does not hold: its signature does not verify with the \
+                 certificate's key",
+            ),
+        ] {
+            assert_eq!(
+                bootstrap_proof(&request(&uris)).map(|_| ()),
+                Err(expected.to_string()),
+                "{case}"
+            );
+        }
+        for (case, uris, expected) in [
+            (
+                "torn",
+                vec![format!("{renewal_prefix}{}", &renewal[..12])],
+                "the renewal proof does not hold: it does not parse",
+            ),
+            (
+                "a bootstrap proof under the renewal prefix",
+                vec![format!("{renewal_prefix}{bootstrap}")],
+                "the renewal proof does not hold: its certificate was not issued by this CA",
+            ),
+        ] {
+            assert_eq!(
+                ca.renewal_proof(&request(&uris)).map(|_| ()),
+                Err(expected.to_string()),
+                "{case}"
+            );
+        }
     }
 
     /// A request that carries a bootstrap proof beside a renewal proof is refused by every reader

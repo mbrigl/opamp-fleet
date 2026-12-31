@@ -267,6 +267,34 @@ pub(crate) fn unreadable(error: &hivevm_transport::response::ReadError) -> Strin
 
 #[cfg(test)]
 mod tests {
+    /// The fixed list reads as its two certificates, and a list of a later release with fields
+    /// this one does not know reads as the same (DEV-client-server-own-repositories §15, §16).
+    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_list_reads_as_its_certificates_and_a_later_one_too() {
+        let expected: HashSet<(String, String)> = [
+            (
+                "52944797d2916899a010c72f43562cb20699d41b33d4cfcc279373f914b40d02",
+                "e7a",
+            ),
+            (
+                "0340c26afadfab12279b70afef665e20e3977ed1bc11344b320587d720b97cea",
+                "b01",
+            ),
+        ]
+        .into_iter()
+        .map(|(issuer, serial)| (issuer.to_string(), serial.to_string()))
+        .collect();
+        for example in [
+            &include_bytes!("../../../fleet-protocol/examples/revocation-list.json")[..],
+            &include_bytes!(
+                "../../../fleet-protocol/examples/revocation-list-of-a-later-release.json"
+            )[..],
+        ] {
+            assert_eq!(parse_list(example), Ok(expected.clone()));
+        }
+    }
+
     use super::*;
 
     fn certificate() -> Vec<u8> {

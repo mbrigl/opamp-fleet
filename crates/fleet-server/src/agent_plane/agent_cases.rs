@@ -1892,6 +1892,25 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+    /// The body the Server writes for the fixed list's certificates is the example byte for byte
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, SEC-admission-bootstrap-ca-optional
+    #[test]
+    fn the_gateways_list_is_written_as_its_fixed_example() {
+        let example = include_str!("../../../fleet-protocol/examples/revocation-list.json");
+        let read: serde_json::Value = serde_json::from_str(example).expect("json");
+        let certificates = read["certificates"]
+            .as_array()
+            .expect("certificates")
+            .iter()
+            .map(|entry| ListEntry {
+                issuer: entry["issuer"].as_str().expect("issuer").to_string(),
+                serial: entry["serial"].as_str().expect("serial").to_string(),
+            })
+            .collect();
+        assert_eq!(gateway_list(certificates, None).0, example);
+    }
+
     use super::*;
 
     /// The plain-HTTP peers remembered as recorded stay within their bound however many addresses

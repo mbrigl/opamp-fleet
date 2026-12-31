@@ -29,4 +29,18 @@ program in any language to read. Their signatures are bytes made for the example
 - `range.txt` — the `Range` a resumed download asks with;
 - `content-range.txt` and `content-range-past-the-end.txt` — the `Content-Range` of a `206` and of
   a `416`;
-- `enrolment-token.txt` — an enrolment token, made for the example and of no Server.
+- `enrolment-token.txt` — an enrolment token, made for the example and of no Server;
+- `host-certificate.pem` and `host.txt` — a client certificate that names its host, and the host;
+- `hostless-certificate.pem` and `derived-host.txt` — a certificate that names no host, and the
+  host it is taken for, derived from its issuer and serial;
+- `renewal-request.pem` — a certificate signing request with a renewal proof of
+  `host-certificate.pem`;
+- `ml-dsa-renewal-request.pem` — the same of an ML-DSA-65 key and an ML-DSA-65 certificate;
+- `bootstrap-request.pem` — a certificate signing request with a bootstrap proof of
+  `hostless-certificate.pem`;
+- `revocation-list.json` — a body of `/v1/gateway/revocations` naming both certificates;
+- `revocation-list-of-a-later-release.json` — the same with fields this release does not know,
+  which a reader ignores.
+
+A PEM file ends with a newline, as an end writes it. Its keys were made for the example and kept
+nowhere, so a request proves only what the example shows.
