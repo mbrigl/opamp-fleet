@@ -1,0 +1,1 @@
+/api/v1/packages/otelcol/1.2.3/file?os=linux&arch=amd64

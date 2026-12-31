@@ -1928,6 +1928,17 @@ impl ClientConfig {
 #[cfg(test)]
 mod tests {
 
+    /// The fixed example of a token reads as the token a token file holds
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn the_fixed_example_of_a_token_is_a_token_file() {
+        let example: &[u8] = include_bytes!("../../../fleet-protocol/examples/enrolment-token.txt");
+        let held = super::enrolment_token_in(std::path::Path::new("token"), example)
+            .expect("the example reads");
+        assert_eq!(held.as_bytes(), example);
+    }
+
     /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
     /// log line takes (SEC-client-secrets-kept-close). Whether a key is set still shows.
     /// Verifies: SEC-client-secrets-kept-close

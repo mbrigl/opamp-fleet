@@ -1261,6 +1261,15 @@ mod tests {
     use super::*;
     use ring::signature::KeyPair;
 
+    /// The fixed example of a `Content-Range` reads as the range it names
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
+    #[test]
+    fn the_fixed_example_of_a_content_range_reads_as_its_range() {
+        let example = include_str!("../../../fleet-protocol/examples/content-range.txt");
+        assert_eq!(content_range_of(example), Some((100, 999, 1000)));
+    }
+
     /// A loopback server answering each request with the next of `answers` — a status and an
     /// optional `Retry-After` — and `200 the-bytes` once they run out; returns its address and the
     /// count of requests.

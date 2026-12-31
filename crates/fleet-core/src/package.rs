@@ -148,6 +148,24 @@ pub fn content_range(start: Option<u64>, size: u64) -> String {
 mod tests {
     use super::*;
 
+    /// The range a resumed download asks with reads as the bytes from its offset on, and the
+    /// `Content-Range` of a `206` and of a `416` are their fixed examples
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
+    #[test]
+    fn the_range_and_the_content_range_meet_their_examples() {
+        let range: &[u8] = include_bytes!("../../fleet-protocol/examples/range.txt");
+        assert_eq!(ranged([range], 1000), Ranged::From(100));
+        assert_eq!(
+            content_range(Some(100), 1000).as_bytes(),
+            include_bytes!("../../fleet-protocol/examples/content-range.txt")
+        );
+        assert_eq!(
+            content_range(None, 1000).as_bytes(),
+            include_bytes!("../../fleet-protocol/examples/content-range-past-the-end.txt")
+        );
+    }
+
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_statement_names_type_version_and_hash() {

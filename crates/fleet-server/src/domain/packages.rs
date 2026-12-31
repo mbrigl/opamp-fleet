@@ -3451,6 +3451,29 @@ mod tests {
         );
     }
 
+    /// The offered download URL is the fixed example of the contract's download path
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    #[test]
+    fn the_offered_url_is_the_fixed_example() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.2.3", b"bytes");
+        sign_all(&store, &set);
+        let offer = store
+            .offer_for_assigned(Some(&set), Some(&agent("linux", "amd64", &[])))
+            .expect("an offer");
+        let url = &offer.packages["otelcol"]
+            .file
+            .as_ref()
+            .expect("file")
+            .download_url;
+        assert_eq!(
+            url.as_bytes(),
+            include_bytes!("../../../fleet-protocol/examples/download-path.txt")
+        );
+    }
+
     /// The aggregate hash is per Agent and follows its assignments
     /// (SRV-deployments-and-pinned-rollouts): it changes when the assigned Set changes, and is
     /// empty for an Agent assigned nothing it fits.

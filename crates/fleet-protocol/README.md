@@ -18,3 +18,9 @@ program in any language to read. Their signatures are bytes made for the example
 - `floor-pairs.json` — a body of `/v1/package-floors/ml-dsa-65`;
 - `floors-of-a-later-release.json` — a body of `/v1/package-floors` with a field this release does
   not know, which a reader ignores.
+- `download-path.txt` — the path a Server offers an artifact on, which a Client resolves against
+  its endpoint;
+- `range.txt` — the `Range` a resumed download asks with;
+- `content-range.txt` and `content-range-past-the-end.txt` — the `Content-Range` of a `206` and of
+  a `416`;
+- `enrolment-token.txt` — an enrolment token, made for the example and of no Server.
