@@ -919,6 +919,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "fleet-core",
+ "fleet-protocol",
  "futures-util",
  "hex",
  "hivevm-archive",
@@ -1001,6 +1002,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "fleet-server"
 version = "0.8.18"
 dependencies = [
@@ -1012,6 +1022,7 @@ dependencies = [
  "cryptoki",
  "flate2",
  "fleet-core",
+ "fleet-protocol",
  "futures-util",
  "hex",
  "hivevm-nofollow",

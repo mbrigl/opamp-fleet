@@ -1,0 +1,20 @@
+# fleet-protocol
+
+The contract of opamp-fleet beside OpAMP: what two of a Client, a Server and the operator tool must
+read alike, and the OpAMP specification does not define. It opens no file and no connection, spawns
+no task and reads no clock.
+
+- `floors` — the two paths a Server and a Gateway serve the package floors on,
+  `/v1/package-floors` and `/v1/package-floors/ml-dsa-65`, and their bodies: a JSON object that maps
+  an Agent type to its floor, read (`read`, `read_pairs`) and written (`write`, `write_pairs`). A
+  reader ignores a field it does not know, so a Client reads the floors of a later Server.
+
+## Fixed examples
+
+`examples/` holds each body as an end sends it, byte for byte, with no newline after it, for a
+program in any language to read. Their signatures are bytes made for the example, of no key.
+
+- `floors.json` — a body of `/v1/package-floors`;
+- `floor-pairs.json` — a body of `/v1/package-floors/ml-dsa-65`;
+- `floors-of-a-later-release.json` — a body of `/v1/package-floors` with a field this release does
+  not know, which a reader ignores.

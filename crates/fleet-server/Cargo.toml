@@ -50,6 +50,8 @@ hivevm-nofollow.workspace = true
 # The version grammar and its ordering, and the platform tokens
 # (DEV-client-server-own-repositories §4).
 hivevm-release.workspace = true
+# The contract beside OpAMP (DEV-client-server-own-repositories §12).
+fleet-protocol.workspace = true
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) —
 # the same workspace dependency the Client already builds on, promoted from dev-only.
 futures-util.workspace = true

@@ -58,6 +58,8 @@ hivevm-archive.workspace = true
 # The version grammar and its ordering, and the platform tokens a Client reports
 # (DEV-client-server-own-repositories §4).
 hivevm-release.workspace = true
+# The contract beside OpAMP (DEV-client-server-own-repositories §12).
+fleet-protocol.workspace = true
 # The file operations that follow no link and the private directories of the state
 # (DEV-client-server-own-repositories §4, CLT-service-accounts-sysusers-network).
 hivevm-nofollow.workspace = true

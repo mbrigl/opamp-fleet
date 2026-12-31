@@ -23,8 +23,8 @@ use crate::config::ClientConfig;
 use crate::shutdown::Shutdown;
 
 /// The body of floors the Gateway last fetched from one route, shared by every downstream request
-/// of that route: [`crate::packages::floors::PATH`] by default,
-/// [`crate::packages::floors::PATH_ML_DSA`] for [`Relayed::pairs`].
+/// of that route: [`fleet_protocol::floors::PATH`] by default,
+/// [`fleet_protocol::floors::PATH_ML_DSA`] for [`Relayed::pairs`].
 #[derive(Clone, Default)]
 pub struct Relayed {
     body: Arc<RwLock<Option<Vec<u8>>>>,
@@ -33,7 +33,7 @@ pub struct Relayed {
 
 impl Relayed {
     /// The floors with both signatures, fetched from and served on
-    /// [`crate::packages::floors::PATH_ML_DSA`] (SEC-post-quantum-hybrid §27).
+    /// [`fleet_protocol::floors::PATH_ML_DSA`] (SEC-post-quantum-hybrid §27).
     #[must_use]
     pub fn pairs() -> Self {
         Relayed {
@@ -45,9 +45,9 @@ impl Relayed {
     /// The route this body is fetched from and served on.
     fn path(&self) -> &'static str {
         if self.pairs {
-            crate::packages::floors::PATH_ML_DSA
+            fleet_protocol::floors::PATH_ML_DSA
         } else {
-            crate::packages::floors::PATH
+            fleet_protocol::floors::PATH
         }
     }
 
@@ -59,9 +59,9 @@ impl Relayed {
             .await
             .and_then(|body| {
                 if self.pairs {
-                    crate::packages::floors::parse_pairs(&body).map(|floors| floors.len())
+                    fleet_protocol::floors::read_pairs(&body).map(|floors| floors.len())
                 } else {
-                    crate::packages::floors::parse(&body).map(|floors| floors.len())
+                    fleet_protocol::floors::read(&body).map(|floors| floors.len())
                 }
                 .map(|count| (count, body))
                 .map_err(|e| format!("an unreadable body: {e}"))
@@ -121,9 +121,9 @@ pub struct Downstream {
 /// The floors route on the downstream listener.
 pub fn router(downstream: Arc<Downstream>) -> axum::Router {
     axum::Router::new()
-        .route(crate::packages::floors::PATH, axum::routing::get(serve))
+        .route(fleet_protocol::floors::PATH, axum::routing::get(serve))
         .route(
-            crate::packages::floors::PATH_ML_DSA,
+            fleet_protocol::floors::PATH_ML_DSA,
             axum::routing::get(serve_pairs),
         )
         .with_state(downstream)
@@ -203,6 +203,49 @@ mod tests {
         params.self_signed(&key).expect("cert").der().to_vec()
     }
 
+    /// A body of either route with a field this release does not know is relayed as it came: the
+    /// hosts behind the Gateway are handed the same bytes, and each reads the floors itself
+    /// (DEV-client-server-own-repositories §15).
+    /// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+    #[tokio::test]
+    async fn a_body_with_a_field_of_a_later_release_is_relayed_as_it_came() {
+        hivevm_tls::install_ring_provider();
+        let alone: &'static [u8] =
+            include_bytes!("../../../fleet-protocol/examples/floors-of-a-later-release.json");
+        let pair = r#"{"otelcol":{"published":"2027-01-04","signature":"07","signature_ml_dsa":"05","version":"2.0.0"}}"#;
+        let app = axum::Router::new()
+            .route(
+                fleet_protocol::floors::PATH,
+                axum::routing::get(move || async move { alone }),
+            )
+            .route(
+                fleet_protocol::floors::PATH_ML_DSA,
+                axum::routing::get(move || async move { pair }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let server = listener.local_addr().expect("addr");
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(crate::config::init::FILE_NAME);
+        std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
+        let config = ClientConfig::load(&path).expect("config");
+
+        for (relayed, sent) in [
+            (Relayed::default(), alone),
+            (Relayed::pairs(), pair.as_bytes()),
+        ] {
+            relayed.update(&config).await;
+            assert_eq!(
+                relayed.body().as_deref(),
+                Some(sent),
+                "{} is relayed byte for byte",
+                relayed.path()
+            );
+        }
+    }
+
     /// Each route answers the body the Gateway last fetched from that route on its Server, and a
     /// failed fetch of one keeps what it held, the other's body unchanged.
     /// Verifies: SEC-post-quantum-hybrid
@@ -215,11 +258,11 @@ mod tests {
         let up = pairs_up.clone();
         let app = axum::Router::new()
             .route(
-                crate::packages::floors::PATH,
+                fleet_protocol::floors::PATH,
                 axum::routing::get(move || async move { alone }),
             )
             .route(
-                crate::packages::floors::PATH_ML_DSA,
+                fleet_protocol::floors::PATH_ML_DSA,
                 axum::routing::get(move || {
                     let up = *up.lock().expect("lock");
                     async move {
@@ -260,7 +303,7 @@ mod tests {
                     rustls::pki_types::CertificateDer::from(member),
                 )));
                 let state = axum::extract::State(downstream);
-                let response = if path == crate::packages::floors::PATH {
+                let response = if path == fleet_protocol::floors::PATH {
                     serve(state, request).await
                 } else {
                     serve_pairs(state, request).await
@@ -273,7 +316,7 @@ mod tests {
             }
         };
         assert_eq!(
-            ask(crate::packages::floors::PATH_ML_DSA).await.0,
+            ask(fleet_protocol::floors::PATH_ML_DSA).await.0,
             StatusCode::SERVICE_UNAVAILABLE,
             "nothing fetched yet"
         );
@@ -282,18 +325,18 @@ mod tests {
             relayed.update(&config).await;
         }
         assert_eq!(
-            ask(crate::packages::floors::PATH).await,
+            ask(fleet_protocol::floors::PATH).await,
             (StatusCode::OK, alone.to_string())
         );
         assert_eq!(
-            ask(crate::packages::floors::PATH_ML_DSA).await,
+            ask(fleet_protocol::floors::PATH_ML_DSA).await,
             (StatusCode::OK, pair.to_string())
         );
 
         *pairs_up.lock().expect("lock") = false;
         downstream.pairs.update(&config).await;
         assert_eq!(
-            ask(crate::packages::floors::PATH_ML_DSA).await,
+            ask(fleet_protocol::floors::PATH_ML_DSA).await,
             (StatusCode::OK, pair.to_string()),
             "a failed fetch keeps what was held"
         );
@@ -307,9 +350,9 @@ mod tests {
         let app = router(downstream.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         for (path, status) in [
-            (crate::packages::floors::PATH, StatusCode::UNAUTHORIZED),
+            (fleet_protocol::floors::PATH, StatusCode::UNAUTHORIZED),
             (
-                crate::packages::floors::PATH_ML_DSA,
+                fleet_protocol::floors::PATH_ML_DSA,
                 StatusCode::UNAUTHORIZED,
             ),
             ("/v1/package-floors/ed448", StatusCode::NOT_FOUND),

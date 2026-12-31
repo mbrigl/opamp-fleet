@@ -73,7 +73,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Thirteen crates in one workspace
+Fourteen crates in one workspace
 ([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -303,6 +303,19 @@ Thirteen crates in one workspace
   the repository through git2 and names the build by its tag, its commit and an override, so no
   program links git2
   ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)).
+- **`fleet-protocol`** — the contract of this project beside OpAMP, what two of the Client, a
+  Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
+  ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
+  no file and no connection, spawns no task, reads no clock, and names `hivevm-pki` and
+  `hivevm-release` alone of the workspace. Today it holds the package floors (`floors`): the two
+  paths a Server and a Gateway serve them on and their bodies, which the Server writes and the
+  Client and the Gateway read with a field they do not know ignored
+  ([DEV-client-server-own-repositories §15](adr/DEV-client-server-own-repositories.md)). The
+  Client's kept `package-floors.json` is a type of its own, which refuses one. Each body has a
+  fixed example under `crates/fleet-protocol/examples/`, which the Server's answer and the crate's
+  writer meet byte for byte, and
+  [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
+  crate but this one spells a path of the contract.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version this build reports (`version`), the

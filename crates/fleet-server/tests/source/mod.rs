@@ -49,9 +49,10 @@ pub fn crates_left_out(crates: &Path, read: &[&str], exempt: &[&str]) -> Vec<Str
 /// `fleet-server-ha` exempts these by name.
 // Each test binary that includes this module uses only some of these.
 #[allow(dead_code)]
-pub const NOT_THE_SERVER: [&str; 11] = [
+pub const NOT_THE_SERVER: [&str; 12] = [
     "fleet-agent",
     "fleet-core",
+    "fleet-protocol",
     "fleet-tools",
     "hivevm-archive",
     "hivevm-nofollow",

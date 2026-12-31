@@ -212,6 +212,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "fleet-protocol",
+        &[
+            ("", Core),
+            // The two paths of the package floors and their bodies.
+            ("floors", Core),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -615,6 +623,7 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_nofollow", "hivevm-nofollow"),
     ("hivevm_archive", "hivevm-archive"),
     ("hivevm_release", "hivevm-release"),
+    ("fleet_protocol", "fleet-protocol"),
     ("fleet_core", "fleet-core"),
 ];
 
@@ -1246,6 +1255,92 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
     );
 }
 
+/// What the contract must not name beyond a core's rule: a runtime or a web framework, a file or
+/// a socket, which the core rule lets pass as `tokio::sync` or as an address
+/// (DEV-client-server-own-repositories §12).
+const CONTRACT_TECHNOLOGY: &[&[&str]] = &[
+    &["tokio"],
+    &["axum"],
+    &["std", "fs"],
+    &["std", "net", "TcpStream"],
+];
+
+/// Why each path a module `module` of `krate` names breaks the contract's rule, if one does: a
+/// path that begins with an entry of [`CONTRACT_TECHNOLOGY`].
+fn contract_breaks(krate: &'static str, module: &str, tokens: &[(Token, usize)]) -> Vec<String> {
+    let mut found = Vec::new();
+    for Named { segments, line, .. } in paths(tokens) {
+        let Target::External(path) = resolve(krate, module, &segments) else {
+            continue;
+        };
+        if let Some(named) = CONTRACT_TECHNOLOGY.iter().find(|prefix| {
+            path.len() >= prefix.len() && path.iter().zip(prefix.iter()).all(|(a, b)| a == b)
+        }) {
+            found.push(format!(
+                "{line}: {}: names {}",
+                segments.join("::"),
+                named.join("::")
+            ));
+        }
+    }
+    found
+}
+
+/// `fleet-protocol` names no runtime, no web framework, no file and no socket, in its shipped code
+/// and its tests: it opens no file and no connection and spawns no task
+/// (DEV-client-server-own-repositories §12).
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_contract_names_no_runtime_file_or_socket() {
+    let src = crates_dir().join("fleet-protocol/src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    assert!(!files.is_empty(), "fleet-protocol has code");
+    let mut found = Vec::new();
+    for file in files {
+        let module = module_path(&src, &file);
+        let tokens = tokenize(&fs::read_to_string(&file).unwrap());
+        found.extend(
+            contract_breaks("fleet-protocol", &module, &tokens)
+                .into_iter()
+                .map(|why| {
+                    format!(
+                        "{}:{why}",
+                        file.strip_prefix(crates_dir()).unwrap().display()
+                    )
+                }),
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "the contract names a runtime, a file or a socket: {found:#?}"
+    );
+}
+
+/// The contract's rule finds `tokio`, `axum`, `std::fs` and `std::net::TcpStream`, named by a
+/// path or through a `use`, and passes an address and the crates the contract names.
+#[test]
+fn the_contract_rule_finds_a_runtime_a_file_and_a_socket() {
+    let src = r#"
+use std::collections::BTreeMap;
+use std::net::IpAddr;
+use serde::Serialize;
+fn f() {
+    tokio::spawn(async {});
+    let _ = axum::Router::new();
+    let _ = std::fs::read("x");
+    let _ = std::net::TcpStream::connect("x");
+}
+use std::fs;
+"#;
+    let found = contract_breaks("fleet-protocol", "floors", &tokenize(src));
+    let lines: Vec<&str> = found
+        .iter()
+        .map(|f| f.split(':').next().unwrap_or_default())
+        .collect();
+    assert_eq!(lines, ["6", "7", "8", "9", "11"], "{found:#?}");
+}
+
 /// Whether shipped code implements the Plugin port's `Plugin` trait (`impl Plugin for …`, by any
 /// path to it).
 fn implements_plugin(tokens: &[(Token, usize)]) -> bool {
@@ -1646,6 +1741,7 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("hivevm-nofollow", &[]),
     ("hivevm-archive", &[]),
     ("hivevm-release", &[]),
+    ("fleet-protocol", &["hivevm-pki", "hivevm-release"]),
     ("fleet-core", &["hivevm-pki", "hivevm-release"]),
 ];
 
@@ -2743,9 +2839,8 @@ fn members() -> Vec<(String, toml::Table)> {
         .collect()
 }
 
-/// The libraries held to the neutral surface, the error types and the re-exports, by crate
-/// directory: every `hivevm-` crate of the workspace (DEV-client-server-own-repositories §8,
-/// DEV-client-server-own-repositories §9, DEV-client-server-own-repositories §11).
+/// The libraries held to the neutral surface, by crate directory: every `hivevm-` crate of the
+/// workspace (DEV-client-server-own-repositories §8, DEV-client-server-own-repositories §9).
 fn libraries() -> Vec<String> {
     let libraries: Vec<String> = members()
         .into_iter()
@@ -2753,6 +2848,20 @@ fn libraries() -> Vec<String> {
         .filter(|dir| dir.starts_with("hivevm-"))
         .collect();
     assert!(!libraries.is_empty(), "the workspace has libraries");
+    libraries
+}
+
+/// The libraries of this project, which publish and have a version of their own
+/// (DEV-client-server-own-repositories §1). They may name this project, and clause 11 binds them
+/// as it binds the `hivevm-` crates.
+const PROJECT_LIBRARIES: &[&str] = &["fleet-protocol"];
+
+/// The libraries held to the error types and the re-exports, by crate directory: the `hivevm-`
+/// crates and [`PROJECT_LIBRARIES`] (DEV-client-server-own-repositories §8,
+/// DEV-client-server-own-repositories §11).
+fn typed_libraries() -> Vec<String> {
+    let mut libraries = libraries();
+    libraries.extend(PROJECT_LIBRARIES.iter().map(|name| (*name).to_owned()));
     libraries
 }
 
@@ -2770,9 +2879,10 @@ const APPLICATION_CRATES: &[&str] = &[
 const OWN_VERSION: &str = "hivevm-opamp";
 
 /// What breaks the list of libraries and their versions among `members`, by crate: a crate that
-/// is neither a `hivevm-` library nor one of [`APPLICATION_CRATES`], a library that does not
-/// publish or does not take the workspace's version (but [`OWN_VERSION`]), and an application
-/// crate that publishes. `workspace_publish` is what `publish.workspace = true` resolves to.
+/// is neither a `hivevm-` library, one of [`PROJECT_LIBRARIES`] nor one of [`APPLICATION_CRATES`],
+/// a library that does not publish, a `hivevm-` library that does not take the workspace's version
+/// (but [`OWN_VERSION`]), one of [`PROJECT_LIBRARIES`] that takes it, and an application crate
+/// that publishes. `workspace_publish` is what `publish.workspace = true` resolves to.
 fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool) -> Vec<String> {
     let mut faults = Vec::new();
     for (dir, manifest) in members {
@@ -2801,22 +2911,31 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
             if name != OWN_VERSION && !inherits("version") {
                 faults.push(format!("{name}: a library without the workspace's version"));
             }
+        } else if PROJECT_LIBRARIES.contains(&name) {
+            if !publishes {
+                faults.push(format!("{name}: a library that does not publish"));
+            }
+            if inherits("version") || !package.contains_key("version") {
+                faults.push(format!("{name}: a library without a version of its own"));
+            }
         } else if APPLICATION_CRATES.contains(&name) {
             if publishes {
                 faults.push(format!("{name}: an application crate that publishes"));
             }
         } else {
             faults.push(format!(
-                "{name}: neither a hivevm- library nor one of {APPLICATION_CRATES:?}"
+                "{name}: neither a hivevm- library nor one of {PROJECT_LIBRARIES:?} or \
+                 {APPLICATION_CRATES:?}"
             ));
         }
     }
     faults
 }
 
-/// Every crate of the workspace is a library named `hivevm-*` that publishes, or one of
-/// `fleet-core`, `fleet-server`, `fleet-agent` and `fleet-tools`, which publish nothing; and every
-/// library but `hivevm-opamp` takes the workspace's version (DEV-client-server-own-repositories §1,
+/// Every crate of the workspace is a library named `hivevm-*` that publishes, `fleet-protocol`,
+/// which publishes with a version of its own, or one of `fleet-core`, `fleet-server`,
+/// `fleet-agent` and `fleet-tools`, which publish nothing; and every `hivevm-` library but
+/// `hivevm-opamp` takes the workspace's version (DEV-client-server-own-repositories §1,
 /// DEV-client-server-own-repositories §2, DEV-client-server-own-repositories §3).
 /// Verifies: DEV-client-server-own-repositories, Q-8
 #[test]
@@ -2830,9 +2949,9 @@ fn every_crate_is_a_library_or_an_application_crate() {
     assert!(faults.is_empty(), "the list of crates breaks: {faults:#?}");
 }
 
-/// The check of the list finds a crate of neither kind, a library that does not publish or has a
-/// version of its own, and an application crate that publishes; it passes `hivevm-opamp`'s own
-/// version.
+/// The check of the list finds a crate of no kind, a library that does not publish or has a
+/// version of its own, this project's library that takes the workspace's, and an application
+/// crate that publishes; it passes `hivevm-opamp`'s own version and `fleet-protocol`'s.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_crate_list_check_finds_each_fault() {
@@ -2848,15 +2967,20 @@ fn the_crate_list_check_finds_each_fault() {
         manifest("[package]\nname = \"hivevm-opamp\"\nversion = \"0.20.0\"\npublish = true"),
         manifest("[package]\nname = \"fleet-core\"\npublish = true"),
         manifest("[package]\nname = \"fleet-agent\"\npublish.workspace = true"),
+        manifest("[package]\nname = \"fleet-protocol\"\nversion.workspace = true\npublish = false"),
+        manifest("[package]\nname = \"fleet-protocol\"\nversion = \"0.1.0\"\npublish = true"),
     ];
     assert_eq!(
         crate_list_faults(&members, false),
         [
-            "fleet-extra: neither a hivevm- library nor one of [\"fleet-core\", \"fleet-server\", \
-             \"fleet-server-ha\", \"fleet-agent\", \"fleet-tools\"]",
+            "fleet-extra: neither a hivevm- library nor one of [\"fleet-protocol\"] or \
+             [\"fleet-core\", \"fleet-server\", \"fleet-server-ha\", \"fleet-agent\", \
+             \"fleet-tools\"]",
             "hivevm-a: a library that does not publish",
             "hivevm-b: a library without the workspace's version",
             "fleet-core: an application crate that publishes",
+            "fleet-protocol: a library that does not publish",
+            "fleet-protocol: a library without a version of its own",
         ]
     );
 }
@@ -3165,7 +3289,7 @@ fn a_library_documents_itself_without_this_project() {
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
-    for krate in &libraries() {
+    for krate in &typed_libraries() {
         let (files, _) = library_files(krate);
         for file in files {
             let shown = file
@@ -3300,7 +3424,7 @@ fn printed_sources(src: &str) -> Vec<String> {
 #[test]
 fn a_library_error_leaves_its_cause_to_the_source() {
     let mut found = Vec::new();
-    for krate in &libraries() {
+    for krate in &typed_libraries() {
         let (files, _) = library_files(krate);
         for file in files {
             let shown = file
@@ -4025,7 +4149,7 @@ fn dependency_names(krate: &str) -> BTreeSet<String> {
 fn a_library_reexports_no_dependency() {
     let locked = locked_crates();
     let mut found = Vec::new();
-    for krate in &libraries() {
+    for krate in &typed_libraries() {
         let mut dependencies = locked.clone();
         dependencies.extend(dependency_names(krate));
         let (files, _) = library_files(krate);
@@ -5324,6 +5448,7 @@ const PRODUCTS: &[&str] = &[
     "hivevm-nofollow",
     "hivevm-archive",
     "hivevm-release",
+    "fleet-protocol",
     "fleet-core",
     "fleet-server",
     "fleet-server-ha",

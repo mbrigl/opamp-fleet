@@ -54,11 +54,11 @@ pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 
 /// Where every member fetches the floor of each Agent type
 /// (PKG-versions-high-water-mark-floor §15).
-pub const PACKAGE_FLOORS_PATH: &str = "/v1/package-floors";
+pub const PACKAGE_FLOORS_PATH: &str = fleet_protocol::floors::PATH;
 
 /// Where a member that holds both package keys fetches the floors that carry both signatures
 /// (SEC-post-quantum-hybrid §27).
-pub const PACKAGE_FLOOR_PAIRS_PATH: &str = "/v1/package-floors/ml-dsa-65";
+pub const PACKAGE_FLOOR_PAIRS_PATH: &str = fleet_protocol::floors::PATH_ML_DSA;
 
 /// The Agent plane's OpAMP endpoint and its two member routes, guarded by admission when
 /// `cases` requires it.

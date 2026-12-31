@@ -108,6 +108,8 @@ expect 0 "a fix to hivevm-transport's src/: listed" "$r" "fix(transport): a brac
 r="$(repo release)"
 change "$r" crates/hivevm-release/src/version.rs "fix(release): a pre-release orders by its fields"
 expect 0 "a fix to hivevm-release's src/: listed" "$r" "fix(release): a pre-release orders by its fields"
+change "$r" crates/fleet-protocol/src/floors.rs "fix(protocol): a floor reads a field it does not know"
+expect 0 "a fix to fleet-protocol's src/: listed" "$r" "fix(protocol): a floor reads a field it does not know"
 
 r="$(repo ui)"
 change "$r" crates/fleet-server/static/app.js "fix(server): the page shows the version"
