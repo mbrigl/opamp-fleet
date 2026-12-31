@@ -279,7 +279,7 @@ network from `hivevm-opamp-connect`. Every end gets the one listener and connect
       literals `127.0.0.1` and `::1` alone (Q-1).
     - Without a feature, it also holds `rate`: `rate::Table`, `rate::TOKEN` and `rate::peer_key`,
       the token buckets a sender is counted in. They name the standard library alone and read no
-      clock, so the Server and a Gateway count alike and neither turns on a feature for it.
+      clock. The Server and a Gateway count alike, and neither turns on a feature for it.
     - A default build has no dependency.
     - Behind `client`, it holds:
       - `client::Backoff`, exponential from one second to a minute with equal jitter. It draws the
