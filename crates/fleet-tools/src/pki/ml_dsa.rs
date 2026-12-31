@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use fleet_core::naming;
+use fleet_protocol::naming;
 use hivevm_pki::issue::{Role, CLOCK_SKEW};
 use hivevm_pki::key::Key;
 use hivevm_pki::ml_dsa::{certificate_pem, AltName, Authority, Leaf, MlDsaKey, Subject};

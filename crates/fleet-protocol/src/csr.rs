@@ -64,6 +64,31 @@ mod tests {
     use super::*;
     use crate::bootstrap_proof::URI_PREFIX;
 
+    /// Each fixed request carries its one proof and not the other
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: CLT-modes-and-gateway-bounds
+    #[test]
+    fn each_fixed_request_carries_its_one_proof() {
+        for (pem, carries) in [
+            (
+                include_str!("../examples/renewal-request.pem"),
+                Proof::Renewal,
+            ),
+            (
+                include_str!("../examples/ml-dsa-renewal-request.pem"),
+                Proof::Renewal,
+            ),
+            (
+                include_str!("../examples/bootstrap-request.pem"),
+                Proof::Bootstrap,
+            ),
+        ] {
+            let request = der(pem.as_bytes()).expect("one request");
+            assert!(proof(&request, carries).expect("reads").is_some());
+            assert_eq!(proof(&request, carries.other()).expect("reads"), None);
+        }
+    }
+
     fn csr(uri: &str) -> String {
         let key = rcgen::KeyPair::generate().expect("key");
         let mut params = rcgen::CertificateParams::new(vec!["edge".to_string()]).expect("params");

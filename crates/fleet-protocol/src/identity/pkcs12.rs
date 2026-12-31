@@ -6,7 +6,24 @@ use std::path::Path;
 
 use zeroize::Zeroizing;
 
-use hivevm_pki::pkcs12::{pem_block, OpenError};
+use hivevm_pki::pkcs12::pem_block;
+
+/// Why a bootstrap file does not open as an identity (DEV-client-server-own-repositories §11).
+#[derive(Debug, thiserror::Error)]
+pub enum OpenError {
+    /// The MAC does not verify under the password: the password is wrong, or the file was changed.
+    #[error("the password does not open it")]
+    WrongPassword,
+    /// The file at `path` does not open, for the error that is its source.
+    #[error("{path}")]
+    Named {
+        /// The file, as the caller names it.
+        path: String,
+        /// Why it does not open.
+        #[source]
+        source: crate::pkcs12::file::OpenError,
+    },
+}
 
 use super::BootstrapIdentity;
 
@@ -16,14 +33,15 @@ use super::BootstrapIdentity;
 /// (CLT-service-accounts-sysusers-network §11).
 ///
 /// # Errors
-/// [`OpenError::WrongPassword`] when the password does not open it, and `Invalid` naming the file
-/// for everything else.
+/// [`OpenError::WrongPassword`] when the password does not open it, and [`OpenError::Named`]
+/// naming the file for everything else, with its cause as the source.
 pub fn open(path: &Path, bytes: &[u8], password: &str) -> Result<BootstrapIdentity, OpenError> {
-    let invalid = |why: String| OpenError::Invalid(format!("{}: {why}", path.display()));
     let opened = crate::pkcs12::file::open(bytes, password).map_err(|e| match e {
-        OpenError::WrongPassword => OpenError::WrongPassword,
-        OpenError::Invalid(why) => invalid(why),
-        unreadable => invalid(crate::error::pki(&unreadable)),
+        crate::pkcs12::file::OpenError::WrongPassword => OpenError::WrongPassword,
+        source => OpenError::Named {
+            path: path.display().to_string(),
+            source,
+        },
     })?;
     let mut cert_pem = pem_block("CERTIFICATE", &opened.certificate_der);
     let mut key_pem = pem_block("PRIVATE KEY", &opened.private_key_der);
@@ -43,9 +61,8 @@ mod tests {
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_fixed_bootstrap_file_opens_to_the_examples_certificate_and_its_key() {
-        let bytes = include_bytes!("../../../fleet-protocol/examples/bootstrap.p12");
-        let certificate =
-            include_str!("../../../fleet-protocol/examples/bootstrap-certificate.pem");
+        let bytes = include_bytes!("../../examples/bootstrap.p12");
+        let certificate = include_str!("../../examples/bootstrap-certificate.pem");
         let identity = open(Path::new("bootstrap.p12"), bytes, "the example's password")
             .expect("the example opens");
         assert_eq!(identity.cert_pem, certificate.as_bytes());
@@ -92,8 +109,8 @@ mod tests {
             pem_block("PRIVATE KEY", &key.serialize_der()).as_bytes()
         );
         match open(path, b"not a PKCS#12 file", "twelve chars") {
-            Err(OpenError::Invalid(why)) => assert!(why.contains("bootstrap.p12"), "{why}"),
-            other => panic!("expected Invalid, got {other:?}"),
+            Err(OpenError::Named { path, .. }) => assert_eq!(path, "bootstrap.p12"),
+            other => panic!("expected Named, got {other:?}"),
         }
     }
 }

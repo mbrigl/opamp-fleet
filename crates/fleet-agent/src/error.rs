@@ -4,8 +4,10 @@
 
 use std::error::Error;
 
+use fleet_protocol::identity::pkcs12::OpenError as IdentityOpenError;
 use fleet_protocol::package::pair::DecodeError;
 use fleet_protocol::package::KeyError;
+use fleet_protocol::pkcs12::file::{OpenError, SealError};
 
 use hivevm_opamp_connect::client::connection::ConnectionError;
 use hivevm_transport::client::ws::Connect;
@@ -27,6 +29,11 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_nofollow::PrivateDirError>()
         || error.is::<hivevm_archive::ArchiveError>()
         || error.is::<ConnectionError>()
+        || error.is::<OpenError>()
+        || error.is::<IdentityOpenError>()
+        || error
+            .downcast_ref::<SealError>()
+            .is_some_and(|SealError::Pki(pki)| fleet_core::error::pki_leaves_cause(pki))
         || error
             .downcast_ref::<KeyError>()
             .is_some_and(key_leaves_cause)
@@ -58,10 +65,11 @@ mod tests {
     fn a_bootstrap_file_it_cannot_open_is_refused_in_the_words_of_today() {
         let path = std::path::Path::new("bootstrap.p12");
         let example = include_bytes!("../../fleet-protocol/examples/bootstrap.p12");
-        let legacy = include_bytes!("../../fleet-core/tests/data/openssl-3-legacy-bootstrap.p12");
+        let legacy = include_bytes!("../../fleet-protocol/examples/bootstrap-openssl-3-legacy.p12");
         let large = vec![0u8; 64 * 1024 + 1];
         let refused = |bytes: &[u8], password: &str| {
-            let e = fleet_core::identity::pkcs12::open(path, bytes, password).expect_err("refused");
+            let e =
+                fleet_protocol::identity::pkcs12::open(path, bytes, password).expect_err("refused");
             with_causes(&e)
         };
         assert_eq!(

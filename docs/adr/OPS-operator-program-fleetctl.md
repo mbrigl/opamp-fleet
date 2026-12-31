@@ -200,9 +200,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - The `pki` commands use `rcgen` with the features
      [SEC-enrolment-bootstrap-or-token §24](SEC-enrolment-bootstrap-or-token.md)
      states for issuance, and `time`.
-   - `p12-extract` also reads through `fleet_core::identity::pkcs12::open`, the reader the
-     Client's install uses. That reader reads through `fleet_core::pkcs12::file` and the codec of
-     `hivevm-pki` on `p12-keystore`
+   - `p12-extract` also reads through `fleet_protocol::identity::pkcs12::open`, the reader the
+     Client's install uses. That reader reads through `fleet_protocol::pkcs12::file` and the codec
+     of `hivevm-pki` on `p12-keystore`
      ([SEC-enrolment-bootstrap-or-token](SEC-enrolment-bootstrap-or-token.md)).
    - `pki token-init` and `pki bootstrap-ca --pkcs11-module` reach a PKCS#11 token through
      `cryptoki`. The Server uses the same wrapper for the same token
@@ -473,7 +473,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 
 24. **`p12-extract` reads what the Client's install reads.**
     - `opamp-fleetctl pki p12-extract <file> --out <dir>` opens `<file>` with
-      `fleet_core::identity::pkcs12::open`, the reader the Client's install uses.
+      `fleet_protocol::identity::pkcs12::open`, the reader the Client's install uses.
     - It therefore takes exactly the bootstrap PKCS#12 files that two clauses describe:
       - [SEC-enrolment-bootstrap-or-token §4](SEC-enrolment-bootstrap-or-token.md),
         by the file's form;
@@ -1068,7 +1068,7 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   given a release that also holds `opamp-fleetctl_1.2.3_linux_amd64.tar.gz`. It plans only the
   `supervisor_` archives (clause 4).
 - `p12_extract_writes_the_certificate_and_its_key_the_key_owner_only`: a `bootstrap.p12` made by
-  `fleet_core::pkcs12::file::seal` extracts to a `bootstrap.pem` and a `bootstrap-key.pem` whose
+  `fleet_protocol::pkcs12::file::seal` extracts to a `bootstrap.pem` and a `bootstrap-key.pem` whose
   key matches the certificate. The key is `0600` on Unix (clauses 24 and 26).
 - `p12_extract_refuses_what_does_not_open_and_writes_nothing`: a wrong password, a file that is no
   bootstrap PKCS#12 file, and a file over the size bound are refused. Nothing is written

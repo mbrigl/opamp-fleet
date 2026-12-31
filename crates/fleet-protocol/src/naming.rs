@@ -25,22 +25,33 @@ pub fn leaf_common_name(ca_common_name: &str) -> String {
     format!("{stem} Certificate")
 }
 
+/// Why a name is refused (DEV-client-server-own-repositories §11): each carries the value.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NameError {
+    /// A product outside its grammar.
+    #[error(
+        "{0:?}: letters, digits, space, '.' and '-', 1 to {MAX_PRODUCT} characters, no leading or \
+         trailing space"
+    )]
+    Product(String),
+    /// An organization or organizational unit outside its grammar.
+    #[error("{0:?}: 1 to {MAX_ORGANIZATION} characters without control characters")]
+    Organization(String),
+}
+
 /// A product name (OPS-operator-program-fleetctl §17): letters, digits, space, `.` and `-`, 1 to
 /// [`MAX_PRODUCT`] characters, no leading or trailing space.
 ///
 /// # Errors
 /// Returns what is wrong with it.
-pub fn check_product(product: &str) -> Result<(), String> {
+pub fn check_product(product: &str) -> Result<(), NameError> {
     let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '-');
     if product.is_empty()
         || product.len() > MAX_PRODUCT
         || product.trim() != product
         || !product.chars().all(allowed)
     {
-        return Err(format!(
-            "{product:?}: letters, digits, space, '.' and '-', 1 to {MAX_PRODUCT} characters, no \
-             leading or trailing space"
-        ));
+        return Err(NameError::Product(product.to_string()));
     }
     Ok(())
 }
@@ -50,12 +61,10 @@ pub fn check_product(product: &str) -> Result<(), String> {
 ///
 /// # Errors
 /// Returns what is wrong with it.
-pub fn check_organization(value: &str) -> Result<(), String> {
+pub fn check_organization(value: &str) -> Result<(), NameError> {
     let length = value.chars().count();
     if length == 0 || length > MAX_ORGANIZATION || value.chars().any(char::is_control) {
-        return Err(format!(
-            "{value:?}: 1 to {MAX_ORGANIZATION} characters without control characters"
-        ));
+        return Err(NameError::Organization(value.to_string()));
     }
     Ok(())
 }
@@ -73,7 +82,7 @@ mod tests {
             leaf_common_name(include_str!(
                 "../../fleet-protocol/examples/ca-common-name.txt"
             )),
-            include_str!("../../fleet-protocol/examples/leaf-common-name.txt")
+            include_str!("../examples/leaf-common-name.txt")
         );
     }
 

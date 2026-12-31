@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate, enrolment and `/api/v1/enrolment-tokens` routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates and the life a classical or an ML-DSA-65 client certificate takes in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue, its requesters and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, the enrolment tokens in `crates/fleet-server/src/trust/enrolment_token.rs`, the filesystem and PostgreSQL adapters of the queue and the tokens under `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/` and their tables in the schema, the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section and `[client_ca] validity_days` of `server.toml` and their checks in `crates/fleet-server/src/trust/sections.rs`, `config/server.toml`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-core/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate or an enrolment token, approve an enrolment, install a Client or enrol a host, or that names the life of a client certificate or the upgrade step that lowers it
+- **Applies to:** the bootstrap-certificate, enrolment and `/api/v1/enrolment-tokens` routes of the Operator plane in `crates/fleet-server/src/operator_plane/api/enrolment.rs` and `crates/fleet-server/src/operator_plane/operator_cases.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/trust/bootstrap.rs`, the signing of host certificates and the life a classical or an ML-DSA-65 client certificate takes in `crates/fleet-server/src/trust/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue, its requesters and the rejected keys in `crates/fleet-server/src/trust/enrolment.rs`, the enrolment tokens in `crates/fleet-server/src/trust/enrolment_token.rs`, the filesystem and PostgreSQL adapters of the queue and the tokens under `crates/fleet-server/src/stores/fs/` and `crates/fleet-server-ha/src/stores/postgres/` and their tables in the schema, the enrolment listener and its admission in `crates/fleet-server/src/agent_plane/transport.rs` and the queue's answer in `crates/fleet-server/src/agent_plane/agent_cases.rs`, the `[enrolment]` section and `[client_ca] validity_days` of `server.toml` and their checks in `crates/fleet-server/src/trust/sections.rs`, `config/server.toml`, the password rule in `crates/fleet-protocol/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-protocol/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-core/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config/mod.rs`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config/init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate or an enrolment token, approve an enrolment, install a Client or enrol a host, or that names the life of a client certificate or the upgrade step that lowers it
 
 ## Context
 
@@ -1032,12 +1032,12 @@ Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token`:
   `a_pkcs12_file_is_kept_owner_only_and_removed_with_its_entry`;
   `crates/fleet-server/tests/mutual_tls.rs`
   `a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_revoked`;
-  `crates/fleet-core/src/pkcs12/file.rs`
+  `crates/fleet-protocol/src/pkcs12/file.rs`
   `a_sealed_file_opens_under_its_password_to_exactly_the_certificate_and_its_key` and
   `a_sealed_file_is_pbes2_with_aes_256_and_a_sha_256_mac`.
 - `check_password` takes 8 and 128 characters. It answers 7 and 129 characters and a control
   character with its `400` text. The Server's issuing route answers `400` for a password of 7
-  characters and issues one of 8 (clause 5): `crates/fleet-core/src/pkcs12.rs`
+  characters and issues one of 8 (clause 5): `crates/fleet-protocol/src/pkcs12.rs`
   `a_password_is_eight_to_128_characters_without_control_characters`;
   `crates/fleet-server/src/trust/bootstrap.rs`
   `a_password_of_eight_characters_issues_a_file_and_one_of_seven_nothing`;
@@ -1100,9 +1100,9 @@ Tests that carry `Verifies: SEC-enrolment-bootstrap-or-token`:
   `a_bootstrap_p12_is_found_alone_and_never_beside_the_pair`.
 - The Client refuses a file over 64 KiB before reading it, a wrong password, a PBES1 file, and a
   file with no key or a key without its certificate (clause 26):
-  `crates/fleet-core/src/pkcs12/file.rs`
+  `crates/fleet-protocol/src/pkcs12/file.rs`
   `a_file_is_refused_when_large_without_a_mac_or_not_one_key_with_its_certificate`;
-  `crates/fleet-core/tests/pkcs12_openssl.rs`
+  `crates/fleet-protocol/tests/pkcs12_openssl.rs`
   `a_file_openssl_3_writes_by_default_opens_and_a_legacy_one_is_refused`.
 - A non-interactive install with `bootstrap.p12` and `--bootstrap-password-file` enrols. Without
   the flag, or with the flag and no file, it fails before writing anything (clause 29):
@@ -1192,7 +1192,8 @@ Further tests carry `Verifies: SEC-enrolment-bootstrap-or-token`:
 - [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
   `the_ui_and_the_enrolment_api_share_their_names` and
   `the_ui_asks_for_a_bootstrap_password_of_8_to_128_characters`.
-- [`crates/fleet-core/src/identity/pkcs12.rs`](../../crates/fleet-core/src/identity/pkcs12.rs):
+-
+  [`crates/fleet-protocol/src/identity/pkcs12.rs`](../../crates/fleet-protocol/src/identity/pkcs12.rs):
   `a_bootstrap_file_opens_under_its_password_alone`.
 - [`crates/fleet-core/src/password.rs`](../../crates/fleet-core/src/password.rs):
   `a_password_file_gives_its_first_line_and_refuses_the_rest`.

@@ -310,7 +310,7 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
         return Ok(None);
     }
     let read = |name: &str| {
-        dir.read(name, fleet_core::pkcs12::MAX_FILE_BYTES)
+        dir.read(name, fleet_protocol::pkcs12::MAX_FILE_BYTES)
             .map(|mut bytes| std::mem::take(&mut *bytes))
     };
     let cert = match read(crate::connection::tls::LEFT_CERT_FILE) {
@@ -329,7 +329,7 @@ pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>,
     let key = read(crate::connection::tls::LEFT_KEY_FILE)
         .map_err(|e| format!("cannot read {}: {e}", key_path.display()))?;
     Ok(Some(
-        fleet_core::identity::BootstrapIdentity {
+        fleet_protocol::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(
                 &state_dir.join(crate::connection::tls::LEFT_CERT_FILE),
                 cert,
@@ -581,7 +581,7 @@ fn read_once(
         })?;
     }
     config.bootstrap_identity = Some(match bootstrap {
-        Bootstrap::Pair { cert, key } => fleet_core::identity::BootstrapIdentity {
+        Bootstrap::Pair { cert, key } => fleet_protocol::identity::BootstrapIdentity {
             cert_pem: crate::connection::tls::certificates_in(cert, read(cert)?.to_vec())?,
             key_pem: crate::connection::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
         }
@@ -1212,7 +1212,7 @@ mod tests {
             .expect("params")
             .self_signed(&key)
             .expect("cert");
-        let file = fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), PASSWORD)
+        let file = fleet_protocol::pkcs12::file::seal(cert.der(), &key.serialize_der(), PASSWORD)
             .expect("sealed");
         std::fs::write(dir.join(crate::config::init::BOOTSTRAP_P12_FILE), file).expect("p12");
         let password_file = dir.join("bootstrap.pass");
@@ -1397,7 +1397,7 @@ mod tests {
         let (cert, key) = pair();
         let mut padded = cert.into_bytes();
         padded.resize(
-            usize::try_from(fleet_core::pkcs12::MAX_FILE_BYTES).expect("bound") + 1,
+            usize::try_from(fleet_protocol::pkcs12::MAX_FILE_BYTES).expect("bound") + 1,
             b'\n',
         );
         std::fs::write(

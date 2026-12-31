@@ -1997,8 +1997,8 @@ async fn the_ui_asks_for_a_bootstrap_password_of_8_to_128_characters() {
     assert!(
         field.contains(&format!(
             "minlength=\"{}\" maxlength=\"{}\"",
-            fleet_core::pkcs12::MIN_PASSWORD_CHARS,
-            fleet_core::pkcs12::MAX_PASSWORD_CHARS
+            fleet_protocol::pkcs12::MIN_PASSWORD_CHARS,
+            fleet_protocol::pkcs12::MAX_PASSWORD_CHARS
         )),
         "{field}"
     );

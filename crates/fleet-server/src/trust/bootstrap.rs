@@ -546,7 +546,8 @@ impl BootstrapCertificates {
                     .to_string(),
             ));
         };
-        fleet_core::pkcs12::check_password(password).map_err(IssueError::Invalid)?;
+        fleet_protocol::pkcs12::check_password(password)
+            .map_err(|e| IssueError::Invalid(e.to_string()))?;
         self.room()?;
         let now = self.clock.now_ms();
         if signer.ca_not_after_ms() <= now {
@@ -781,7 +782,7 @@ mod tests {
     }
     impl BootstrapSigner for EchoSigner {
         fn leaf_common_name(&self) -> String {
-            fleet_core::naming::leaf_common_name("Acme Bootstrap CA")
+            fleet_protocol::naming::leaf_common_name("Acme Bootstrap CA")
         }
         fn ca_not_after_ms(&self) -> u64 {
             self.ca_end_ms

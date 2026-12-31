@@ -566,7 +566,10 @@ pub(super) async fn download_bootstrap_p12(
             (header::CONTENT_TYPE, "application/x-pkcs12".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{}\"", fleet_core::pkcs12::FILE_NAME),
+                format!(
+                    "attachment; filename=\"{}\"",
+                    fleet_protocol::pkcs12::FILE_NAME
+                ),
             ),
             (header::CACHE_CONTROL, "no-store".to_string()),
         ],

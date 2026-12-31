@@ -29,8 +29,10 @@ zeroize.workspace = true
 # ML-DSA code only when a binary turns on its `post-quantum` (SEC-post-quantum-hybrid §1, §3);
 # this crate declares no feature of its own.
 # A certificate signing request's requested URIs, read by the one strict decode both ends share
-# (DEV-client-server-own-repositories §8): the proofs a request carries.
-hivevm-pki.workspace = true
+# (DEV-client-server-own-repositories §8): the proofs a request carries. With `pkcs12`, its codec
+# seals and opens the bootstrap certificate's PKCS#12 file under this crate's rules
+# (SEC-enrolment-bootstrap-or-token).
+hivevm-pki = { workspace = true, features = ["pkcs12"] }
 # The host a certificate names, read from its SAN URIs (`host::read`).
 x509-parser.workspace = true
 # The host a certificate that names none is taken for: the SHA-256 of its issuer and serial.
@@ -46,3 +48,10 @@ hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # with `ml-dsa`, whose signing needs the system's randomness (SEC-post-quantum-hybrid §16).
 ring.workspace = true
 ml-dsa = { workspace = true, features = ["getrandom"] }
+# The tests read a proof of a fixed request from its base64url (CLT-modes-and-gateway-bounds §18).
+base64.workspace = true
+# The tests of the bootstrap file build files of other shapes with `p12-keystore` and read their
+# structure with `pkcs12` and `der`.
+p12-keystore.workspace = true
+pkcs12.workspace = true
+der.workspace = true

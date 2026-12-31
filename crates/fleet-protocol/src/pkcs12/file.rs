@@ -5,9 +5,51 @@
 //! before
 //! anything is decrypted.
 
-use hivevm_pki::pkcs12::{Identity, OpenError};
+use hivevm_pki::pkcs12::Identity;
 
 use super::{ALIAS, ITERATIONS, MAX_FILE_BYTES};
+
+/// Why a bootstrap file is not sealed (DEV-client-server-own-repositories §11).
+#[derive(Debug, thiserror::Error)]
+pub enum SealError {
+    /// `hivevm-pki` cannot read the certificate or the key, or cannot write the file.
+    #[error(transparent)]
+    Pki(#[from] hivevm_pki::Error),
+}
+
+/// Why a bootstrap file does not open (DEV-client-server-own-repositories §11): the kinds of
+/// `hivevm-pki`'s codec.
+#[derive(Debug, thiserror::Error)]
+pub enum OpenError {
+    /// The MAC does not verify under the password: the password is wrong, or the file was changed.
+    #[error("the password does not open it")]
+    WrongPassword,
+    /// The file, or its private key, does not parse. `what` says which; the parser's error is the
+    /// [`source`](std::error::Error::source).
+    #[error("{what}")]
+    Unreadable {
+        /// What does not parse.
+        what: &'static str,
+        /// The parser's error.
+        #[source]
+        error: Box<dyn std::error::Error + Send + Sync>,
+    },
+    /// Anything else — too large, no MAC, an unsupported scheme, not one key with its certificate.
+    /// It carries what is wrong, which the message is.
+    #[error("{0}")]
+    Invalid(String),
+}
+
+impl From<hivevm_pki::pkcs12::OpenError> for OpenError {
+    fn from(error: hivevm_pki::pkcs12::OpenError) -> Self {
+        use hivevm_pki::pkcs12::OpenError as Pki;
+        match error {
+            Pki::WrongPassword => OpenError::WrongPassword,
+            Pki::Unreadable { what, error } => OpenError::Unreadable { what, error },
+            Pki::Invalid(why) => OpenError::Invalid(why),
+        }
+    }
+}
 
 /// The bootstrap file of a certificate and its key, both DER — the key PKCS#8 — under `password`,
 /// at [`ITERATIONS`].
@@ -18,15 +60,14 @@ pub fn seal(
     certificate_der: &[u8],
     private_key_der: &[u8],
     password: &str,
-) -> Result<Vec<u8>, String> {
-    hivevm_pki::pkcs12::seal(
+) -> Result<Vec<u8>, SealError> {
+    Ok(hivevm_pki::pkcs12::seal(
         certificate_der,
         private_key_der,
         ALIAS,
         password,
         ITERATIONS,
-    )
-    .map_err(|e| crate::error::pki(&e))
+    )?)
 }
 
 /// The certificate and key in the bootstrap file `bytes`, under `password`
@@ -37,7 +78,7 @@ pub fn seal(
 /// [`OpenError::WrongPassword`] when the MAC fails, and [`OpenError::Invalid`] for everything else
 /// the codec refuses.
 pub fn open(bytes: &[u8], password: &str) -> Result<Identity, OpenError> {
-    hivevm_pki::pkcs12::open(bytes, password, MAX_FILE_BYTES)
+    Ok(hivevm_pki::pkcs12::open(bytes, password, MAX_FILE_BYTES)?)
 }
 
 #[cfg(test)]

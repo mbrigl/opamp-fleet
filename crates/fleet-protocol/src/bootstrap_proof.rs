@@ -23,6 +23,57 @@ pub fn statement(new_key_sha256: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// The DER of the one certificate in the PEM `pem`.
+    fn der_of(pem: &str) -> Vec<u8> {
+        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+            .expect("one PEM block")
+            .1
+            .contents
+    }
+
+    /// The proof of the fixed request `pem`, decoded: the certificate it rests on and the
+    /// signature over the new key, which this checks against `statement`.
+    fn the_proof_of(
+        pem: &str,
+        kind: crate::csr::Proof,
+        statement: fn(&[u8]) -> Vec<u8>,
+    ) -> Vec<u8> {
+        use base64::Engine as _;
+        use sha2::Digest as _;
+        use x509_parser::prelude::FromDer as _;
+        let request = hivevm_pki::csr::der(pem.as_bytes()).expect("one request");
+        let encoded = crate::csr::proof(&request, kind)
+            .expect("reads")
+            .expect("a proof");
+        let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .expect("base64url");
+        let (certificate, signature) = decode(&content).expect("decodes");
+        let (_, csr) =
+            x509_parser::certification_request::X509CertificationRequest::from_der(&request)
+                .expect("parses");
+        let new_key = sha2::Sha256::digest(csr.certification_request_info.subject_pki.raw);
+        let parsed = hivevm_pki::read::certificate(certificate).expect("a certificate");
+        hivevm_pki::read::verify(parsed.public_key(), &statement(&new_key), signature)
+            .expect("the proof's signature verifies");
+        certificate.to_vec()
+    }
+
+    /// The fixed enrolment request rests on the fixed hostless certificate, and its key signed the
+    /// request's new key under the bootstrap statement (DEV-client-server-own-repositories §16).
+    /// Verifies: CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_enrolment_request_proves_its_bootstrap_certificate() {
+        assert_eq!(
+            the_proof_of(
+                include_str!("../examples/bootstrap-request.pem"),
+                crate::csr::Proof::Bootstrap,
+                statement
+            ),
+            der_of(include_str!("../examples/hostless-certificate.pem"))
+        );
+    }
+
     /// Verifies: CLT-modes-and-gateway-bounds, SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {

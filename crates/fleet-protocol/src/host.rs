@@ -36,6 +36,28 @@ pub fn derived(issuer: &str, serial: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The DER of the one certificate in the PEM `pem`.
+    fn der_of(pem: &str) -> Vec<u8> {
+        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+            .expect("one PEM block")
+            .1
+            .contents
+    }
+
+    /// The fixed hostless certificate is taken for the example's derived host
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
+    #[test]
+    fn the_fixed_hostless_certificate_is_taken_for_the_examples_host() {
+        let der = der_of(include_str!("../examples/hostless-certificate.pem"));
+        let certificate = hivevm_pki::read::certificate(&der).expect("parses");
+        let (issuer, serial) = hivevm_pki::read::id(&certificate);
+        assert_eq!(
+            derived(&issuer, &serial),
+            include_str!("../examples/derived-host.txt")
+        );
+    }
+
     /// The same issuer and serial derive the same host, and either one changed derives another.
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]

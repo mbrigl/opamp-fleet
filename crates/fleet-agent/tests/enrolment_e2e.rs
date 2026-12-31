@@ -412,7 +412,8 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
     let p12 = p12_dir.join("bootstrap.p12");
     std::fs::write(
         &p12,
-        fleet_core::pkcs12::file::seal(&cert_der, &key.serialize_der(), PASSWORD).expect("seal"),
+        fleet_protocol::pkcs12::file::seal(&cert_der, &key.serialize_der(), PASSWORD)
+            .expect("seal"),
     )
     .expect("write");
     // The key leaves the file: the PEM files a pair would use are gone.

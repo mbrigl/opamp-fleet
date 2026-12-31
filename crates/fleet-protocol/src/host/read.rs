@@ -26,6 +26,30 @@ mod tests {
 
     use super::*;
 
+    /// The DER of the one certificate in the PEM `pem`.
+    fn der_of(pem: &str) -> Vec<u8> {
+        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+            .expect("one PEM block")
+            .1
+            .contents
+    }
+
+    /// The fixed certificate names its host, and the fixed hostless one names none
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: CLT-modes-and-gateway-bounds
+    #[test]
+    fn the_fixed_certificate_names_the_examples_host() {
+        let der = der_of(include_str!("../../examples/host-certificate.pem"));
+        let (_, certificate) = x509_parser::parse_x509_certificate(&der).expect("parses");
+        assert_eq!(
+            host(&certificate).as_deref(),
+            Some(include_str!("../../examples/host.txt"))
+        );
+        let der = der_of(include_str!("../../examples/hostless-certificate.pem"));
+        let (_, certificate) = x509_parser::parse_x509_certificate(&der).expect("parses");
+        assert_eq!(host(&certificate), None);
+    }
+
     /// The host is the first SAN URI with the prefix; the id is the issuer's hash and the serial
     /// without leading zeros.
     /// Verifies: SEC-enrolment-bootstrap-or-token

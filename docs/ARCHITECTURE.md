@@ -334,7 +334,12 @@ Fourteen crates in one workspace
   its own ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)); a key it refuses is an
   error of its own, which each program prints with its causes. It holds the project's own
   `supervisor.*` attribute keys, which a Client states and the Server reads, and the Client's
-  Agent type (`attributes`). The Client states its Agent type and the prefix `supervisor.` itself,
+  Agent type (`attributes`). It holds the bootstrap certificate's PKCS#12 file, whose password
+  rule is core (`pkcs12`) and whose sealing and opening through `hivevm-pki`'s `pkcs12` is the
+  adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token), a bootstrap identity as PEM
+  (`identity`), opened from such a file by the adapter `identity::pkcs12`, which the Client's
+  install and the operator tool call, and what a certificate is called (`naming`), which the Server
+  and the operator tool check. The Client states its Agent type and the prefix `supervisor.` itself,
   held to these by a Client test, and the Server fills the Agent type and the attribute by which an
   Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
   fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
@@ -346,21 +351,16 @@ Fourteen crates in one workspace
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version this build reports (`version`), when a certificate counts as ending, with its end read
   and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the
-  running Server, what a certificate is called (`naming`), the token buckets the Server and a
+  running Server, the token buckets the Server and a
   Gateway count a sender in (`rate`), the hash and the genesis of the Server's and the Client's
   audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
   verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
   `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
   operator tool each calls with the libraries' error types it knows, the reading of a password
-  file by a reader the program hands in (`password`), a bootstrap identity as PEM
-  (`identity`), opened from a PKCS#12 file by the adapter `identity::pkcs12`, and what both say
-  of an archive they cannot open (`archive`) — the last three shared by the Client and the
-  operator tool alone —
-  the first certificate of a CA file is read by `hivevm_tls::first_certificate` — and the
-  bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing through
-  `hivevm-pki`'s `pkcs12` is the adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token)
-  — and,
+  file by a reader the program hands in (`password`) and what both say of an archive they cannot
+  open (`archive`) — the last two shared by the Client and the operator tool alone; the first
+  certificate of a CA file is read by `hivevm_tls::first_certificate` — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
@@ -405,8 +405,9 @@ Fourteen crates in one workspace
   `hivevm-opamp-connect`. The crate
   depends on neither end: what it shares with the Client — the packers and the unpackers it reads
   each `.7z` back with, and the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`) —
-  it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) and
-  the reading of a password file (`password::read_password_file`) from `fleet-core`, and the
+  it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) from
+  `fleet-protocol`, the reading of a password file (`password::read_password_file`) from
+  `fleet-core`, and the
   reads of an administrator's file (`read_privileged` with `Named`) and its private directories
   from `hivevm-nofollow`.
 
