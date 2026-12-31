@@ -23,12 +23,17 @@ pub fn statement(new_key_sha256: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// The DER of the one certificate in the PEM `pem`.
+    /// The DER of the one certificate in the PEM `pem`: the base64 between its armour lines,
+    /// decoded here, so no PEM reader but `hivevm-pki`'s reads a request in this crate.
     fn der_of(pem: &str) -> Vec<u8> {
-        x509_parser::pem::parse_x509_pem(pem.as_bytes())
+        use base64::Engine as _;
+        let body: String = pem
+            .lines()
+            .filter(|line| !line.starts_with("-----"))
+            .collect();
+        base64::engine::general_purpose::STANDARD
+            .decode(body)
             .expect("one PEM block")
-            .1
-            .contents
     }
 
     /// The proof of the fixed request `pem`, decoded: the certificate it rests on and the

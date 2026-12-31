@@ -48,7 +48,8 @@ hivevm-pki = { workspace = true, features = ["issue", "post-quantum"] }
 # with `ml-dsa`, whose signing needs the system's randomness (SEC-post-quantum-hybrid §16).
 ring.workspace = true
 ml-dsa = { workspace = true, features = ["getrandom"] }
-# The tests read a proof of a fixed request from its base64url (CLT-modes-and-gateway-bounds §18).
+# The tests read a proof of a fixed request from its base64url (CLT-modes-and-gateway-bounds §18),
+# and a fixed certificate's DER from its PEM.
 base64.workspace = true
 # The tests of the bootstrap file build files of other shapes with `p12-keystore` and read their
 # structure with `pkcs12` and `der`.
