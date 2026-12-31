@@ -964,9 +964,9 @@ name = "fleet-core"
 version = "0.8.18"
 dependencies = [
  "cryptoki",
- "git2",
  "hex",
  "hivevm-pki",
+ "hivevm-release",
  "rcgen",
  "serde",
  "sha2",
@@ -1399,6 +1399,7 @@ dependencies = [
 name = "hivevm-release"
 version = "0.8.18"
 dependencies = [
+ "git2",
  "thiserror 2.0.24",
 ]
 

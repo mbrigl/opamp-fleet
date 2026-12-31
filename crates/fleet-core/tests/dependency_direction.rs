@@ -206,6 +206,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("version", Core),
             // The spellings of an operating system and an architecture.
             ("platform", Core),
+            // The stamp of a build, behind `build`: reads the repository through git2 and the
+            // override from the environment.
+            ("build", Adapter),
         ],
     ),
     (
@@ -2111,6 +2114,139 @@ fn the_testing_rule_finds_what_turns_the_feature_on_in_a_program() {
             "m: the feature default turns on testing",
         ]
     );
+}
+
+/// What breaks the stamp's containment in the manifest at `path` of the crate `krate`: a table but
+/// `[build-dependencies]` that turns on `build` of `hivevm-release`, at the top, for a target or in
+/// the workspace's entry a member inherits, a feature that turns it on, and a crate but
+/// `hivevm-release` that names `git2` in any table (OPS-each-program-stamps-its-version §4). The
+/// workspace's own entry of `git2` is the one a member inherits, and stands.
+fn breaks_the_stamp(path: &str, krate: &str, manifest: &toml::Table) -> Vec<String> {
+    let names = |name: &str, entry: &toml::Value, crate_name: &str| {
+        name == crate_name || entry.get("package").and_then(toml::Value::as_str) == Some(crate_name)
+    };
+    let turns_build_on = |entry: &toml::Value| {
+        entry
+            .get("features")
+            .and_then(toml::Value::as_array)
+            .is_some_and(|on| on.iter().any(|f| f.as_str() == Some("build")))
+    };
+    let mut tables = vec![(String::new(), manifest)];
+    if let Some(workspace) = manifest.get("workspace").and_then(toml::Value::as_table) {
+        tables.push(("workspace.".to_owned(), workspace));
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    // The keys hivevm-release is named under, a rename included, which a feature names it by.
+    let mut keys = vec!["hivevm-release".to_owned()];
+    for (prefix, table) in tables {
+        for kind in [
+            "dependencies",
+            "dev-dependencies",
+            "dev_dependencies",
+            "build-dependencies",
+            "build_dependencies",
+        ] {
+            let build = kind.starts_with("build");
+            for (name, entry) in table
+                .get(kind)
+                .and_then(toml::Value::as_table)
+                .into_iter()
+                .flatten()
+            {
+                if names(name, entry, "hivevm-release") {
+                    keys.push(name.clone());
+                }
+                if !build && names(name, entry, "hivevm-release") && turns_build_on(entry) {
+                    found.push(format!(
+                        "{path}: [{prefix}{kind}] {name} turns on build of hivevm-release"
+                    ));
+                }
+                if prefix != "workspace." && krate != "hivevm-release" && names(name, entry, "git2")
+                {
+                    found.push(format!("{path}: [{prefix}{kind}] names git2"));
+                }
+            }
+        }
+    }
+    let features = manifest.get("features").and_then(toml::Value::as_table);
+    for (feature, named) in features.into_iter().flatten() {
+        for name in named.as_array().into_iter().flatten() {
+            let name = name.as_str().unwrap_or_default();
+            let key = name
+                .strip_suffix("/build")
+                .map(|key| key.strip_suffix('?').unwrap_or(key));
+            if krate != "hivevm-release" && key.is_some_and(|key| keys.iter().any(|k| k == key)) {
+                found.push(format!("{path}: the feature {feature} turns on {name}"));
+            }
+        }
+    }
+    found
+}
+
+/// The reader of the repository stays in build scripts: `build` of `hivevm-release` is turned on
+/// only under `[build-dependencies]`, and no crate but `hivevm-release` names `git2`, so `git2`
+/// reaches no shipped binary (OPS-each-program-stamps-its-version §4,
+/// DEV-client-server-own-repositories §9).
+/// Verifies: OPS-each-program-stamps-its-version, DEV-client-server-own-repositories
+#[test]
+fn the_stamp_reaches_only_build_scripts() {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    let mut found = breaks_the_stamp("Cargo.toml", "", &root);
+    let mut members = workspace_packages();
+    members.insert("../fuzz".to_owned());
+    for member in members {
+        let path = format!("crates/{member}/Cargo.toml");
+        let manifest = read_manifest(crates_dir().join("..").join(&path));
+        found.extend(breaks_the_stamp(&path, &member, &manifest));
+    }
+    assert!(
+        found.is_empty(),
+        "the stamp reaches a program (OPS-each-program-stamps-its-version §4): {found:#?}"
+    );
+}
+
+/// The rule the test above stands on finds `build` turned on in a normal and a development
+/// dependency, for a target, under a rename, in the workspace's entry and by a feature, and `git2`
+/// named by a crate in any table, and lets a build dependency turn `build` on and
+/// `hivevm-release` and the workspace's entry name `git2`.
+#[test]
+fn the_stamp_rule_finds_build_outside_build_dependencies_and_git2_elsewhere() {
+    let manifest: toml::Table = "[features]\nall = [\"hivevm-release/build\"]\n\
+         renamed = [\"r?/build\"]\nother = [\"hivevm-release-extra/build\"]\n\
+         [dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
+         [dev-dependencies]\nr = { package = \"hivevm-release\", path = \"x\", features = [\"build\"] }\n\
+         [build-dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
+         git2 = \"0.22\"\n\
+         [target.'cfg(unix)'.dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
+         [workspace.dependencies]\nhivevm-release = { path = \"x\", features = [\"build\"] }\n\
+         git2 = \"0.22\"\n"
+        .parse()
+        .expect("the manifest parses");
+    let mut found = breaks_the_stamp("m", "fleet-x", &manifest);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "m: [build-dependencies] names git2",
+            "m: [dependencies] hivevm-release turns on build of hivevm-release",
+            "m: [dev-dependencies] r turns on build of hivevm-release",
+            "m: [target.cfg(unix).dependencies] hivevm-release turns on build of hivevm-release",
+            "m: [workspace.dependencies] hivevm-release turns on build of hivevm-release",
+            "m: the feature all turns on hivevm-release/build",
+            "m: the feature renamed turns on r?/build",
+        ]
+    );
+    let own: toml::Table = "[features]\nbuild = [\"dep:git2\"]\n[dependencies]\ngit2 = { version = \"0.22\", optional = true }\n"
+        .parse()
+        .expect("the manifest parses");
+    assert!(breaks_the_stamp("m", "hivevm-release", &own).is_empty());
 }
 
 /// The edge rule finds a workspace crate in each dependency table, under a rename too, and lets a

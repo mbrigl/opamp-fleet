@@ -13,8 +13,28 @@ keywords = ["version", "semver", "release", "platform"]
 categories = ["parser-implementations"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
+# Behind `build`, what a program's build script stamps its version with. Only a
+# `[build-dependencies]` table turns it on, so `git2` reaches no shipped binary
+# (OPS-each-program-stamps-its-version §4, DEV-client-server-own-repositories §9).
+[features]
+build = ["dep:git2"]
+
 # No dependency but the derive of its errors: the grammar and the table are text alone
 # (DEV-client-server-own-repositories §4).
 [dependencies]
-# The error of a platform token (DEV-client-server-own-repositories §11).
+# The errors of a platform token and of a stamp (DEV-client-server-own-repositories §11).
 thiserror.workspace = true
+# The repository a stamp reads, without a `git` binary (OPS-each-program-stamps-its-version §4).
+git2 = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The repositories the tests of the stamp make.
+tempfile = "3"
+
+# docs.rs shows every part, each marked with the feature it needs.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
