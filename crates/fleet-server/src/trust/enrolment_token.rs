@@ -19,9 +19,6 @@ use crate::domain::time::Clock;
 use crate::trust::bootstrap::Subject;
 use crate::trust::revocation::SubjectValues;
 
-/// What every token starts with: its format's name and version.
-pub const PREFIX: &str = "ofe1";
-
 /// The random bytes of a token's id.
 pub const ID_BYTES: usize = 12;
 
@@ -303,7 +300,7 @@ impl EnrolmentTokens {
         self.store.insert(&token).map_err(IssueError::Failed)?;
         let secret = Zeroizing::new(encode(secret.as_ref()));
         Ok(Issued {
-            token: Zeroizing::new(format!("{PREFIX}.{id}.{}", secret.as_str())),
+            token: fleet_protocol::enrolment_token::write(&id, secret.as_str()),
             id,
             subject: values,
             not_after_ms: token.not_after_ms,
@@ -450,12 +447,7 @@ fn bearer(value: &[u8]) -> Option<(String, Zeroizing<Vec<u8>>)> {
     if !scheme.eq_ignore_ascii_case("Bearer") {
         return None;
     }
-    let mut parts = token.trim_matches(' ').split('.');
-    let (Some(PREFIX), Some(id), Some(secret), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return None;
-    };
+    let (id, secret) = fleet_protocol::enrolment_token::parts(token.trim_matches(' '))?;
     let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     if engine.decode(id).ok()?.len() != ID_BYTES {
         return None;
@@ -517,6 +509,7 @@ pub fn contract(open: &dyn Fn() -> Box<dyn EnrolmentTokenStore>) {
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod tests {
     use super::*;
+    use fleet_protocol::enrolment_token::PREFIX;
 
     /// A token `id` issued at `issued_ms`, ending 1 000 000 ms later, filing at most `max_hosts`.
     pub fn token(id: &str, issued_ms: u64, max_hosts: u32) -> Token {
@@ -598,6 +591,17 @@ pub mod tests {
 
     fn authorization(token: &str) -> Vec<u8> {
         format!("Bearer {token}").into_bytes()
+    }
+
+    /// The fixed example of a token has the form the Server reads: its id and its secret of 12
+    /// and 32 bytes (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn the_fixed_example_of_a_token_reads_as_its_id_and_secret() {
+        let example = include_str!("../../../fleet-protocol/examples/enrolment-token.txt");
+        let (id, secret) = bearer(&authorization(example)).expect("the example reads");
+        assert_eq!(id, "ZXhhbXBsZSBpZCEh");
+        assert_eq!(secret.as_slice(), b"a secret made for the example...");
     }
 
     /// A token is `ofe1.<id>.<secret>` of 12 and 32 random bytes; it admits while it has not

@@ -743,10 +743,10 @@ impl AgentCases {
         else {
             return Err(ArtifactRefused::NotFound);
         };
-        let start = match fleet_core::package::ranged(range.iter().copied(), size) {
-            fleet_core::package::Ranged::Whole => None,
-            fleet_core::package::Ranged::From(start) => Some(start),
-            fleet_core::package::Ranged::PastTheEnd => {
+        let start = match fleet_protocol::download::ranged(range.iter().copied(), size) {
+            fleet_protocol::download::Ranged::Whole => None,
+            fleet_protocol::download::Ranged::From(start) => Some(start),
+            fleet_protocol::download::Ranged::PastTheEnd => {
                 return Err(ArtifactRefused::PastTheEnd(size))
             }
         };

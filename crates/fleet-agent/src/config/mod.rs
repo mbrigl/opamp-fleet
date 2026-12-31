@@ -1386,7 +1386,7 @@ pub fn enrolment_token_in(path: &Path, bytes: &[u8]) -> Result<zeroize::Zeroizin
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').next().unwrap_or_default();
     let line = line.strip_suffix('\r').unwrap_or(line).trim();
-    if !line.starts_with("ofe1.") || line.split('.').count() != 3 {
+    if fleet_protocol::enrolment_token::parts(line).is_none() {
         return Err(named(
             "its first line is no enrolment token (ofe1.<id>.<secret>)",
         ));
@@ -1927,6 +1927,17 @@ impl ClientConfig {
 
 #[cfg(test)]
 mod tests {
+
+    /// The fixed example of a token reads as the token a token file holds
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn the_fixed_example_of_a_token_is_a_token_file() {
+        let example: &[u8] = include_bytes!("../../../fleet-protocol/examples/enrolment-token.txt");
+        let held = super::enrolment_token_in(std::path::Path::new("token"), example)
+            .expect("the example reads");
+        assert_eq!(held.as_bytes(), example);
+    }
 
     /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
     /// log line takes (SEC-client-secrets-kept-close). Whether a key is set still shows.

@@ -429,9 +429,11 @@ impl Package {
     /// the wire is unchanged.
     fn to_available(&self, entry: &Entry, signature: &[u8]) -> PackageAvailable {
         let file = DownloadableFile {
-            download_url: format!(
-                "/api/v1/packages/{}/{}/file?os={}&arch={}",
-                self.id.agent_type, self.id.version, entry.platform.os, entry.platform.arch
+            download_url: fleet_protocol::download::path(
+                &self.id.agent_type,
+                &self.id.version,
+                &entry.platform.os,
+                &entry.platform.arch,
             ),
             content_hash: entry.content_hash.clone(),
             signature: signature.to_vec(),
@@ -3448,6 +3450,29 @@ mod tests {
         assert_eq!(
             url,
             "/api/v1/packages/otelcol/1.2.3/file?os=linux&arch=amd64"
+        );
+    }
+
+    /// The offered download URL is the fixed example of the contract's download path
+    /// (DEV-client-server-own-repositories §16).
+    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    #[test]
+    fn the_offered_url_is_the_fixed_example() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.2.3", b"bytes");
+        sign_all(&store, &set);
+        let offer = store
+            .offer_for_assigned(Some(&set), Some(&agent("linux", "amd64", &[])))
+            .expect("an offer");
+        let url = &offer.packages["otelcol"]
+            .file
+            .as_ref()
+            .expect("file")
+            .download_url;
+        assert_eq!(
+            url.as_bytes(),
+            include_bytes!("../../../fleet-protocol/examples/download-path.txt")
         );
     }
 

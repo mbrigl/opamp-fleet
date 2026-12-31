@@ -1234,6 +1234,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+ "zeroize",
 ]
 
 [[package]]
