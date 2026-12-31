@@ -82,7 +82,7 @@ mod tests {
     }
 
     /// A sealed bootstrap file opens to its certificate and key as PEM under its password; a
-    /// wrong password is `WrongPassword`, and anything else is `Invalid`, naming the file
+    /// wrong password is `WrongPassword`, and anything else is `Named`, naming the file
     /// (SEC-enrolment-bootstrap-or-token §26).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]

@@ -239,6 +239,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             (concat!("identity", "::pkcs12"), Adapter),
             // What a certificate is called.
             ("naming", Core),
+            // Test-only: how the tests read a fixed certificate and a request's proof.
+            ("test_support", Adapter),
             // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
             // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
             // old `host::read`.
@@ -1491,6 +1493,11 @@ const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
         "fleet-server",
         "test_support",
         "fixtures the Server's tests share; built for tests alone",
+    ),
+    (
+        "fleet-protocol",
+        "test_support",
+        "what the tests of the contract read its fixed examples with; built for tests alone",
     ),
     (
         "fleet-server-ha",

@@ -32,19 +32,6 @@ pub struct Entry {
 mod tests {
     use super::*;
 
-    /// The DER of the one certificate in the PEM `pem`: the base64 between its armour lines,
-    /// decoded here, so no PEM reader but `hivevm-pki`'s reads a request in this crate.
-    fn der_of(pem: &str) -> Vec<u8> {
-        use base64::Engine as _;
-        let body: String = pem
-            .lines()
-            .filter(|line| !line.starts_with("-----"))
-            .collect();
-        base64::engine::general_purpose::STANDARD
-            .decode(body)
-            .expect("one PEM block")
-    }
-
     /// The fixed list names both fixed certificates by their issuer and serial, and the list of a
     /// later release reads as the same (DEV-client-server-own-repositories §15 and §16).
     /// Verifies: CLT-modes-and-gateway-bounds
@@ -56,7 +43,7 @@ mod tests {
         ]
         .into_iter()
         .map(|pem| {
-            let der = der_of(pem);
+            let der = crate::test_support::der_of(pem);
             hivevm_pki::read::id(&hivevm_pki::read::certificate(&der).expect("parses"))
         })
         .collect();

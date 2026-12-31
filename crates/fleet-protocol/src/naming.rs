@@ -79,9 +79,7 @@ mod tests {
     #[test]
     fn the_fixed_cas_leaf_is_named_as_the_example() {
         assert_eq!(
-            leaf_common_name(include_str!(
-                "../../fleet-protocol/examples/ca-common-name.txt"
-            )),
+            leaf_common_name(include_str!("../examples/ca-common-name.txt")),
             include_str!("../examples/leaf-common-name.txt")
         );
     }

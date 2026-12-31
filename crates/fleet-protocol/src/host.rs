@@ -36,25 +36,12 @@ pub fn derived(issuer: &str, serial: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The DER of the one certificate in the PEM `pem`: the base64 between its armour lines,
-    /// decoded here, so no PEM reader but `hivevm-pki`'s reads a request in this crate.
-    fn der_of(pem: &str) -> Vec<u8> {
-        use base64::Engine as _;
-        let body: String = pem
-            .lines()
-            .filter(|line| !line.starts_with("-----"))
-            .collect();
-        base64::engine::general_purpose::STANDARD
-            .decode(body)
-            .expect("one PEM block")
-    }
-
     /// The fixed hostless certificate is taken for the example's derived host
     /// (DEV-client-server-own-repositories §16).
     /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_fixed_hostless_certificate_is_taken_for_the_examples_host() {
-        let der = der_of(include_str!("../examples/hostless-certificate.pem"));
+        let der = crate::test_support::der_of(include_str!("../examples/hostless-certificate.pem"));
         let certificate = hivevm_pki::read::certificate(&der).expect("parses");
         let (issuer, serial) = hivevm_pki::read::id(&certificate);
         assert_eq!(

@@ -41,3 +41,5 @@ pub mod pkcs12;
 pub mod renewal;
 pub mod revocation_list;
 pub mod signing_file;
+#[cfg(test)]
+mod test_support;

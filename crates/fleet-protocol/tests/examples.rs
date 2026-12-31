@@ -3,8 +3,9 @@
 //! and is read (DEV-client-server-own-repositories §12 and §16).
 //!
 //! What it decides: [`ITEMS`] names each module of `lib.rs` with its examples; an example is read
-//! when a source of its module under `src/`, or a test under `tests/` but this one, names its file
-//! at the end of a string literal, after a `/` or as the whole literal.
+//! when a source of its module under `src/`, or a test under `tests/` but this one, names its
+//! file by its path under `examples/` or through the macro `example!`, so a file name the code
+//! itself uses is no read.
 //! What it misses: whether a test that names a file asserts anything of it.
 
 use std::path::{Path, PathBuf};
@@ -162,7 +163,8 @@ fn each_example_of_an_item_is_read_by_a_test() {
                 "{example} is no file under examples/"
             );
             let read = own.iter().chain(&tests).any(|(_, text)| {
-                text.contains(&format!("/{example}\"")) || text.contains(&format!("\"{example}\""))
+                text.contains(&format!("examples/{example}\""))
+                    || text.contains(&format!("example!(\"{example}\")"))
             });
             if !read {
                 unread.push(format!("{module}: {example}"));

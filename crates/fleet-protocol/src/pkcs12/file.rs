@@ -120,6 +120,24 @@ mod tests {
         );
     }
 
+    /// A file the code before this crate held sealed, the fixed `bootstrap.p12`, opens here; and a
+    /// file sealed here opens through the call the code before made, `hivevm-pki`'s `open` within
+    /// [`MAX_FILE_BYTES`], to the same certificate and key, so a file written by either opens in
+    /// the other (SEC-enrolment-bootstrap-or-token §26).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn a_file_sealed_here_opens_as_the_code_before_opened_one() {
+        let password = "the example's password";
+        let example = open(include_bytes!("../../examples/bootstrap.p12"), password)
+            .expect("the fixed file opens");
+        let sealed =
+            seal(&example.certificate_der, &example.private_key_der, password).expect("seal");
+        let reopened =
+            hivevm_pki::pkcs12::open(&sealed, password, MAX_FILE_BYTES).expect("it opens");
+        assert_eq!(reopened.certificate_der, example.certificate_der);
+        assert_eq!(*reopened.private_key_der, *example.private_key_der);
+    }
+
     /// The key a file opens to is held in a buffer wiped when it is dropped: were it a plain
     /// buffer again, this would not compile.
     /// Verifies: SEC-client-secrets-kept-close

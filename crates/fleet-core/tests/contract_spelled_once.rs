@@ -528,8 +528,9 @@ fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
 /// After step 1, `fleet-core` holds what step 2 takes out, and no more: `audit_chain`, `ending`,
 /// `error`, `password`, `pkcs11`, `rate`, `version` with `current` alone, and `archive`, the words
 /// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
-/// module, or a further item of `version`, fails here (DEV-client-server-own-repositories §4 and
-/// §12).
+/// module, or a further public function, constant, static or module of `version`, fails here
+/// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
+/// not see.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_core_holds_what_step_two_takes_and_no_more() {

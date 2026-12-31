@@ -26,31 +26,19 @@ mod tests {
 
     use super::*;
 
-    /// The DER of the one certificate in the PEM `pem`: the base64 between its armour lines,
-    /// decoded here, so no PEM reader but `hivevm-pki`'s reads a request in this crate.
-    fn der_of(pem: &str) -> Vec<u8> {
-        use base64::Engine as _;
-        let body: String = pem
-            .lines()
-            .filter(|line| !line.starts_with("-----"))
-            .collect();
-        base64::engine::general_purpose::STANDARD
-            .decode(body)
-            .expect("one PEM block")
-    }
-
     /// The fixed certificate names its host, and the fixed hostless one names none
     /// (DEV-client-server-own-repositories §16).
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_certificate_names_the_examples_host() {
-        let der = der_of(include_str!("../../examples/host-certificate.pem"));
+        let der = crate::test_support::der_of(include_str!("../../examples/host-certificate.pem"));
         let (_, certificate) = x509_parser::parse_x509_certificate(&der).expect("parses");
         assert_eq!(
             host(&certificate).as_deref(),
             Some(include_str!("../../examples/host.txt"))
         );
-        let der = der_of(include_str!("../../examples/hostless-certificate.pem"));
+        let der =
+            crate::test_support::der_of(include_str!("../../examples/hostless-certificate.pem"));
         let (_, certificate) = x509_parser::parse_x509_certificate(&der).expect("parses");
         assert_eq!(host(&certificate), None);
     }
