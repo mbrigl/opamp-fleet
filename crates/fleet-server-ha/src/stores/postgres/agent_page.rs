@@ -650,3 +650,20 @@ fn arrived_over(
         total: page.total,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    /// The query names the Supervisor's prefix from `fleet-protocol` and reads as it read when it
+    /// spelled the prefix itself: the two spaces nothing inherits, and the empty object of an
+    /// Agent with no labels (SRV-fleet-record-agents-hosts §20).
+    /// Verifies: SRV-fleet-record-agents-hosts
+    #[test]
+    fn the_query_leaves_out_the_supervisors_space_as_before() {
+        let placed: &str = &super::PLACED;
+        assert!(placed.contains(
+            "WHERE NOT starts_with(e.key, 'fleet.') AND NOT starts_with(e.key, 'supervisor.'))"
+        ));
+        assert!(placed.contains("coalesce(json_object_agg(e.key, e.value), '{}'::json)"));
+        assert!(!placed.contains("{supervisor}"));
+    }
+}
