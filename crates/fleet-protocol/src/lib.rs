@@ -10,6 +10,7 @@
 //! - `renewal` and `bootstrap_proof` — the proofs a renewal and an enrolment request carry, and
 //!   `csr`, which reads them from a request.
 //! - `revocation_list` — the path and the body of the list of revoked certificates a Gateway reads.
+//! - `signing_file` — the two formats of the signing file an operator signs a Package with.
 //!
 //! Each body comes with a fixed example under `examples/`, the bytes an end sends, which a program
 //! in another language can read.
@@ -27,3 +28,4 @@ pub mod floors;
 pub mod host;
 pub mod renewal;
 pub mod revocation_list;
+pub mod signing_file;

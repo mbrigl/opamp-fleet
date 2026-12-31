@@ -43,6 +43,8 @@ hivevm-nofollow.workspace = true
 # The version grammar and its ordering, and the platform tokens
 # (DEV-client-server-own-repositories §4).
 hivevm-release.workspace = true
+# The contract: the formats of the signing file (DEV-client-server-own-repositories §12).
+fleet-protocol.workspace = true
 # The PKCS#11 primitives the Server and the operator program share
 # (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }

@@ -24,11 +24,15 @@ no task and reads no clock.
   (`ProofError`).
 - `revocation_list` — the path a Server serves the Gateways' list of revoked certificates on,
   `/v1/gateway/revocations`, and its body. A reader ignores a field it does not know.
+- `signing_file` — the two formats of the signing file, `opamp-fleet-signing-v1` and
+  `opamp-fleet-signing-v2`, and their fields (`FIELDS`, `ENTRY_FIELDS`), read refusing a field it
+  does not know (`read`) and written as `opamp-fleetctl` writes them (`write`); what a file must be
+  to be signed is the tool's.
 
 ## Fixed examples
 
-`examples/` holds each body as an end sends it, byte for byte, with no newline after it, for a
-program in any language to read. Their signatures are bytes made for the example, of no key.
+`examples/` holds each body as an end sends it, byte for byte, a body with no newline after it,
+for a program in any language to read. Their signatures are bytes made for the example, of no key.
 
 - `floors.json` — a body of `/v1/package-floors`;
 - `floor-pairs.json` — a body of `/v1/package-floors/ml-dsa-65`;

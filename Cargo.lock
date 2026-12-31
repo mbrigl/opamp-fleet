@@ -1352,6 +1352,7 @@ dependencies = [
  "flate2",
  "fleet-agent",
  "fleet-core",
+ "fleet-protocol",
  "fleet-server",
  "hex",
  "hivevm-archive",

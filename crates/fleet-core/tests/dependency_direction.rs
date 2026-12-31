@@ -223,6 +223,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("download", Core),
             // The enrolment token's form: its prefix and its two parts.
             ("enrolment_token", Core),
+            // The two formats of the signing file and their fields.
+            ("signing_file", Core),
             // The two paths of the package floors and their bodies.
             ("floors", Core),
             // The URI that names a host, and the host one that names none is taken for.

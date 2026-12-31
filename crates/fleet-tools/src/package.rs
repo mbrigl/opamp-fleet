@@ -309,7 +309,7 @@ pub fn run(command: Command, ml_dsa_65: bool) -> Result<(), String> {
                      hashes were signed as the file states them; they are only as right as your \
                      comparison with upstream's checksums or the files.",
                     out.display(),
-                    crate::signing::FORMAT_V2
+                    fleet_protocol::signing_file::FORMAT_V2
                 );
                 return Ok(());
             }
@@ -894,7 +894,7 @@ mod tests {
         std::fs::write(
             &file,
             serde_json::json!({
-                "format": crate::signing::FORMAT,
+                "format": fleet_protocol::signing_file::FORMAT_V1,
                 "agent_type": "otelcol",
                 "version": "1.19",
                 "entries": [{
@@ -1346,7 +1346,7 @@ mod tests {
         .expect("public key");
         let hash = "127f9a4866448977b174bc2718e4d53646c7ff571782756837ae9bf1412cfb9e";
         let downloaded = serde_json::json!({
-            "format": crate::signing::FORMAT,
+            "format": fleet_protocol::signing_file::FORMAT_V1,
             "agent_type": "otelcol",
             "version": "1.19.0",
             "entries": [{ "os": "linux", "arch": "amd64", "sha256": hash }]
@@ -1377,7 +1377,7 @@ mod tests {
         sign(seedfile).expect("sign with both keys");
         let signed: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
-        assert_eq!(signed["format"], crate::signing::FORMAT_V2);
+        assert_eq!(signed["format"], fleet_protocol::signing_file::FORMAT_V2);
         let entry = &signed["entries"][0];
         let pair = [
             hex::decode(entry["signature"].as_str().expect("ed25519")).expect("hex"),

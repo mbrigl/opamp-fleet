@@ -5,27 +5,22 @@
 //! signs nothing — and every signature is made over [`fleet_core::package::statement`], the same
 //! bytes `package sign` signs from an artifact, so the Client cannot tell the two forms apart.
 //!
-//! Signed with the Ed25519 key alone, the file stays `opamp-fleet-signing-v1`. Signed with the
-//! ML-DSA-65 key beside it, it becomes `opamp-fleet-signing-v2`: the same file with
-//! `signature_ml_dsa` beside `signature` in each entry (SEC-post-quantum-hybrid §28).
+//! Signed with the Ed25519 key alone, the file stays [`FORMAT_V1`]. Signed with the ML-DSA-65 key
+//! beside it, it becomes [`FORMAT_V2`]: the same file with `signature_ml_dsa` beside `signature`
+//! in each entry (SEC-post-quantum-hybrid §28). The formats and their fields are
+//! `fleet-protocol`'s; what a file must be to be signed is this tool's.
 //!
 //! What it does **not** do is check a hash against anything: the hashes are the Server's, and
 //! comparing them with upstream's checksums or with the files is the operator's duty
 //! (PKG-signed-packages-and-delivery §23). The tool prints each one as it signs it so the
 //! comparison has something to look at.
 
+use fleet_protocol::signing_file;
 use ring::signature::Ed25519KeyPair;
-use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
 
-/// The format the UI downloads and the Ed25519 key alone signs. Another value is refused rather
-/// than guessed at: a later format is a new value, never an edit of this one.
-pub const FORMAT: &str = "opamp-fleet-signing-v1";
-
-/// The format of a file signed with both keys: [`FORMAT`] with `signature_ml_dsa` beside
-/// `signature` in each entry (SEC-post-quantum-hybrid §28).
-pub const FORMAT_V2: &str = "opamp-fleet-signing-v2";
+use fleet_protocol::signing_file::{FORMAT_V1, FORMAT_V2};
 
 /// A signing file is a handful of lines per platform; anything near this is not one.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -33,32 +28,12 @@ const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Far beyond the platforms a release publishes, and a bound on what one file can make the key do.
 const MAX_ENTRIES: usize = 64;
 
-/// One Package's signing file.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SigningFile {
-    format: String,
-    agent_type: String,
-    version: String,
-    entries: Vec<Entry>,
-}
-
-/// One platform's entry: what the Package holds for it, and once signed, the signatures.
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Entry {
-    os: String,
-    arch: String,
-    sha256: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    signature: Option<String>,
-    /// The ML-DSA-65 signature, hex, of a [`FORMAT_V2`] file (SEC-post-quantum-hybrid §28).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    signature_ml_dsa: Option<String>,
-}
+/// One Package's signing file, read and checked.
+#[derive(Debug)]
+pub struct SigningFile(signing_file::SigningFile);
 
 /// Reads and checks a signing file to sign with the Ed25519 key alone: the format
-/// [`FORMAT`], every hash's shape, and no platform twice.
+/// [`FORMAT_V1`], every hash's shape, and no platform twice.
 ///
 /// # Errors
 /// Returns what is wrong with the file; nothing has been signed when it does.
@@ -66,7 +41,7 @@ pub fn read(path: &Path) -> Result<SigningFile, String> {
     read_as(path, false)
 }
 
-/// Reads and checks a signing file to sign with both keys: [`FORMAT`] or [`FORMAT_V2`], every
+/// Reads and checks a signing file to sign with both keys: [`FORMAT_V1`] or [`FORMAT_V2`], every
 /// hash's shape, every ML-DSA-65 signature's shape, and no platform twice
 /// (SEC-post-quantum-hybrid §28).
 ///
@@ -87,16 +62,17 @@ fn read_as(path: &Path, both_keys: bool) -> Result<SigningFile, String> {
         ));
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
-    let file: SigningFile =
-        serde_json::from_str(&text).map_err(|e| format!("{shown} is not a signing file: {e}"))?;
+    let file = SigningFile(
+        signing_file::read(&text).map_err(|e| format!("{shown} is not a signing file: {e}"))?,
+    );
     file.check(both_keys).map_err(|e| format!("{shown}: {e}"))?;
     Ok(file)
 }
 
 impl SigningFile {
     fn check(&self, both_keys: bool) -> Result<(), String> {
-        match self.format.as_str() {
-            FORMAT => {}
+        match self.0.format.as_str() {
+            FORMAT_V1 => {}
             FORMAT_V2 if both_keys => {}
             FORMAT_V2 => {
                 return Err(format!(
@@ -106,33 +82,33 @@ impl SigningFile {
             }
             other if both_keys => {
                 return Err(format!(
-                    "format {other:?} is neither {FORMAT:?} nor {FORMAT_V2:?}, the ones this tool \
-                     signs"
+                    "format {other:?} is neither {FORMAT_V1:?} nor {FORMAT_V2:?}, the ones this \
+                     tool signs"
                 ))
             }
             other => {
                 return Err(format!(
-                    "format {other:?} is not {FORMAT:?}, the one this tool signs"
+                    "format {other:?} is not {FORMAT_V1:?}, the one this tool signs"
                 ))
             }
         }
-        if self.agent_type.is_empty() || self.version.is_empty() {
+        if self.0.agent_type.is_empty() || self.0.version.is_empty() {
             return Err("the agent_type and the version must both be named".to_string());
         }
         // The key never signs a version a Client would refuse
         // (PKG-versions-high-water-mark-floor §4).
-        crate::package::require_semver(&self.version)?;
-        if self.entries.is_empty() {
+        crate::package::require_semver(&self.0.version)?;
+        if self.0.entries.is_empty() {
             return Err("there are no entries to sign".to_string());
         }
-        if self.entries.len() > MAX_ENTRIES {
+        if self.0.entries.len() > MAX_ENTRIES {
             return Err(format!(
                 "{} entries — no Package holds more than {MAX_ENTRIES}",
-                self.entries.len()
+                self.0.entries.len()
             ));
         }
         let mut seen = HashSet::new();
-        for entry in &self.entries {
+        for entry in &self.0.entries {
             let platform = format!("{}/{}", entry.os, entry.arch);
             if entry.os.is_empty() || entry.arch.is_empty() {
                 return Err(format!("the entry {platform:?} names no platform"));
@@ -144,10 +120,10 @@ impl SigningFile {
                 ));
             }
             if let Some(ml_dsa) = &entry.signature_ml_dsa {
-                if self.format != FORMAT_V2 {
+                if self.0.format != FORMAT_V2 {
                     return Err(format!(
                         "{platform}: signature_ml_dsa belongs to {FORMAT_V2:?}, not {:?}",
-                        self.format
+                        self.0.format
                     ));
                 }
                 let length = hivevm_pki::ML_DSA_65_SIGNATURE_LEN;
@@ -169,16 +145,17 @@ impl SigningFile {
     /// The statement every entry's signatures cover, in entry order, each printed as it is
     /// about to be signed.
     fn statements(&self) -> Vec<Vec<u8>> {
-        self.entries
+        self.0
+            .entries
             .iter()
             .map(|entry| {
                 // `read` let only 64 lowercase hex characters through.
                 let hash = hex::decode(&entry.sha256).expect("a checked sha256 is hex");
                 eprintln!(
                     "  signing {}@{} {}/{}  {}",
-                    self.agent_type, self.version, entry.os, entry.arch, entry.sha256
+                    self.0.agent_type, self.0.version, entry.os, entry.arch, entry.sha256
                 );
-                fleet_core::package::statement(&self.agent_type, &self.version, &hash)
+                fleet_core::package::statement(&self.0.agent_type, &self.0.version, &hash)
             })
             .collect()
     }
@@ -187,7 +164,7 @@ impl SigningFile {
     /// gives the same value again (Ed25519 is deterministic), another key's is the one meant.
     pub fn sign(&mut self, key: &Ed25519KeyPair) {
         for (entry, statement) in self.statements().iter().enumerate() {
-            self.entries[entry].signature = Some(hex::encode(key.sign(statement).as_ref()));
+            self.0.entries[entry].signature = Some(hex::encode(key.sign(statement).as_ref()));
         }
     }
 
@@ -211,11 +188,11 @@ impl SigningFile {
                     .map(|ml_dsa| (hex::encode(key.sign(statement).as_ref()), ml_dsa))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        for (entry, (ed25519, ml_dsa)) in self.entries.iter_mut().zip(signed) {
+        for (entry, (ed25519, ml_dsa)) in self.0.entries.iter_mut().zip(signed) {
             entry.signature = Some(ed25519);
             entry.signature_ml_dsa = Some(ml_dsa);
         }
-        self.format = FORMAT_V2.to_string();
+        self.0.format = FORMAT_V2.to_string();
         Ok(())
     }
 
@@ -224,9 +201,8 @@ impl SigningFile {
     /// # Errors
     /// Returns the message when the file cannot be written.
     pub fn write(&self, path: &Path) -> Result<(), String> {
-        let mut text = serde_json::to_string_pretty(self)
+        let text = signing_file::write(&self.0)
             .map_err(|e| format!("cannot write the signing file: {e}"))?;
-        text.push('\n');
         std::fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
     }
 }
@@ -253,7 +229,7 @@ mod tests {
 
     fn downloaded() -> serde_json::Value {
         serde_json::json!({
-            "format": FORMAT,
+            "format": FORMAT_V1,
             "agent_type": "supervisor",
             "version": "0.5.1",
             "entries": [
@@ -279,7 +255,7 @@ mod tests {
 
         let signed: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&out).expect("read")).expect("json");
-        assert_eq!(signed["format"], FORMAT);
+        assert_eq!(signed["format"], FORMAT_V1);
         let public = key.public_key().as_ref().to_vec();
         for (index, hash) in [HASH_A, HASH_B].iter().enumerate() {
             let entry = &signed["entries"][index];
@@ -406,6 +382,59 @@ mod tests {
                 example,
                 "{name}"
             );
+        }
+    }
+
+    /// A field the format does not know, at the top or in an entry, and a format of neither
+    /// version, are refused with the messages of before the formats moved to `fleet-protocol`.
+    /// Verifies: PKG-signed-packages-and-delivery, DEV-client-server-own-repositories
+    #[test]
+    fn a_field_or_a_format_it_does_not_know_is_refused_with_its_message() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut top = downloaded();
+        top["deployment"] = "edge".into();
+        let mut entry = downloaded();
+        entry["entries"][0]["size"] = 7.into();
+        let mut format = downloaded();
+        format["format"] = "opamp-fleet-signing-v3".into();
+        for (case, body, both_keys, expected) in [
+            (
+                "top",
+                &top,
+                false,
+                " is not a signing file: unknown field `deployment`, expected one of `format`, \
+                 `agent_type`, `version`, `entries` at line 1 column 39",
+            ),
+            (
+                "entry",
+                &entry,
+                false,
+                " is not a signing file: unknown field `size`, expected one of `os`, `arch`, \
+                 `sha256`, `signature`, `signature_ml_dsa` at line 1 column 149",
+            ),
+            (
+                "format",
+                &format,
+                false,
+                ": format \"opamp-fleet-signing-v3\" is not \"opamp-fleet-signing-v1\", the one \
+                 this tool signs",
+            ),
+            (
+                "format with both keys",
+                &format,
+                true,
+                ": format \"opamp-fleet-signing-v3\" is neither \"opamp-fleet-signing-v1\" nor \
+                 \"opamp-fleet-signing-v2\", the ones this tool signs",
+            ),
+        ] {
+            let path = file_with(dir.path(), body);
+            let error = if both_keys {
+                read_for_both_keys(&path)
+            } else {
+                read(&path)
+            }
+            .expect_err(case);
+            assert_eq!(error, format!("{}{expected}", path.display()), "{case}");
         }
     }
 
@@ -536,7 +565,7 @@ mod tests {
             ("long", signed_v2(&"ab".repeat(length / 2 + 1))),
             ("in a v1 file", {
                 let mut v = signed_v2(&"ab".repeat(length / 2));
-                v["format"] = FORMAT.into();
+                v["format"] = FORMAT_V1.into();
                 v
             }),
         ] {

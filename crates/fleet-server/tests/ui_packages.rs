@@ -566,6 +566,65 @@ async fn the_packages_tab_imports_each_fixed_example() {
     ui.finish().await;
 }
 
+/// The page refuses a signing file with a field it does not know, at the top or in an entry, and
+/// a v1 file whose entry carries `signature_ml_dsa`, as `opamp-fleetctl` refuses them: it names
+/// the field and sends no request, so the entry stays unsigned
+/// (DEV-client-server-own-repositories §12, SEC-post-quantum-hybrid §28).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+#[tokio::test]
+async fn the_packages_tab_refuses_a_field_it_does_not_know_and_sends_nothing() {
+    let server = support::spawn().await;
+    let artifact: &[u8] = b"the artifact of the example";
+    store_package(&server, "1.2.3", &[("linux/amd64", artifact)]).await;
+    let ui = select_package(&server, "1.2.3").await;
+
+    let example: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fleet-protocol/examples/signing-file-v1.json"
+    ))
+    .expect("json");
+    let v2: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fleet-protocol/examples/signing-file-v2.json"
+    ))
+    .expect("json");
+    let mut top = example.clone();
+    top["deployment"] = "edge".into();
+    let mut in_an_entry = example.clone();
+    in_an_entry["entries"][0]["size"] = 7.into();
+    let mut ml_dsa_in_v1 = example.clone();
+    ml_dsa_in_v1["entries"][0]["signature_ml_dsa"] = v2["entries"][0]["signature_ml_dsa"].clone();
+    for (case, file, expected) in [
+        (
+            "top",
+            &top,
+            "signed.json: the field \"deployment\" is not one of a signing file — nothing imported",
+        ),
+        (
+            "entry",
+            &in_an_entry,
+            "signed.json: linux/amd64: the field \"size\" is not one of a signing file's entry — \
+             nothing imported",
+        ),
+        (
+            "signature_ml_dsa in v1",
+            &ml_dsa_in_v1,
+            "signed.json: linux/amd64: signature_ml_dsa belongs to \"opamp-fleet-signing-v2\", \
+             not \"opamp-fleet-signing-v1\" — nothing imported",
+        ),
+    ] {
+        let result = import(&ui, file, &serde_json::json!([["linux-amd64", "unsigned"]])).await;
+        assert_eq!(result, expected, "{case}");
+        let stored = package(&server, "1.2.3").await;
+        assert_eq!(
+            entry(&stored, "linux/amd64")["signature_state"],
+            "missing",
+            "{case}: no request was sent"
+        );
+        ui.eval::<bool>("(document.getElementById('set-sig-result').textContent = '', true)")
+            .await;
+    }
+    ui.finish().await;
+}
+
 /// With `CHROME` naming a path where no browser is, the start fails and names the command that
 /// installs Chromium; it does not skip (DEV-tests-nextest-sensor-chromium §17).
 /// Verifies: DEV-tests-nextest-sensor-chromium

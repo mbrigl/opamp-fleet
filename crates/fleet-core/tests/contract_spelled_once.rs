@@ -19,8 +19,10 @@
 //! What it passes by name: a text that shows a person the form of a part, a help text or an error
 //! message, which [`SHOWS_THE_FORM`] holds by its file and its words, each still there.
 //!
-//! What it misses: a part a crate puts together from pieces in more than one literal, and the
-//! tests of a crate, which may spell a part to hold an end to it.
+//! What it misses: a part a crate puts together from pieces in more than one literal, the tests of
+//! a crate, which may spell a part to hold an end to it, and the bundled UI, which is no Rust code:
+//! the Server's test `the_ui_states_the_signing_file_as_the_contract_does` holds its formats of the
+//! signing file to the contract's.
 
 #[path = "../../fleet-server/tests/source/mod.rs"]
 mod source;
@@ -63,6 +65,14 @@ const SPELLED_BY_THE_CONTRACT: &[(&[&str], &str)] = &[
     (
         &["/v1/gateway/revocations"],
         "the path of the Gateways' revocation list",
+    ),
+    (
+        &["opamp-fleet-signing-v1"],
+        "the format of a signing file signed with the Ed25519 key",
+    ),
+    (
+        &["opamp-fleet-signing-v2"],
+        "the format of a signing file signed with both keys",
     ),
 ];
 

@@ -2132,6 +2132,35 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
     }
 }
 
+/// The Packages tab states the formats of the signing file and their fields as `fleet-protocol`
+/// does, so the page writes and reads the file `opamp-fleetctl` signs; a format or a field on
+/// either side alone breaks here (DEV-client-server-own-repositories §12).
+/// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+#[tokio::test]
+async fn the_ui_states_the_signing_file_as_the_contract_does() {
+    use fleet_protocol::signing_file::{ENTRY_FIELDS, FIELDS, FORMAT_V1, FORMAT_V2};
+    let server = spawn().await;
+    let html = reqwest::get(url(server.rest_addr, "/"))
+        .await
+        .expect("get the UI")
+        .text()
+        .await
+        .expect("html");
+    let start = "const SIGNING_FILE = ";
+    let at = html.find(start).expect("the page states the signing file") + start.len();
+    let length = html[at..].find("};").expect("the end of the statement") + 1;
+    let stated: serde_json::Value =
+        serde_json::from_str(&html[at..at + length]).expect("the statement is JSON");
+    assert_eq!(
+        stated,
+        serde_json::json!({
+            "formats": [FORMAT_V1, FORMAT_V2],
+            "fields": FIELDS,
+            "entry_fields": ENTRY_FIELDS,
+        })
+    );
+}
+
 /// The Packages tab imports a signing file signed with both keys, `opamp-fleet-signing-v2`, by
 /// writing each entry's pair through its signature route, and shows both signature states; the
 /// Agents tab shows which Agents require both signatures and why a package is no candidate for one

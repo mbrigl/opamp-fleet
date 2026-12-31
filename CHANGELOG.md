@@ -28,6 +28,14 @@ carries a date once its tag exists.
   a body as it came, where it kept the last one before. The bodies a Server serves are the same
   bytes as before, and `package-floors.json`, the file a Client keeps, still refuses a field it
   does not know. **What to do:** nothing.
+- **The Packages tab refuses a signing file with a field the format does not define**
+  ([DEV-client-server-own-repositories §12](docs/adr/DEV-client-server-own-repositories.md)). A
+  field the format does not define, at the top or in an entry, or a `signature_ml_dsa` in an
+  `opamp-fleet-signing-v1` file, now imports nothing, and the result names the field, as
+  `opamp-fleetctl package sign` refuses the same file. Before, the tab wrote the signatures it
+  found and passed over the rest; a v1 entry's `signature_ml_dsa` was dropped. The files the tab
+  writes and `opamp-fleetctl` signs are the same bytes as before. **What to do:** nothing, unless a
+  script adds fields to a signing file: remove them before the import.
 
 ## [0.8.17] - 2026-12-27
 

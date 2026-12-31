@@ -410,7 +410,9 @@ carry them in one file:
    `[packages] verification_key`, `unchecked` when it does not. Beside it stands the
    `signature_ml_dsa_state`: `missing` without an ML-DSA-65 signature, otherwise `valid`,
    `invalid` or `unchecked` by `[packages] verification_key_ml_dsa`. The entry's row on the tab
-   shows both.
+   shows both. The tab reads the file whole before it sends a request, as `package sign` does: a
+   field the format does not define, at the top or in an entry, or a `signature_ml_dsa` in an
+   `opamp-fleet-signing-v1` file, imports nothing, and the result names the field.
 
 One import serves every Deployment that holds the Package: the signature is the entry's, and it
 covers the type, the version and the hash, not a Deployment.

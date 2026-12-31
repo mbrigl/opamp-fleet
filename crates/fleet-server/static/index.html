@@ -1666,11 +1666,35 @@
         $("set-detail").style.display = "none";
       });
 
-      // The signing file's format (PKG-signed-packages-and-delivery): written by the download, and read by the import
-      // beside the format of a file signed with both keys, which carries signature_ml_dsa beside
-      // signature in each entry (SEC-post-quantum-hybrid §28).
-      const SIGNING_FORMAT = "opamp-fleet-signing-v1";
-      const SIGNING_FORMAT_V2 = "opamp-fleet-signing-v2";
+      // The signing file (PKG-signed-packages-and-delivery): its two formats, the one the download
+      // writes and the one of a file signed with both keys, which carries signature_ml_dsa beside
+      // signature in each entry (SEC-post-quantum-hybrid §28), and the fields of each. They are
+      // fleet-protocol's signing_file, which a Server test compares this with
+      // (DEV-client-server-own-repositories §12); the import refuses a field it does not name.
+      const SIGNING_FILE = {
+        "formats": ["opamp-fleet-signing-v1", "opamp-fleet-signing-v2"],
+        "fields": ["format", "agent_type", "version", "entries"],
+        "entry_fields": ["os", "arch", "sha256", "signature", "signature_ml_dsa"]
+      };
+      const [SIGNING_FORMAT, SIGNING_FORMAT_V2] = SIGNING_FILE.formats;
+
+      // What is wrong with a signing file's shape, as opamp-fleetctl refuses it, or "" when
+      // nothing is: a field it does not name, at the top or in an entry, and a signature_ml_dsa in
+      // a file of the first format. The whole file is read before a request is sent.
+      function signingFileFault(info) {
+        const unknown = Object.keys(info).find((k) => !SIGNING_FILE.fields.includes(k));
+        if (unknown !== undefined) return `the field "${unknown}" is not one of a signing file`;
+        for (const e of info.entries) {
+          if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+          const platform = `${e.os}/${e.arch}`;
+          const field = Object.keys(e).find((k) => !SIGNING_FILE.entry_fields.includes(k));
+          if (field !== undefined) return `${platform}: the field "${field}" is not one of a signing file's entry`;
+          if (e.signature_ml_dsa != null && info.format !== SIGNING_FORMAT_V2) {
+            return `${platform}: signature_ml_dsa belongs to "${SIGNING_FORMAT_V2}", not "${info.format}"`;
+          }
+        }
+        return "";
+      }
 
       // What a signature covers (PKG-signed-packages-and-delivery §52), as a file to take to where the key is: the
       // Agent type, the version and each entry's SHA-256. Built from what the page already read —
@@ -1778,6 +1802,11 @@
         const bothKeys = info && info.format === SIGNING_FORMAT_V2;
         if (!info || (info.format !== SIGNING_FORMAT && !bothKeys) || !info.agent_type || !info.version || !Array.isArray(info.entries)) {
           $("set-sig-result").textContent = `${file.name} is neither an ${SIGNING_FORMAT} nor an ${SIGNING_FORMAT_V2} file`;
+          return;
+        }
+        const fault = signingFileFault(info);
+        if (fault) {
+          $("set-sig-result").textContent = `${file.name}: ${fault} — nothing imported`;
           return;
         }
         const key = `${info.agent_type}@${info.version}`;
