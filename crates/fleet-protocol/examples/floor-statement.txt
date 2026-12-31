@@ -1,0 +1,3 @@
+opamp-fleet-floor-v1
+io.opentelemetry.collector
+1.2.3

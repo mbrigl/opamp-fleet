@@ -32,8 +32,8 @@ no task and reads no clock.
 ## Fixed examples
 
 `examples/` holds each body as an end sends it, byte for byte with no newline after it, and each
-file as an end writes it, for a program in any language to read. Their signatures are bytes made
-for the example, of no key.
+file as an end writes it, for a program in any language to read. The signatures of the floors and
+of the signing files are bytes made for the example, of no key.
 
 - `floors.json` — a body of `/v1/package-floors`;
 - `floor-pairs.json` — a body of `/v1/package-floors/ml-dsa-65`;
@@ -58,7 +58,16 @@ for the example, of no key.
   which a reader ignores;
 - `signing-file-v1.json` and `signing-file-v2.json` — a signing file signed with the Ed25519 key
   alone and with both keys, as `opamp-fleetctl package sign --signing-info` writes it. A signing
-  file is a file an operator keeps, so each ends with a newline.
+  file is a file an operator keeps, so each ends with a newline;
+- `package-statement.txt` and `floor-statement.txt` — what a package signature and a floor
+  signature cover, of the Agent type `io.opentelemetry.collector` at `1.2.3` and the artifact whose
+  SHA-256 the signing files name. Each line ends with a newline, the last one too;
+- `ed25519-public-key.hex` and `ml-dsa-65-public-key.hex` — the two public keys the signatures of
+  the examples are made with;
+- `package-signature.hex` and `floor-signature.hex` — the Ed25519 signature over each statement;
+- `package-signature-pair.hex` and `floor-signature-pair.hex` — the pair over each, the Ed25519
+  signature and then the ML-DSA-65 one.
 
-A PEM file ends with a newline, as an end writes it. Its keys were made for the example and kept
-nowhere, so a request proves only what the example shows.
+A PEM file ends with a newline, as an end writes it. The keys of the PEM files and of the
+signatures were made for the example and kept nowhere, so a request or a signature proves only what
+the example shows.

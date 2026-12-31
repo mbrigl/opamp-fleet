@@ -36,3 +36,7 @@ insert_final_newline = true
 # A signing file is a file an operator keeps and carries, and ends with a newline as
 # `opamp-fleetctl` writes it.
 insert_final_newline = true
+
+[crates/fleet-protocol/examples/*-statement.txt]
+# A signed statement ends each of its lines with a newline, its last one too.
+insert_final_newline = true

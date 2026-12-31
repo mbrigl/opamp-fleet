@@ -95,6 +95,102 @@ pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
+    /// The fixed examples of fleet-protocol (DEV-client-server-own-repositories §16).
+    macro_rules! example {
+        ($name:literal) => {
+            include_str!(concat!("../../fleet-protocol/examples/", $name))
+        };
+    }
+
+    /// The artifact the examples sign: the SHA-256 of `the artifact of the example`.
+    const EXAMPLE_HASH: &str = "60f36f4a92ec51c3b36fa1e0e339009957f329c6e467be8779e6f98117140201";
+
+    fn the_examples_statements() -> (Vec<u8>, Vec<u8>) {
+        let hash = hex::decode(EXAMPLE_HASH).expect("hex");
+        (
+            statement("io.opentelemetry.collector", "1.2.3", &hash),
+            floor_statement("io.opentelemetry.collector", "1.2.3"),
+        )
+    }
+
+    /// Each statement is built as its fixed example, byte for byte.
+    /// Verifies: PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor
+    #[test]
+    fn each_statement_is_its_fixed_example() {
+        let (package, floor) = the_examples_statements();
+        assert_eq!(package, example!("package-statement.txt").as_bytes());
+        assert_eq!(floor, example!("floor-statement.txt").as_bytes());
+    }
+
+    /// The fixed Ed25519 signature and the fixed pair over each statement hold; one changed byte in
+    /// the statement, or in either half, refuses them, naming the half that fails.
+    /// Verifies: PKG-signed-packages-and-delivery, SEC-post-quantum-hybrid
+    #[test]
+    fn the_fixed_signatures_hold_and_one_changed_byte_refuses_them() {
+        use pair::{verify_pair, MlDsa65Key, PairRefusal};
+        let ed25519_key = hex::decode(example!("ed25519-public-key.hex")).expect("hex");
+        let ml_dsa_key = MlDsa65Key::from_hex(example!("ml-dsa-65-public-key.hex")).expect("key");
+        let (package, floor) = the_examples_statements();
+        for (statement, signature, signature_pair) in [
+            (
+                package,
+                example!("package-signature.hex"),
+                example!("package-signature-pair.hex"),
+            ),
+            (
+                floor,
+                example!("floor-signature.hex"),
+                example!("floor-signature-pair.hex"),
+            ),
+        ] {
+            let signature = hex::decode(signature).expect("hex");
+            let signature_pair = hex::decode(signature_pair).expect("hex");
+            assert_eq!(signature.len(), ED25519_SIGNATURE_LEN);
+            assert!(hivevm_pki::read::ed25519_verifies(
+                &ed25519_key,
+                &statement,
+                &signature
+            ));
+            assert_eq!(
+                verify_pair(&statement, &signature_pair, &ed25519_key, &ml_dsa_key),
+                Ok(())
+            );
+
+            let mut changed = statement.clone();
+            changed[0] ^= 1;
+            assert!(!hivevm_pki::read::ed25519_verifies(
+                &ed25519_key,
+                &changed,
+                &signature
+            ));
+            assert_eq!(
+                verify_pair(&changed, &signature_pair, &ed25519_key, &ml_dsa_key),
+                Err(PairRefusal::Invalid {
+                    ed25519: true,
+                    ml_dsa_65: true
+                })
+            );
+            let mut bad_ed25519 = signature_pair.clone();
+            bad_ed25519[0] ^= 1;
+            assert_eq!(
+                verify_pair(&statement, &bad_ed25519, &ed25519_key, &ml_dsa_key),
+                Err(PairRefusal::Invalid {
+                    ed25519: true,
+                    ml_dsa_65: false
+                })
+            );
+            let mut bad_ml_dsa = signature_pair.clone();
+            bad_ml_dsa[ED25519_SIGNATURE_LEN] ^= 1;
+            assert_eq!(
+                verify_pair(&statement, &bad_ml_dsa, &ed25519_key, &ml_dsa_key),
+                Err(PairRefusal::Invalid {
+                    ed25519: false,
+                    ml_dsa_65: true
+                })
+            );
+        }
+    }
+
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn the_statement_names_type_version_and_hash() {
