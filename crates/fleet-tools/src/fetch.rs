@@ -146,7 +146,7 @@ impl AgentKind {
             // every other agent's is — and by OPS-releases-glibc-floor-installers it is named and
             // packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
-                service_name: "supervisor",
+                service_name: fleet_protocol::attributes::CLIENT_AGENT_TYPE,
                 repo: "mbrigl/opamp-fleet",
             },
         }

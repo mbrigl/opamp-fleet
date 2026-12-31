@@ -22,7 +22,12 @@
 //! What it misses: a part a crate puts together from pieces in more than one literal, the tests of
 //! a crate, which may spell a part to hold an end to it, and the bundled UI, which is no Rust code:
 //! the Server's test `the_ui_states_the_signing_file_as_the_contract_does` holds its formats of the
-//! signing file to the contract's.
+//! signing file to the contract's, and its test
+//! `the_ui_takes_the_agent_type_and_the_signature_attribute_from_the_server` finds the page
+//! stating neither. The prefix `supervisor.` is no row of its own, since a file's
+//! name, as `supervisor.toml`, begins with it too: the table names each key of the namespace, and
+//! the Client's own statement of the prefix and of its Agent type is held to the contract's by the
+//! Client's test `the_client_states_its_agent_type_and_prefix_as_the_contract_does`.
 
 #[path = "../../fleet-server/tests/source/mod.rs"]
 mod source;
@@ -73,6 +78,30 @@ const SPELLED_BY_THE_CONTRACT: &[(&[&str], &str)] = &[
     (
         &["opamp-fleet-signing-v2"],
         "the format of a signing file signed with both keys",
+    ),
+    (
+        &["opamp-fleet-package-v1"],
+        "the prefix of a package signature's statement",
+    ),
+    (
+        &["opamp-fleet-floor-v1"],
+        "the prefix of a floor signature's statement",
+    ),
+    (
+        &["opamp_fleet.package.signature"],
+        "the attribute that asks for both package signatures",
+    ),
+    (
+        &["ed25519+ml-dsa-65"],
+        "the value of the attribute that asks for both package signatures",
+    ),
+    (
+        &["supervisor.kind."],
+        "the prefix of the kinds a Client carries",
+    ),
+    (
+        &["supervisor.package.version"],
+        "the version of the Package a Supervisor installed",
     ),
 ];
 

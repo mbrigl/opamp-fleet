@@ -568,6 +568,12 @@
     <script>
       const $ = (id) => document.getElementById(id);
 
+      // The values of fleet-protocol the page shows by: the Client's own Agent type and the
+      // attribute, with its value, by which an Agent asks for both package signatures. The Server
+      // fills them in as it serves the page, so the page states none of them
+      // (DEV-client-server-own-repositories §12).
+      const CONTRACT = {/* the Server fills this in */};
+
       // The theme: light, dark or the system's, remembered per browser, since there is nothing
       // per-operator on the server to keep it in.
       // The buttons show only their sign; the name is the screen reader's and the tooltip's.
@@ -657,7 +663,7 @@
       const esc = (s) => (s ?? "").toString().replace(/[&<>"'`]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" }[c]));
       // The grammar an Agent's effective configuration is coloured with, chosen by the type the
       // Agent reports (SRV-ui-colours-with-shiki §3); any other type is shown plain.
-      const CONFIG_GRAMMARS = new Map([["supervisor", "toml"], ["fluent-bit", "ini"]]);
+      const CONFIG_GRAMMARS = new Map([[CONTRACT.client_agent_type, "toml"], ["fluent-bit", "ini"]]);
       const configGrammar = (type) => ((type || "").startsWith("otelcol") ? "yaml" : CONFIG_GRAMMARS.get(type) || null);
       // Coloured configurations by grammar and text: the refresh every two seconds draws an
       // unchanged one from here instead of colouring it again. A text whose colouring failed is
@@ -879,7 +885,7 @@
         }
         // An agent whose client holds both package keys says so in its description, and takes a
         // package only with both signatures (SEC-post-quantum-hybrid §22 and §26).
-        if ((a.non_identifying_attributes || {})["opamp_fleet.package.signature"] === "ed25519+ml-dsa-65") {
+        if ((a.non_identifying_attributes || {})[CONTRACT.signature_attribute] === CONTRACT.signature_hybrid) {
           chips.push(`<span class="pill green" title="its client holds the Ed25519 and the ML-DSA-65 package keys, and installs a package or updates itself only when both signatures verify">🔏 requires both signatures</span>`);
         }
         if (a.package_signature_missing) {
@@ -1939,9 +1945,8 @@
 
       const depPath = (name) => `/api/v1/deployments/${encodeURIComponent(name)}`;
       // The Client's own agent type, which the Server never uninstalls
-      // (PKG-uninstall-explicit-until-put-back §2): fleet_protocol::attributes::CLIENT_AGENT_TYPE. The
-      // button is left off; the Server refuses too.
-      const CLIENT_AGENT_TYPE = "supervisor";
+      // (PKG-uninstall-explicit-until-put-back §2). The button is left off; the Server refuses too.
+      const CLIENT_AGENT_TYPE = CONTRACT.client_agent_type;
       const currentDepView = () => deployments.find((d) => d.name === currentDep) || null;
 
       // Three counts, because zero has three meanings and only the first is a mistake to hunt:

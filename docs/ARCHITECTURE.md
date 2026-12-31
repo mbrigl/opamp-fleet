@@ -334,11 +334,15 @@ Fourteen crates in one workspace
   its own ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)); a key it refuses is an
   error of its own, which each program prints with its causes. It holds the project's own
   `supervisor.*` attribute keys, which a Client states and the Server reads, and the Client's
-  Agent type (`attributes`). Each has a fixed example under `crates/fleet-protocol/examples/`,
-  which the crate's writer meets byte for byte and the ends read, and
+  Agent type (`attributes`). The Client states its Agent type and the prefix `supervisor.` itself,
+  held to these by a Client test, and the Server fills the Agent type and the attribute by which an
+  Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
+  fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
+  byte and the ends read, and
   [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
-  proof, a proof's statement, the revocation list's path or a signing file's format.
+  proof, a proof's statement, the revocation list's path, a signing file's format, a signature
+  statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version this build reports (`version`), when a certificate counts as ending, with its end read
   and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the

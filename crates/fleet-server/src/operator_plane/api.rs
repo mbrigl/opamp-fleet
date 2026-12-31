@@ -258,7 +258,7 @@ static CONTENT_SECURITY_POLICY: std::sync::LazyLock<header::HeaderValue> =
     std::sync::LazyLock::new(|| {
         use base64::Engine as _;
         use sha2::Digest as _;
-        let page = include_str!("../../static/index.html");
+        let page = PAGE.as_str();
         // Each `<script …>` without a `src`, whatever its other attributes.
         let hashes: String = page
             .split("<script")
@@ -323,8 +323,24 @@ async fn security_headers(request: Request, next: Next) -> Response {
 
 /// The bundled UI: one embedded page, no frontend toolchain (DEV-programs-run-on-tokio-axum).
 async fn index() -> Html<&'static str> {
-    Html(include_str!("../../static/index.html"))
+    Html(PAGE.as_str())
 }
+
+/// Where the page names the values of `fleet-protocol` it shows by, which the Server fills in.
+const CONTRACT_IN_THE_PAGE: &str = "{/* the Server fills this in */}";
+
+/// The bundled UI as the Server serves it: the embedded page with the values of `fleet-protocol` it
+/// shows by filled in, the Client's own Agent type and the attribute, with its value, by which an
+/// Agent asks for both package signatures. The page states none of them
+/// (DEV-client-server-own-repositories §12).
+static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let contract = serde_json::json!({
+        "client_agent_type": fleet_protocol::attributes::CLIENT_AGENT_TYPE,
+        "signature_attribute": fleet_protocol::package::SIGNATURE_ATTRIBUTE,
+        "signature_hybrid": fleet_protocol::package::SIGNATURE_HYBRID,
+    });
+    include_str!("../../static/index.html").replacen(CONTRACT_IN_THE_PAGE, &contract.to_string(), 1)
+});
 
 /// The bundled UI's stylesheet, the quiet look where colour says only state and one accent, kept
 /// apart from the page so its look can be replaced without touching the markup or the scripts.

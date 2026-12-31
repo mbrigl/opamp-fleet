@@ -24,6 +24,14 @@ no task and reads no clock.
   (`ProofError`).
 - `revocation_list` — the path a Server serves the Gateways' list of revoked certificates on,
   `/v1/gateway/revocations`, and its body. A reader ignores a field it does not know.
+- `package` — what a package signature and a floor signature cover, `opamp-fleet-package-v1` and
+  `opamp-fleet-floor-v1` with the Agent type, the version and, of a package, the artifact's SHA-256
+  (`statement`, `floor_statement`), the attribute an Agent asks for both signatures by
+  (`SIGNATURE_ATTRIBUTE`, `SIGNATURE_HYBRID`), the sizes of a pair, and the hex form of an
+  ML-DSA-65 public key (`ml_dsa_public_key`, refusing with `KeyError`); `package::pair` checks a
+  pair, refusing a key with `DecodeError`.
+- `attributes` — this project's own attribute keys, `supervisor.*`, and the Client's Agent type,
+  `supervisor`.
 - `signing_file` — the two formats of the signing file, `opamp-fleet-signing-v1` and
   `opamp-fleet-signing-v2`, and their fields (`FIELDS`, `ENTRY_FIELDS`), read refusing a field it
   does not know (`read`) and written as `opamp-fleetctl` writes them (`write`); what a file must be
