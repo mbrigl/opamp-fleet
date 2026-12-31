@@ -72,6 +72,12 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in the crate that held the calls, and the Client's tests never ran it
   (17e0754ef).
+- **A test reads a certificate's PEM through the crate the guard allows** — a test in a tree that
+  `no_code_reads_a_request_through_another_pem_reader` reads takes a certificate's DER through
+  `hivevm_tls::certificates`, or decodes its base64 itself, never through `x509_parser::pem` or
+  another PEM reader. The guard reads tests too, and it made the examples' commit of ticket 07 of
+  `fleet-protocol-and-release` red (4cd0d5c7) and the gate of ticket 08 red, a further run of
+  626 s (d0cd7be5).
 - **A test reaches a binary of the workspace by `CARGO_BIN_EXE_<name>` alone** — never by a path
   beside its own binary, which Cargo may move. The harness of the Supervisor kinds looked for
   `stub_agent` one directory up from `deps/`; Cargo 1.100 builds a test binary elsewhere, and every
