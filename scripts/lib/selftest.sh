@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by the project's self-tests, scripts/test-*.sh and the adapter's, sourced as their first
+# Shared by the project's self-tests, scripts/test-*.sh, and the adapter's, sourced as their first
 # act: the repository root, a temporary directory for the fixtures, the counters, the guard on a
 # fixture's path, the reader of the fixture tables, one counted assertion, and the summary, and what
 # this project adds to them.

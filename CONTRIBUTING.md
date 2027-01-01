@@ -85,8 +85,8 @@ scripts/test-*.sh     # self-tests of the project's own checks, sensors, and dev
 scripts/lib/          # what the project's scripts share: the bash floor (bash.sh), the root a
                       # script reads (root.sh), the ADR header (adr.sh), the findings of a check
                       # (check.sh), git (git.sh), the self-tests' library (selftest.sh); the scope
-                      # of a local Cargo check (scope.sh), what a script that builds does first (build.sh), and the
-                      # stores, the token, and the Collector of the checks
+                      # of a local Cargo check (scope.sh), what a script that builds does first
+                      # (build.sh), and the stores, the token, and the Collector of the checks
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
 scripts/*.sh          # run by hand: the dev tools
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
