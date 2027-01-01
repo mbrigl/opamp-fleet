@@ -149,6 +149,17 @@ run = ["bash", "scripts/test-check-named-tests.sh"]
 label = "Named tests"
 run = ["bash", "scripts/check-named-tests.sh"]
 
+# The gate runs scripts/check-libraries-package.sh on the metadata alone. The packaging, with
+# --package, runs in the job libraries-package of ci.yml, since cargo reads the registry's index
+# for it (DEV-libraries-packaged-before-published §17, part 3a); the self-test packages offline.
+[[check]]
+label = "Libraries package self-test"
+run = ["bash", "scripts/test-check-libraries-package.sh"]
+
+[[check]]
+label = "Libraries package"
+run = ["bash", "scripts/check-libraries-package.sh"]
+
 [[check]]
 label = "Timed waits sensor self-test"
 run = ["bash", "scripts/test-report-timed-waits.sh"]

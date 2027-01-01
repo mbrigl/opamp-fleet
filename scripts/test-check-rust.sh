@@ -1339,8 +1339,11 @@ real_rust --changed
 name="a run scoped to a change of fleet-tools under the real cargo"
 check "$name: the check passes" test "$RC" -eq 0
 ((RC == 0)) || tail -n 20 <<< "$OUT" | sed 's/^/    /' >&2
+# The real cargo writes its wait for the package cache's lock first when a check beside this
+# self-test in nuc gate holds it; that line is cargo's, not the check's.
 check "$name: the first line names the affected crate" \
-  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-tools; CI runs the whole workspace."
+  test "$(grep -v '^ *Blocking waiting for file lock' <<< "$OUT" | head -n 1)" \
+  = "check-rust: affected crates: fleet-tools; CI runs the whole workspace."
 git -C "$real" checkout -q -- .
 # A feature the check names that a crate does not declare fails the run with Cargo's refusal, here
 # that of a program's feature in the graph.
