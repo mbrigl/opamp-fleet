@@ -1,4 +1,4 @@
-# NUC-changes-take-three-lanes: A change takes the routine, normal, or risky lane, and its review stops after three rounds
+# NUC-changes-take-three-lanes: A change takes the routine, normal, or risky lane, and its review stops after two rounds, or after three when the second finds what must be fixed
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-23
@@ -29,10 +29,22 @@ A change that touches only text with no rule in it gains little from a reviewer.
 touches the rules, the hooks, or the checks gains most from one, and it gains more before the
 code than after it.
 
+The first form of clause 4, a limit of three rounds, left most of the cost standing. The 526
+hand-offs with a `Measures:` line in the eleven repositories on `nuc.toml`, from 2026-12-13 to
+2026-12-29, show it:
+
+- Of the 267 that count their tokens, the 56 with three rounds or more carry 54 % of the fresh
+  tokens.
+- A later round often reads only the hand-off: 33 reviews name a round on the draft alone, its
+  trailers, its round count, or its figures.
+- Of the 267 that count their tokens, a change whose diff stays within 400 lines took 1.56
+  rounds and a median of about 121 000 fresh tokens per hand-off. A larger one took 3.34 rounds
+  and 645 000.
+
 ## Decision
 
-We will route each change by its risk into one of three lanes, and stop its review after three
-rounds.
+We will route each change by its risk into one of three lanes. Its review stops after two rounds,
+or after a third when the second finds what must be fixed.
 
 1. **Lanes.** The hand-off names its lane in a trailer `Lane:`.
    - `routine`: the change touches only the routine paths under `[lanes]` in `nuc.toml`, or only
@@ -49,9 +61,17 @@ rounds.
 3. **Design note.** The note names the invariants, the failure cases, the approach, and one
    alternative. It stands in the ticket, or under `.scratch/` without one. A proposed ADR that
    carries the design replaces it.
-4. **Round limit.** After the third review round of a diff, the agent must stop. The human
-   chooses another round, a split, or a drop. The rounds count per ticket, or per branch without
-   one. The review of the note is no such round.
+4. **Round limit.** A diff gets at most two review rounds.
+   - A third round may run only when the second reports a finding that must be fixed.
+   - After a second round without such a finding, the agent must not start a third. It fixes a
+     lesser finding only as [NUC-main-only-via-pr §8](NUC-main-only-via-pr.md) lets a fix stand
+     without a review. It names every other one in the doubts of the hand-off.
+   - After the third round, the agent must stop. The human chooses another round, a split, or a
+     drop.
+   - The rounds count per ticket, or per branch without one.
+   - The review of the note is no such round. Nor is a review that
+     [NUC-main-only-via-pr §8](NUC-main-only-via-pr.md) needs after a change of the base or after a
+     rework.
 5. **Check.** `nuc branch ready` must refuse a hand-off without its lane, or with a lane below its
    paths.
 
@@ -80,8 +100,12 @@ template to routine. Neither choice needs an ADR.
 - **A design note in an ADR for every risky change.** The decision would stay in the record. Most
   risky changes implement within an ADR in force and need none, and the rule text would grow per
   change.
-- **A limit of two or of five rounds.** Two would stop about a third of all hand-offs. Five would
-  catch only the three branches named in the Context.
+- **A limit of three rounds for every diff.** The earlier form of clause 4. A third round ran after
+  a second that found only lesser points, and the hand-offs with three rounds or more carried more
+  than half of the fresh tokens.
+- **A hard limit of two rounds.** It is the cheapest. A must-fix finding of the second round would
+  reach the hand-off unread, or go to the human every time.
+- **A limit of five rounds.** It would catch only the three branches named first in the Context.
 - **A new script that sorts a change into its lane.** `nuc branch ready` reads the branch's paths
   already, and `nuc` reads `nuc.toml`. A table there and a few lines in `nuc` decide the same.
 
@@ -90,6 +114,8 @@ template to routine. Neither choice needs an ADR.
 - The 81 hand-off commits named in the Context, read with
   `git log --grep='^Reviewed-tree:' --format=%B` in each of the three repositories. Four
   subagents classified each review finding. The tables lie outside the tree.
+- The 526 hand-off commits named in the Context, read for their `Measures:` line and the
+  `--shortstat` of their merged pull request. The tables lie outside the tree.
 - No external source was consulted. The decision is cheap to reverse: a lane is a trailer and a
   list of paths.
 
@@ -97,7 +123,10 @@ template to routine. Neither choice needs an ADR.
 
 - Positive: a release, a lock update, or a change of plain documents costs no round.
 - Positive: the costliest defects meet a reviewer before the code exists.
-- Positive: no branch runs past three rounds without the human's decision.
+- Positive: no branch runs past three rounds without the human's decision, and only a must-fix
+  finding of the second round opens a third.
+- Negative: a lesser finding of the second round that no test decides and no wording of the
+  reviewer fixes stays in the doubts, for the human to weigh at the merge.
 - Negative: a risky change costs one more review, of its note.
 - Negative: the table `[lanes]` is one more part of `nuc.toml` to keep, and a take-up merges it
   like the rest of the file. A path missing from it makes a change normal, never routine.
@@ -119,4 +148,5 @@ tests of `nuc-tools` run it on fixture hand-offs and cite this ADR.
 
 - whether a change had to be raised to risky (clause 2);
 - whether a risky change had its design note reviewed before its code (clauses 1 and 3);
-- whether the agent stopped after the third round (clause 4).
+- whether a third round followed a must-fix finding of the second, and whether the agent stopped
+  after it (clause 4).

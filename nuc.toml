@@ -4,7 +4,7 @@
 # release.
 # comments/width, off until named, holds the convention "A comment wraps at 100 columns" of
 # docs/CONVENTIONS.md. 0.13.0 is the first nuc that reads not_gates.
-minimum = "0.16.2"
+minimum = "0.16.13"
 rules = [
   "boundary/core",
   "budget/list",
@@ -100,20 +100,8 @@ risky = [
   "packaging/",
 ]
 
-# The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
-# under .agents/ and .github/scripts/, and ShellCheck on those scripts.
-
-[[check]]
-label = "Repository settings sensor self-test (adapter)"
-run = ["bash", ".github/scripts/test-sensor-repo-settings.sh"]
-
-[[check]]
-label = "ShellCheck"
-run = [
-  "shellcheck", "-x",
-  ".agents/lib/bash.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
-  ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
-]
+# The checks the list does not carry go in [[check]] tables, which nuc gate runs beside it. The
+# template declares none, since nuc carries each of its former scripts as a command.
 
 # The project's own checks, sensors, and self-tests under scripts/, each with the label the runner
 # gave it. A check that read a range of the runner reads its default: the merge base with

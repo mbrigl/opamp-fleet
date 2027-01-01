@@ -32,8 +32,6 @@ repo() {
   mkdir -p "$d/scripts/lib" "$d/packaging/linux"
   cp "$ROOT/scripts/check-shell-lint.sh" "$d/scripts/"
   cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
-  mkdir -p "$d/.agents/lib"
-  cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
   printf '%s\n' '#!/usr/bin/env bash' 'echo "clean"' > "$d/scripts/clean.sh"
   git -C "$d" init -q -b main
   echo "$d"
@@ -81,8 +79,6 @@ d="$work/no-git"
 mkdir -p "$d/scripts/lib"
 cp "$ROOT/scripts/check-shell-lint.sh" "$d/scripts/"
 cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
-mkdir -p "$d/.agents/lib"
-cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
 run "$d"
 check "a root that is no git repository fails" test "$rc" -eq 1
 

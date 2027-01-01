@@ -77,7 +77,7 @@ The rules of the record stand in `NUC-` ADRs. The mechanics of the record are in
    [NUC-decisions-are-proposed-then-accepted §2](docs/adr/NUC-decisions-are-proposed-then-accepted.md).
 3. Proposal:
    [NUC-decisions-are-proposed-then-accepted §3](docs/adr/NUC-decisions-are-proposed-then-accepted.md).
-   The exception for a normalization and for the template's correction:
+   The exception for a normalization:
    [NUC-decisions-are-proposed-then-accepted §4](docs/adr/NUC-decisions-are-proposed-then-accepted.md).
 4. Implementation:
    [NUC-decisions-are-proposed-then-accepted §4](docs/adr/NUC-decisions-are-proposed-then-accepted.md).

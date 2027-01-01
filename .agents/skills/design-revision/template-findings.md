@@ -38,12 +38,3 @@ comment on its issue, and leave it
 ([NUC-template-learns-from-projects §1](../../../docs/adr/NUC-template-learns-from-projects.md)).
 Draft no finding from an entry marked so. A revision that found nothing about the template drafts
 none.
-
-## In the template's own repository
-
-The open issues of the form `template-finding.md` are a second input
-([NUC-template-learns-from-projects §5](../../../docs/adr/NUC-template-learns-from-projects.md)).
-Their titles start with `[Finding]`. The human hands them over, or instructs the session to read
-them with `gh`. List each as a candidate for a ticket in the results. The human decides which
-becomes a ticket, and closes each issue listed, with a link to its ticket or the reason it was
-declined.

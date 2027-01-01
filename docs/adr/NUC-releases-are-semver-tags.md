@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** NUC maintainer
-- **Applies to:** the tags of the template repository, the **Template** section of `README.md`, the rule `docs/template-release` of `nuc`, the pull request that lands a release, and the take-up of a release in a derived project
+- **Applies to:** the tags of the template repository, the **Template** section of `README.md`, the rule `docs/template-release` of `nuc`, and the take-up of a release in a derived project
 
 ## Context
 
@@ -21,6 +21,11 @@ The template's ADRs are a fixed base that a project never edits
 ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)). So a release can carry its ADRs
 as files, and a take-up can replace them.
 
+Clauses 2, 3, 7, and 8 decided how the template cuts a release: who cuts it, how its version is
+picked, the map of a re-cut, and that it carries no proposed `NUC-` ADR. They bind only the
+template's own repository. Template release v0.19.0 removed them, and their numbers stay unused.
+They live on in `OPS-template-cuts-its-releases` of hivevm/nuc-tools, which governs the template.
+
 ## Decision
 
 We will release the template as annotated SemVer tags on `main`, and every repository names the
@@ -29,18 +34,7 @@ release it carries in its README.
 1. **Tags.** A release is an annotated tag `vX.Y.Z` on `main`, versioned by
    [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html). A tag carries no pre-release suffix and no
    build metadata.
-2. **Cut.** Only a human cuts a release. A pull request moves the release line to the new
-   version. The human tags the merge commit. The tag's annotation must say what changed
-   and what a derived project does to take it up. So must the host's release built from it, where
-   the host has one.
-3. **Version.** The maintainer picks the part of the version by the change:
-   - a major is a change a derived project must act on, such as a `NUC-` clause changed in
-     meaning;
-   - a minor adds a check, an ADR, a skill, a catalogue entry, or a document;
-   - a patch changes wording, or fixes a script without changing what it decides.
-
-   Before `v1.0.0` a minor may break, per SemVer item 4. The maintainer may pick another part.
-   Then the notes must name the part this clause gives and the steps a derived project takes.
+<!-- Clauses 2 and 3 were removed, and their numbers stay unused. -->
 4. **Release line.** The `Template release` line of the README names the release the
    repository carries, or `unreleased` before the first.
 5. **Moving the line.** A derived project moves the line only when it takes up a release.
@@ -53,22 +47,15 @@ release it carries in its README.
    - It moves the release line and runs the checks.
 
    The project's ADRs keep their identifiers. A take-up needs no normalization.
-7. **Re-cut.** A release that merges, splits, or removes a `NUC-` ADR is a major. Before `v1.0.0`
-   it may be a minor, per clause 3. Its notes must carry the map from each old identifier and
-   clause to its new home.
-8. **Accepted only.** A release carries no `proposed` `NUC-` ADR. A derived project can neither
-   accept nor reject one, since it never edits a `NUC-` file
-   ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)). A proposed `NUC-` ADR waits on a branch of
-   its own until the human accepts it.
+<!-- Clauses 7 and 8 were removed, and their numbers stay unused. -->
 
 **Out of scope:**
 
+- how the template cuts a release and picks its version, which binds only the template's own
+  repository;
 - a changelog file and release automation;
 - how a derived project merges the files of a release other than the `NUC-` files;
-- which releases receive fixes, which `SECURITY.md` states;
-- the correction of `NUC-` ADRs in place, which
-  [NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)
-  decides.
+- which releases receive fixes, which `SECURITY.md` states.
 
 ## Latitude
 
@@ -121,18 +108,12 @@ The catalogue has no entry for these choices, and none of them needs an ADR.
 - Positive: a take-up replaces files and runs the checks; it needs no normalization.
 - Negative: the line moves by hand. A release nobody cuts leaves `main` ahead of the last tag.
 - Negative: a project that never moves the line carries a state that grows old.
-- Negative: a `NUC-` ADR that reaches `main` while proposed holds the next release until the
-  human accepts it or moves it to a branch of its own.
 - Follow-ups: the order of work of a take-up is a procedure of the `normalize` skill.
 
 ## Enforcement
 
-- The rule `docs/template-release` of `nuc` fails on a missing or malformed release line
-  (clause 4).
-- The same rule fails on each 🟡 proposed `NUC-` ADR when the change moves the version on the
-  release line (clause 8). It compares the line with the one at the merge base with
-  `origin/main`, else `main`. Such a change cuts a release, or a derived project takes one up.
-  Without a merge base the rule reads the line alone.
+The rule `docs/template-release` of `nuc` fails on a missing or malformed release line
+(clause 4).
 
-**Not mechanically decidable:** clauses 2, 3, and 5. The review of the release pull request holds
-whether the version fits the change, and whether the tag exists and the line moved.
+**Not mechanically decidable:** clause 5. The review of a take-up holds that the line moved with
+it, and only with it.

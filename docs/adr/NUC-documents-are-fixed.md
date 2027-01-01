@@ -58,7 +58,7 @@ rules in one rule file.
    - A project must narrow a `NUC-` clause the change invalidates by an ADR of its own, or fork
      the template ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)).
    - The template repository corrects its own `NUC-` ADR in place instead
-     ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+     (`OPS-template-corrects-in-place §2` of hivevm/nuc-tools).
 3. **Rule file.** A repository must have exactly one rule file. It is vendor-neutral and the one
    source of working rules.
    - Another document must cite a working rule by a link to its section anchor and must not
