@@ -333,6 +333,52 @@ mod tests {
         assert_eq!(config.certificate_files(), [PathBuf::from("server.pem")]);
     }
 
+    /// The line `server pki status` prints for a certificate that is valid, ending and ended, and
+    /// the exit code, in the words of today: the fixed certificate of the contract's examples,
+    /// valid from 2026-01-01 to 2036-01-01, at three fixed times.
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_certificate_s_end_is_said_in_the_words_of_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("ca.pem");
+        std::fs::write(
+            &file,
+            include_bytes!("../../../fleet-protocol/examples/bootstrap-certificate.pem"),
+        )
+        .expect("write");
+        let ending = read_ending(&file).expect("read");
+        let at = |unix: i64| OffsetDateTime::from_unix_timestamp(unix).expect("time");
+        let (fine, soon, ended) = (at(1_893_456_000), at(2_081_721_600), at(2_082_931_200));
+        let rest = format!(
+            "2036-01-01  serial 1e8c0e0af9e7a9c1a4467449a8bd35e74c499dbc  \
+             CN=OpAMP Fleet Bootstrap Certificate  ({})",
+            file.display()
+        );
+        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        assert_eq!(ending.line(fine), format!(r"ok        2191 days  {rest}"));
+        assert_eq!(ending.line(soon), format!("ENDS SOON 12 days  {rest}"));
+        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        assert_eq!(ending.line(ended), format!(r"ENDED     -2 days  {rest}"));
+        let endings = [ending];
+        assert_eq!(
+            [fine, soon, ended].map(|now| exit_code(&endings, now)),
+            [0, 1, 2]
+        );
+        std::fs::write(
+            &file,
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        )
+        .expect("write");
+        assert_eq!(
+            read_ending(&file).expect_err("no certificate"),
+            format!(
+                "cannot read {}: Parsing Error: Der(UnexpectedTag {{ expected: Some(Tag(16)), \
+                 actual: Tag(0) }})",
+                file.display()
+            )
+        );
+    }
+
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn status_exits_by_the_worst_end() {
