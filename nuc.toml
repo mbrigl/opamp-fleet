@@ -150,14 +150,6 @@ label = "Named tests"
 run = ["bash", "scripts/check-named-tests.sh"]
 
 [[check]]
-label = "Named test markers self-test"
-run = ["bash", "scripts/test-check-named-test-markers.sh"]
-
-[[check]]
-label = "Named test markers"
-run = ["bash", "scripts/check-named-test-markers.sh"]
-
-[[check]]
 label = "Timed waits sensor self-test"
 run = ["bash", "scripts/test-report-timed-waits.sh"]
 

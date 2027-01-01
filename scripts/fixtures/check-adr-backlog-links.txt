@@ -3,7 +3,7 @@
 # of the fences and code spans it skips.
 #
 # One case per line, four fields separated by ' | ', the fields of
-# scripts/fixtures/check-named-test-markers.txt:
+# scripts/fixtures/check-named-tests.txt:
 #
 #   <pass or fail> | <what the output holds, or -> | <name> | <tree>
 #
@@ -23,7 +23,7 @@
 #   rm <path>                   the file or directory removed
 #
 # In the lines, ' ⏎ ' separates two. An identifier is written as in
-# scripts/fixtures/check-named-test-markers.txt: a colon after two to five capital letters, not
+# scripts/fixtures/check-named-tests.txt: a colon after two to five capital letters, not
 # preceded by a letter, a digit, or '_', and before a letter or a digit, reads as a hyphen.
 
 fail | docs/adr-backlog-links:relative @ docs/adr/SEC:x-rule.md @ [entry](../backlog/an-entry.md) | an ADR with a relative link to a backlog entry | adr SEC:x-rule accepted See [entry](../backlog/an-entry.md).

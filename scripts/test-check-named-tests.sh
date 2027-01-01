@@ -4,9 +4,10 @@
 # Verifies: NUC-decisions-cite-tests NUC-checks-run-by-nuc
 #
 # The cases stand in the table scripts/fixtures/check-named-tests.txt: each builds a throwaway git
-# repository with an ADR whose Enforcement names tests and the files that define them or do not,
-# runs the check against it, and asserts the exit code, the rule key, and the ADR's file and line,
-# the test, and the files the finding names. Last, the arguments the check refuses.
+# repository with ADRs whose Enforcement names tests and the files that define them or do not,
+# marked or not, runs the check against it, and asserts the exit code, the rule key, and the
+# ADR, the test, and the files the finding names. Last, the arguments the check refuses and the
+# two tables of nuc.toml that declare the check.
 #
 # Usage:
 #     scripts/test-check-named-tests.sh
@@ -49,7 +50,7 @@ while IFS= read -r line; do
   d="$(repo "table-$n")"
   fixture "$d"
   while IFS= read -r step; do
-    read -r op id word _ <<< "$step"
+    read -r op id word names <<< "$step"
     case "$op" in
       adr)
         st="$(status "$word")" || exit 2
@@ -58,9 +59,17 @@ while IFS= read -r line; do
           printf '# %s: decision\n\n- **Status:** %s\n\n' "$id" "$st"
           printf '## Decision\n\nWe will.\n\n## Enforcement\n\n%s\n' "${text// ⏎ /$'\n'}"
         } > "$d/docs/adr/$id.md" ;;
+      names)
+        st="$(status "$word")" || exit 2
+        {
+          printf '# %s: decision\n\n- **Status:** %s\n\n' "$id" "$st"
+          printf '## Decision\n\nWe will.\n\n## Enforcement\n\n'
+          # shellcheck disable=SC2016 # the backticks are Markdown's
+          for test in $names; do printf -- '- `%s` decides it.\n' "$test"; done
+        } > "$d/docs/adr/$id.md" ;;
       text)
         mkdir -p "$(dirname "$d/$id")"
-        text="${step#text "$id" }"
+        text="${step#text "$id" }" text="${text//%mark/Verifies:}"
         printf '%s\n' "${text// ⏎ /$'\n'}" > "$d/$id" ;;
       *) echo "fixture table: unknown step '$step'" >&2; exit 2 ;;
     esac
@@ -79,5 +88,12 @@ check "an argument it does not read exits 2" \
 mkdir -p "$work/no-git"
 check "a root that is no git repository exits 2" \
   bash -c '"$@" >/dev/null 2>&1; test $? -eq 2' _ bash "$CHECK" --root "$work/no-git"
+
+# --- cases: the runner -----------------------------------------------------------------------
+
+check "nuc.toml declares the check" \
+  declared "Named tests" bash scripts/check-named-tests.sh
+check "nuc.toml declares the self-test" \
+  declared "Named tests self-test" bash scripts/test-check-named-tests.sh
 
 summary "Named tests check self-test"
