@@ -4,14 +4,13 @@
 - **Date:** 2026-12-28
 - **Deciders:** NUC maintainer
 - **Applies to:** the git hooks under `.githooks/` and the blob list beside them, `nuc.toml`, the installation of `nuc` in `.devcontainer/` and in the CI job that runs a hook (`.github/workflows/checks.yml` on GitHub), the merge driver of the ADR index in `.gitattributes`, in `.devcontainer/devcontainer.json`, and in the section *Git hooks* of `CONTRIBUTING.md`, the rules `hooks/pin` and `hooks/toml`, and the rules `devcontainer/nuc` and `devcontainer/git-settings`
-- **Supersedes:** [NUC-hooks-run-nuc](NUC-hooks-run-nuc.md)
 
 ## Context
 
-Before NUC-hooks-run-nuc, the template shipped its git hooks as bash scripts under `.githooks/`,
-and every derived project carried a copy. A fix to a hook reached a project only when it took up
-a template release and merged the copy by hand. A hook runs before any check can say which bash
-it found, so the template's earlier ADR on the checks, which
+Before the template's earlier ADR on the hooks, the template shipped its git hooks as bash
+scripts under `.githooks/`, and every derived project carried a copy. A fix to a hook reached a
+project only when it took up a template release and merged the copy by hand. A hook runs before
+any check can say which bash it found, so the template's earlier ADR on the checks, which
 [NUC-checks-run-by-nuc](NUC-checks-run-by-nuc.md) superseded, held each hook to bash 3.2, the one
 macOS ships.
 
@@ -44,12 +43,13 @@ nobody knows is missing. A shim edited by hand, or left behind a `nuc` release, 
 something no release of `nuc` tested. A test that holds a message's wording breaks on every
 rewording and on every map of a normalization, while a key stays.
 
-NUC-hooks-run-nuc made the hooks five reference shims of `nuc`, each pinned by its blob.
+The earlier ADR on the hooks made them five reference shims of `nuc`, each pinned by its blob.
+This ADR superseded it in template release v0.18.0, and v0.19.0 removes its file.
 The fifth shim, `merge-adr-index`, is no hook. It is the merge driver that `.gitattributes`
 names for `docs/adr/README.md`, and the git configuration names the shim. It hands the merge to
 `nuc hook merge-adr-index`. Without `nuc` it merges the index as text and warns, as a clone
-without the driver does. [NUC-template-bash-moves-into-nuc](NUC-template-bash-moves-into-nuc.md)
-moves the template's remaining mechanics into `nuc`. On hivevm/nuc-tools#240 the template asked on
+without the driver does. `OPS-template-bash-moves-into-nuc` of hivevm/nuc-tools moves the
+template's remaining mechanics into `nuc`. On hivevm/nuc-tools#240 the template asked on
 2026-12-27 for the driver as a command of `nuc`, named by the configuration with no shim between.
 `nuc-tools` plans it as an optional ticket of `nuc` 0.16.0.
 
@@ -139,9 +139,9 @@ A project may choose:
 - **Move every check to `nuc` at once.** It removes more bash, but the checks behind `nuc check`
   are a larger change with its own parity to prove. The hooks went first, and the checks followed
   in a change of their own.
-- **Refuse every hook without `nuc`.** The first form of NUC-hooks-run-nuc. git is unusable
-  wherever `nuc` cannot be installed, and a contributor learns `--no-verify`, which drops the
-  guard of `main` too.
+- **Refuse every hook without `nuc`.** The first form of the earlier ADR on the hooks.
+  git is unusable wherever `nuc` cannot be installed, and a contributor learns `--no-verify`,
+  which drops the guard of `main` too.
 - **Pass without `nuc` only where a clone opts in.** It keeps the gate strict in a Dev Container
   whose `nuc` is missing by accident. The contributor who needs the pass most, the one who clones
   once, meets a refusal first. The human chose the warning by default.
@@ -158,9 +158,9 @@ A project may choose:
   binary.
 - **Copy the shims without a pin.** A shim edited by hand would decide unseen, and a shim left
   behind a release would stay so until someone diffed it.
-- **Keep the driver as a fifth pinned shim.** Without `nuc` it warns and merges as text. It is one
-  more pinned file in every project, and its fallback does what a clone without the driver does
-  anyway.
+- **Keep the driver as a fifth pinned shim.** The earlier ADR on the hooks, which template release
+  v0.18.0 superseded. Without `nuc` it warns and merges as text. It is one more pinned file in every
+  project, and its fallback does what a clone without the driver does anyway.
 - **The configuration names `nuc` in every clone, and a merge without `nuc` conflicts.** The form
   `nuc-tools` described on #240: no condition on the configuration. A contributor without `nuc`
   gets a conflict that keeps our side only, without markers, and has to fetch the other side by
@@ -168,6 +168,7 @@ A project may choose:
 
 ## Sources / Prior art
 
+- The earlier ADR on the hooks, at the tag v0.18.0 of the template.
 - Git, *githooks* — <https://git-scm.com/docs/githooks>: hooks are found through `core.hooksPath`
   and run as executables, in any language.
 - Git, *gitattributes*, the section *Defining a custom merge driver* —
@@ -189,9 +190,9 @@ A project may choose:
   its next `nuc`.
 - Positive: a hook itself needs a POSIX sh, not bash 3.2.
 - Positive: every project carries one pinned file fewer.
-- Negative: the scripts of [NUC-checks-run-by-nuc §6](NUC-checks-run-by-nuc.md), among the checks
-  a hook runs, still need bash 4.4, so a contributor outside the Dev Container still installs a
-  current bash.
+- Negative: a project's own scripts of [NUC-checks-run-by-nuc §6](NUC-checks-run-by-nuc.md), among
+  the checks a hook runs, still need bash 4.4, so its contributor outside the Dev Container still
+  installs a current bash.
 - Positive: the tests of `nuc-tools` assert keys, so rewording a message breaks no test, and a
   normalization's map runs over the tree.
 - Positive: a contributor without `nuc` commits, merges, and pushes branches, warned each time,
@@ -215,10 +216,10 @@ A project may choose:
   release that moves such a clause leaves the citation stale until the next shims.
 - Follow-ups: the rules `hooks/pin` and `devcontainer/git-settings` of the `nuc` that carries the
   driver know four shims and the new configuration. The template takes this ADR up only with that
-  `nuc`. In the same change, `.agents/lib/pin.sh` names four hooks, unless
-  NUC-template-bash-moves-into-nuc §3 deletes it there. The acceptance moves each citation of
-  NUC-hooks-run-nuc outside `docs/adr/` to this ADR, as the `propose-adr` skill orders. An update
-  of `nuc` by itself.
+  `nuc`. In the same change, `pin.sh` of the skills' library names four hooks, unless
+  `OPS-template-bash-moves-into-nuc §3` of hivevm/nuc-tools deletes it there. The acceptance
+  moves each citation of the earlier ADR on the hooks outside `docs/adr/` to this ADR, as the
+  `propose-adr` skill orders. An update of `nuc` by itself.
 
 ## Enforcement
 

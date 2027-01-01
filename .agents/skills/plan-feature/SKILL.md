@@ -10,9 +10,7 @@ lifecycle are decided in
 [NUC-large-work-is-planned](../../../docs/adr/NUC-large-work-is-planned.md). The shapes are the
 templates [`spec.md`](spec.md) and [`ticket.md`](ticket.md) next to this file; their sections are
 the parts a spec and a ticket carry
-([NUC-large-work-is-planned §3](../../../docs/adr/NUC-large-work-is-planned.md)). This skill is
-the order of work and states no rule of its own
-([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
+([NUC-large-work-is-planned §3](../../../docs/adr/NUC-large-work-is-planned.md)).
 
 ## 1. Decide the artifact
 
@@ -41,8 +39,11 @@ spec: chart it with the human in the conversation until the questions run out.
    A decision that is architecture-relevant is an ADR, not a bullet: use `propose-adr`.
 3. Cut tickets as vertical slices, each a copy of [`ticket.md`](ticket.md) at
    `docs/plan/<spec>/<NN>-<slug>.md`, numbered in the order they are cut. Each is an end-to-end
-   behaviour that is demoable or verifiable on its own, sized to one fresh session. Two that follow
-   each other and fit one session together are one ticket, since each pays a session's start and a
+   behaviour that is demoable or verifiable on its own, sized to one fresh session and to a diff
+   of at most 400 lines
+   ([NUC-large-work-is-planned §3](../../../docs/adr/NUC-large-work-is-planned.md)). Where a
+   ticket cannot be cut below, write why in its *What to build*. Two that follow each other and fit
+   one session and the limit together are one ticket, since each pays a session's start and a
    review, except the tracer bullet, which is proven before more is built on it. Each ticket has:
    - Given/When/Then acceptance criteria;
    - the tickets that block it, by path;

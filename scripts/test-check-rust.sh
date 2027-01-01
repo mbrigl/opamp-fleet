@@ -66,9 +66,9 @@ x509_query() {
 # fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3). fleet-server-ha,
 # the fourth program, is in the fixture the real cargo resolves alone.
 repo="$work/repo"
-mkdir -p "$repo/scripts/lib" "$repo/.agents/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
+mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
+cp "$ROOT/scripts/lib/root.sh" "$repo/scripts/lib/"
 cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
 members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect hivevm-release fleet-protocol hivevm-archive fleet-server fleet-agent fleet-tools)
@@ -364,7 +364,7 @@ check "the structural tests run first, by member, then the workspace's build" \
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  .agents/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/store-skips.sh scripts/lib/git.sh \
   scripts/lib/scope.sh scripts/lib/build.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
@@ -1133,9 +1133,9 @@ system-proxy = ["hyper-util/client-proxy-system"]
 [dependencies]
 hyper-util = { path = "$ext/hyper-util" }
 TOML
-mkdir -p "$real/scripts/lib" "$real/.agents/lib" "$real/bin"
+mkdir -p "$real/scripts/lib" "$real/bin"
 cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
-cp "$ROOT/.agents/lib/root.sh" "$real/.agents/lib/"
+cp "$ROOT/scripts/lib/root.sh" "$real/scripts/lib/"
 cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/build.sh" \
   "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"

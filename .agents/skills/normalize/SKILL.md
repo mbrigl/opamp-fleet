@@ -9,9 +9,7 @@ The rule is
 [NUC-decisions-are-proposed-then-accepted §8](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md),
 with
 [NUC-decisions-are-proposed-then-accepted §3](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)
-and [NUC-documents-are-fixed §2](../../../docs/adr/NUC-documents-are-fixed.md). This skill is the
-order of work and states no rule of its own
-([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
+and [NUC-documents-are-fixed §2](../../../docs/adr/NUC-documents-are-fixed.md).
 
 ## 1. Entry point and inputs
 
@@ -41,8 +39,8 @@ with its files:
   repository. For an adoption, the maintainer walks all of it. For a release, the maintainer walks
   what changed in the template's section between the two tags, such as the merge method or a
   required check.
-  `.github/scripts/sensor-repo-settings.sh`,
-  run on the maintainer's instruction
+  `nuc sense repo-settings`,
+  run on instruction
   ([NUC-checks-run-by-nuc §5](../../../docs/adr/NUC-checks-run-by-nuc.md)), reports what differs
   once the new contributing guide is in.
   A ruleset that still requires a check the workflow no longer runs blocks the merge; one that
@@ -114,7 +112,7 @@ human has agreed the cut.
    itself mapped is refused, so a map has no chain. Check it with `nuc remap --check`, apply
    it with `nuc remap`, and rewrite by hand what it lists as left; `--check` then reports nothing.
    Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
-   [`propose-adr` section 5](../propose-adr/SKILL.md#5-the-acceptance-of-a-superseding-adr) say.
+   [`propose-adr`, the acceptance](../propose-adr/supersede.md#3-the-acceptance) say.
    Under `--check`, exit 1 means a move or a refusal:
    - A move prints its line on stdout.
    - A refusal prints nothing on stdout and its reason on stderr.
@@ -136,10 +134,6 @@ branch to the human with both maps, the cut, the clause table, and the review in
 One pull request lands the branch
 ([NUC-main-only-via-pr §4](../../../docs/adr/NUC-main-only-via-pr.md)).
 
-In the template, a release that merges, splits, or removes a `NUC-` ADR is a major, and its notes
-carry the map
-([NUC-releases-are-semver-tags §7](../../../docs/adr/NUC-releases-are-semver-tags.md)).
-
 ## 7. Take up a template release
 
 A derived project takes up a later release in the steps of
@@ -149,7 +143,7 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
 1. **Inputs.** Name with the human the tag the `Template release` line of
    [`README.md`](../../../README.md) names and the tag to take up. Read the release notes of every
    release between the two. Keep for step 5 each map of a re-cut a note carries
-   ([NUC-releases-are-semver-tags §7](../../../docs/adr/NUC-releases-are-semver-tags.md)).
+   (`OPS-template-cuts-its-releases §3` of hivevm/nuc-tools).
    A project on a release before `v0.9.0` still has numbered ADRs. It first takes up a `v0.9`
    release with the copy of this skill that release ships, which migrates the record once.
 2. **The base.** Fetch the new tag into a namespace of its own, never into `refs/tags/`:
@@ -173,7 +167,7 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
    accepted ADRs too
    ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
    Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
-   [`propose-adr` section 5](../propose-adr/SKILL.md#5-the-acceptance-of-a-superseding-adr) say.
+   [`propose-adr`, the acceptance](../propose-adr/supersede.md#3-the-acceptance) say.
    The commit that moves them carries the map under a line that reads `ADR map:` alone, as in
    [section 6](#6-review-and-hand-off).
    Where the cited clause changed its meaning, hand the ADR to the human for a supersession instead.

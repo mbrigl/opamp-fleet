@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-13
 - **Deciders:** NUC maintainer
-- **Applies to:** `.github/` and its scripts under `.github/scripts/`, the `[[check]]` tables of `nuc.toml` that run them, the rule `boundary/core`, and every script of the core: a project's `scripts/*.sh` and `scripts/lib/`, `.githooks/`, the scripts under `.agents/skills/`, and their library `.agents/lib/`
+- **Applies to:** `.github/` and its scripts under `.github/scripts/`, the `[[check]]` tables of `nuc.toml` that run them, the rule `boundary/core`, and every script of the core: a project's `scripts/*.sh` and `scripts/lib/`, `.githooks/`, the scripts under `.agents/skills/`, and their library
 
 ## Context
 
@@ -42,7 +42,7 @@ adapter, which a project on another host deletes.
 3. **Declared checks.** Each self-test and check of the adapter is a `[[check]]` table of
    `nuc.toml` ([NUC-checks-run-by-nuc §2](NUC-checks-run-by-nuc.md)), and a project that deletes
    the adapter deletes its tables. A sensor of the adapter is one of the list `nuc` carries, or a
-   script of the adapter that runs on instruction
+   script of the adapter or a command of `nuc` that runs on instruction
    ([NUC-checks-run-by-nuc §5](NUC-checks-run-by-nuc.md)).
 4. **Gate jobs.** The host's CI runs the checks by `nuc gate --ci` with the range of the pull
    request, in one gate job or in several.
@@ -121,13 +121,13 @@ A project may add an adapter for its host in the directory that host reads, its 
 ## Enforcement
 
 The rule `boundary/core` decides clause 5. The rules `github/check-lists` and `checks/declared`
-hold clause 4. `.github/scripts/test-setup.sh` holds clause 6 on `TEMPLATE-SETUP.md`, and it cites
-this ADR.
+hold clause 4.
 
 **Not mechanically decidable:** the review holds these judgements:
 
-- that the core, `.agents/lib/` among it, needs neither the adapter nor `gh`, since
-  `boundary/core` does not read `.agents/lib/` (clauses 1, 5, and 6);
+- that the skills' library needs neither the adapter nor `gh`, since `boundary/core` does not
+  read it (clauses 1, 5, and 6);
+- whether `TEMPLATE-SETUP.md` names each path of the adapter (clause 6);
 - whether each self-test and check of the adapter is a `[[check]]` table (clause 3);
 - that a script belongs to the adapter when it serves the host though it names neither `gh` nor
   `.github/` (clause 2);

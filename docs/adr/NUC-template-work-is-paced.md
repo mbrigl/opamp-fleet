@@ -1,9 +1,9 @@
-# NUC-template-work-is-paced: The template releases a minor at most every two weeks, and take-ups, normalizations, and revisions follow that pace
+# NUC-template-work-is-paced: A project takes up only the patches it needs, normalizes once per minor of the template, and revises after 150 changes
 
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** NUC maintainer
-- **Applies to:** the tags of the template repository, the take-up of a release in a derived project, every normalization, and the `Last design revision` line of `docs/ARCHITECTURE.md`
+- **Applies to:** the take-up of a release in a derived project, every normalization, and the `Last design revision` line of `docs/ARCHITECTURE.md`
 
 ## Context
 
@@ -26,14 +26,16 @@ hivevm/brood, mbrigl/imedge, and mbrigl/opamp-fleet were read from 2026-11-19 to
 
 The revisions do bring product work. Their frequency is the cost, not their existence.
 
+Clause 1 set how often the template cuts a minor or a major. It binds only the template's own
+repository. Template release v0.19.0 removed it, and its number stays unused. It lives on in
+`OPS-template-pace-suspended-until-asked` of hivevm/nuc-tools, which governs the template.
+
 ## Decision
 
-We will pace the template's releases, take-ups, normalizations, and revisions: a minor at most
-every two weeks, and a revision after 150 changes.
+We will pace the take-ups and normalizations by the template's minors, and the revisions by a
+count of changes.
 
-1. **Release.** The maintainer cuts a minor or a major at most once in 14 days after the last one.
-   Between them, changes collect on `main`. A patch comes only when it fixes a check or a hook that
-   refuses correct work, or a security defect.
+<!-- Clause 1 was removed, and its number stays unused. -->
 2. **Take-up.** A derived project takes up a patch only when the patch fixes a check or a hook
    that refuses its work, or a security defect. The next minor carries every patch before it.
 3. **Normalization.** A repository normalizes its record at most once per minor of the template.
@@ -43,8 +45,8 @@ every two weeks, and a revision after 150 changes.
 
 **Out of scope:**
 
-- what a release carries and how it is cut, which
-  [NUC-releases-are-semver-tags](NUC-releases-are-semver-tags.md) decides;
+- what a release carries, which [NUC-releases-are-semver-tags](NUC-releases-are-semver-tags.md)
+  decides, and how often the template cuts one, which binds only the template's own repository;
 - that a normalization runs only on a human's instruction, which
   [NUC-decisions-are-proposed-then-accepted §8](NUC-decisions-are-proposed-then-accepted.md)
   decides;
@@ -91,10 +93,11 @@ Neither choice needs an ADR.
 
 ## Consequences
 
-- Positive: a project takes up at most one minor in two weeks, plus a patch that it needs.
+- Positive: a project takes up a patch only where it needs it, and each minor carries the patches
+  before it.
 - Positive: a normalization of a project meets a stable base and runs once for each base.
 - Positive: a project runs about a third as many revisions by count, each over more changes.
-- Negative: a fix that is no broken check and no security defect waits up to two weeks.
+- Negative: a fix that is no broken check and no security defect waits for the next minor.
 - Negative: a revision reads more changes at once, and drift waits longer for it.
 - Negative: superseded ADRs stay in the record until the next minor.
 - Follow-ups: the number 50 of [NUC-design-is-revised §4](NUC-design-is-revised.md) and of the
@@ -104,6 +107,6 @@ Neither choice needs an ADR.
 
 ## Enforcement
 
-**Not mechanically decidable:** clauses 1 to 3 bind acts of the human: a cut, a take-up, and an
+**Not mechanically decidable:** clauses 2 and 3 bind acts of the human: a take-up and an
 instruction to normalize. No check sees their reason. Clause 4 sets a number that the project may
 change on its line, so the sensor must not hold it.

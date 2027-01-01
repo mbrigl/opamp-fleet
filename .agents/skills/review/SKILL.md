@@ -8,8 +8,7 @@ description: Review a change in a fresh context before its hand-off. Use when a 
 The rule is [`AGENTS.md` §5](../../../AGENTS.md#5-quality-bar--definition-of-done). This skill is
 what the reviewer is given and the order in which it reports. What the implementer does then,
 the fixes and the hand-off commit, is in [`after-review.md`](after-review.md), with or without
-findings. It states no rule of its own
-([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
+findings.
 
 ## 1. Inputs — and nothing else
 
@@ -61,9 +60,11 @@ diff questions its *Decision*. It runs no check whose output it was handed.
 A second review that sees the fixes is handed two things: the commits after the one the first
 review saw, and the findings they answer. It judges those. Where the agent can continue a
 session, it continues the first review's, which has read the change already and wrote none of
-the fixes. A later change gets a review session of its own. After a rework, the review is of the
-whole branch at its head ([NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md)),
-except one that keeps the base and tree of the reviewed head, which needs none.
+the fixes. A later change gets a review session of its own. After a change of the base, the
+review is of the whole branch at its head; after a rework of a `feat/` branch that keeps the
+base, of `git diff <Reviewed-tree> HEAD`, but for a fix that
+[NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md) exempts. A fold that keeps
+the base and the tree of the reviewed head needs none.
 
 ## 2. Report on two axes, kept apart
 

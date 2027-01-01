@@ -20,6 +20,11 @@ Several forces bound the answer. An ADR that nobody may change goes stale, and o
 may edit decides nothing. Every agent reads the same files, so the steps have to show in commits
 and their messages, not in the state of a tool.
 
+The third bullet of clause 4 and the sentence of clause 6 on the template's correction of its own
+`NUC-` ADRs in place bind only the template's own repository. Template release v0.19.0 removed
+them. Both clauses keep their numbers and titles. The two sentences live on in
+`OPS-template-corrects-in-place` of hivevm/nuc-tools, which governs the template.
+
 ## Decision
 
 We will propose each architecture decision as an ADR before implementing it, and only a human
@@ -49,8 +54,6 @@ accepts it.
    proposed, after its commits, on the same branch or a stacked one.
    - A commit that changes the text of an ADR must change nothing outside `docs/adr/`.
    - A normalization may carry the restated ADRs together with the text that cites them.
-   - The template repository's correction of its own `NUC-` ADRs may carry the corrected ADRs
-     together with the text that cites them and their lines of `docs/budget.txt`.
    - Findings return as revisions, each a commit of ADRs only.
    - The hand-off must name the commit of ADRs that the human reviewed.
 5. **Status.** Only a human may change the status of an ADR. The flip to accepted changes the
@@ -59,8 +62,7 @@ accepts it.
 6. **Immutability.** Outside a normalization, nobody may rewrite or delete an accepted project
    ADR. A project changes one only by superseding it
    ([NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md)). A rewrap of a line a
-   map or a check of the template lengthened, with no word changed, is no rewrite. The template
-   repository corrects its own `NUC-` ADRs in place, and a release ships the correction.
+   map or a check of the template lengthened, with no word changed, is no rewrite.
    - A take-up of a release may move each citation of a `NUC-` clause in an accepted project ADR,
      as the map of the release says.
    - When the cited clause changes its meaning, the project must supersede its ADR instead.
@@ -131,8 +133,7 @@ The tests of `nuc-tools` hold that `nuc remap` moves every reference of a map ex
 These sensors fail nothing:
 
 - `nuc sense review-binding` lists each commit that changes the text of an ADR and a path outside
-  `docs/adr/` (clause 4). It passes over the template's correction of accepted ADRs with their
-  lines of `docs/budget.txt`.
+  `docs/adr/` (clause 4).
 - `nuc sense binding-adrs` lists the ADRs in force whose *Applies to* names a path the change
   touches or the session names (clause 5). For each proposed ADR with `Supersedes:`, it lists each
   path of a predecessor's *Applies to* that the successor does not name. The reviewer judges each

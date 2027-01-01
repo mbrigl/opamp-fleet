@@ -13,7 +13,11 @@ design to the human where it changes a decision
 ([NUC-decisions-are-proposed-then-accepted §3](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
 
 A further round reads the fixes, but for those that
-[NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md) exempts.
+[NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md) exempts. After the second
+round, a further one runs only on a must-fix finding of the second
+([NUC-changes-take-three-lanes §4](../../../docs/adr/NUC-changes-take-three-lanes.md)).
+Without one, fix a lesser finding only where NUC-main-only-via-pr §8 lets the fix stand unreviewed,
+and name the rest under *Unsure* in the doubts.
 
 How a fix is committed depends on the branch:
 
@@ -45,9 +49,9 @@ nuc gate && nuc branch handoff .scratch/<hand-off>.md
 It fills the checks and the tokens of the `Measures:` line, and the trailers `Reviewed-tree:`,
 `Reviewed-base:`, and `Lane:`. It refuses what `nuc branch ready` would, before the commit exists.
 Its trailers name the head, so it writes the hand-off only where the head is the commit the last
-round saw. After a fix that [NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md)
+review saw. After a fix that [NUC-main-only-via-pr §8](../../../docs/adr/NUC-main-only-via-pr.md)
 lets stand without a round, and on a branch that gathers others, the hand-off is written by hand,
-its trailers naming the commit the last round saw:
+its trailers naming the commit the last review saw:
 
 ```bash
 git commit --allow-empty --cleanup=whitespace -F .scratch/<hand-off>.md \
@@ -69,8 +73,9 @@ where an editor opens.
 
 The `Measures:` line of the hand-off counts this review among its review rounds. Its repeats are
 the rounds that read again what an earlier round read, after its fixes. The first round of a
-ticket is no repeat, nor is the one round of a whole branch after its tickets. A light review
-counts as a round. A branch that gathers others sums their rounds and repeats.
+ticket is no repeat, nor is the one round of a whole branch after its tickets, nor the review
+of what a rework changed. A light review counts as a round. A branch that gathers others sums
+their rounds and repeats.
 
 Its tokens are those `nuc measure` counts for the branch. Fresh is input, cache written, and
 output; without a transcript the line gives `tokens -`. A gathering branch adds the tokens of

@@ -44,7 +44,7 @@ never edits.
 **Out of scope:**
 
 - the correction of a `NUC-` ADR in the template repository
-  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md));
+  (`OPS-template-corrects-in-place` of hivevm/nuc-tools);
 - what a project picks for each role (its role ADR).
 
 ## Latitude

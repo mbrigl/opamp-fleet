@@ -23,8 +23,8 @@ repo() {
     "$d/crates/other/src" "$d/docs/manual" "$d/docs/adr"
   cp "$ROOT/scripts/check-staged.sh" "$ROOT/scripts/check-manual.sh" "$d/scripts/"
   cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
-  mkdir -p "$d/.agents/lib"
-  cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
+  mkdir -p "$d/scripts/lib"
+  cp "$ROOT/scripts/lib/"{bash,root,selftest}.sh "$d/scripts/lib/"
   printf '%s\n' 'const ROLES: &[(&str, &[(&str, Role)])] = &[' '    (' '        "fleet-protocol",' \
     '        &[' '            ("", Root),' '            ("stores", Core),' '        ],' '    ),' \
     '];' > "$d/crates/fleet-protocol/tests/dependency_direction.rs"

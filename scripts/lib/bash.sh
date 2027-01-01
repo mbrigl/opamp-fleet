@@ -9,9 +9,9 @@
 # that sources this floor stops there. A CI step on macOS that runs one must be skipped on that
 # runner, or must install a newer bash first and run the script with it.
 #
-# Usage, from .agents/skills/<name>/<script>.sh:
-#     # shellcheck source-path=SCRIPTDIR source=../../lib/bash.sh
-#     source "$(dirname "${BASH_SOURCE[0]}")/../../lib/bash.sh"
+# Usage, from scripts/<script>.sh:
+#     # shellcheck source-path=SCRIPTDIR source=lib/bash.sh
+#     source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
 
 bash_guard_found="${BASH_GUARD_VERSION:-${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}}"
 bash_guard_major="${bash_guard_found%%.*}"

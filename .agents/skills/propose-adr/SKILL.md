@@ -10,8 +10,7 @@ The rules are
 [NUC-adrs-are-named-by-category](../../../docs/adr/NUC-adrs-are-named-by-category.md), and, for
 the `Extends`, `Narrows`, and `Role` fields,
 [NUC-base-is-fixed](../../../docs/adr/NUC-base-is-fixed.md); the mechanics of the record are in
-[`docs/adr/README.md`](../../../docs/adr/README.md). This skill is the order of work. It states no
-rule of its own ([NUC-procedures-are-skills §3](../../../docs/adr/NUC-procedures-are-skills.md)).
+[`docs/adr/README.md`](../../../docs/adr/README.md).
 
 ## 1. Calibrate
 
@@ -71,15 +70,8 @@ nobody chose is an alternative in the record.
    starting `**Not mechanically decidable:**` with the reason
    ([NUC-decisions-cite-tests §4](../../../docs/adr/NUC-decisions-cite-tests.md)).
 7. Add the index row in [`docs/adr/README.md`](../../../docs/adr/README.md), status and *Applies
-   to* mirrored verbatim. For a supersession, name the old ADR in `Supersedes` and leave its
-   status line: the human flips it when accepting this one
-   ([NUC-adrs-are-named-by-category §4](../../../docs/adr/NUC-adrs-are-named-by-category.md)).
-   - Compare the *Applies to* of each old ADR with this one's. A path the old one names and this
-     one drops stops binding once the old one is superseded, since
-     the binding ADRs sensor reads only the *Applies to* of ADRs in force. While this one is
-     proposed, it lists each such path.
-   - Keep each path the *Decision* still binds. Name each path this one drops in the hand-off,
-     with the reason.
+   to* mirrored verbatim. For a supersession, name the old ADR in `Supersedes` and follow
+   [`supersede.md`](supersede.md) beside the steps below.
 8. Run `nuc check`. It fails a sentence of a proposed
    ADR that cites another ADR and holds the word proposed or accepted. Cite another ADR by its
    identifier alone
@@ -92,89 +84,12 @@ each long sentence it names in the ADR. `--require`, which `nuc gate` runs, fail
 sentence while the ADR is proposed; after the acceptance only a superseding ADR or a
 normalization shortens it. Do the same after each revision of the ADR.
 
-An ADR whose `Supersedes:` field names others is read for its own citations of them, before the
-submission and after each revision. `grep` reads the file before its first commit too:
-
-```bash
-grep -nE '(^|[^A-Za-z0-9-])(<old>|<old>...)([^A-Za-z0-9-]|$)' docs/adr/<successor>.md
-```
-
-The pattern takes an identifier only as a whole, so `<CAT>-a` does not match `<CAT>-a-b`. A hit
-may name an old ADR in the `Supersedes:` field or as history, such as the context of the decision.
-Before the successor is accepted, a hit that cites an old ADR as binding is rewritten like any
-other change of the successor, since a superseded ADR is no rule
-([`AGENTS.md` §2](../../../AGENTS.md#2-start-here)). After the acceptance, only a superseding ADR
-or a normalization changes the successor's text
-([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
-
 Commit on a branch and hand the ADR to the human as
 [NUC-decisions-are-proposed-then-accepted §3](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)
 asks. What follows is
 [NUC-decisions-are-proposed-then-accepted §4](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md).
 
-## 5. The acceptance of a superseding ADR
+## 5. The acceptance
 
-When the human accepts an ADR whose `Supersedes:` field names others, each old ADR flips to
-superseded in the same change
-([NUC-adrs-are-named-by-category §4](../../../docs/adr/NUC-adrs-are-named-by-category.md)). From
-then on, each `Verifies:` marker that cites an old ADR fails
-([NUC-decisions-cite-tests §6](../../../docs/adr/NUC-decisions-cite-tests.md)). So the same change
-moves the citations to the successor:
-
-1. **The map.** Write a map under `.scratch/` from the `Supersedes:` fields, in the form `nuc remap`
-   reads, as the `normalize` skill gives it. Each old ADR gets a line
-   `<old> <successor>`. A cited clause that the successor carries under another number gets a
-   line `<old>§n <successor>§m` of its own.
-2. **The move.** Check the map with `nuc remap --check <map>`, then apply it without
-   `--check`. Rewrite by hand what it lists as left. `nuc remap` drops an old identifier
-   from a marker that already names the successor. It reads no file under `docs/adr/`, and an
-   accepted ADR keeps its citations
-   ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
-   In every other file, but a pinned one or one with a NUL byte, it moves each old identifier
-   that stands as a word, as `--check` prints. Two kinds of move are undone by hand after the
-   apply:
-   - A move in `docs/SPECIFICATION.md`: only a human lands a change there
-     ([NUC-documents-are-fixed §2](../../../docs/adr/NUC-documents-are-fixed.md)). Once the old ADR
-     is superseded, the docs check fails on each such citation
-     ([NUC-adrs-are-named-by-category §6](../../../docs/adr/NUC-adrs-are-named-by-category.md)). The
-     hand-off hands each to the human, who moves it in the same acceptance.
-   - A move in a sentence that names the old ADR on purpose, as history: the line names the
-     old ADR again, and the successor beside it, which the docs check reads on that line.
-3. **The width.** A longer successor may push a line past the width. Split such a line only
-   within its comment or its paragraph, never into the line that follows it. Keep each marker on
-   one line: the traceability check fails on a marker that ends in a comma or `and` with a line of
-   identifiers after it. Leave every other line as it was.
-4. **The comparison.** Compare each changed file with the base before the commit. This loop
-   prints each file whose marker lines name fewer identifiers than at the base:
-
-   ```bash
-   ids() { grep Verifies: | grep -oE '[A-Z]{2,5}-[a-z0-9]+(-[a-z0-9]+)+|[GQ]-[0-9]+' | wc -l; }
-   git diff HEAD --name-only | while read -r f; do
-     [ "$(git show HEAD:"$f" | ids)" -le "$(ids < "$f")" ] || echo "$f"
-   done
-   ```
-
-   A file it prints lost an identifier from a marker. Either the script dropped it beside its
-   successor, or a split moved it off the marker's line. The traceability check fails on a split
-   after a comma or `and`; this loop also finds one without them. Check each such file by hand
-   before the commit. Its count of words, `wc -w`, may fall only by the identifiers the script
-   dropped.
-5. **The citations left.** Run `nuc check` after
-   the move. Outside `docs/adr/`, it fails with `docs/adr-refs` and the reason `inactive` on
-   each citation of an old ADR whose line does not name the successor
-   ([NUC-adrs-are-named-by-category §6](../../../docs/adr/NUC-adrs-are-named-by-category.md)).
-   Move each such hit to the successor by hand, since a superseded ADR is no rule
-   ([`AGENTS.md` §2](../../../AGENTS.md#2-start-here)). A hit in `docs/SPECIFICATION.md` goes to
-   the human, as step 2 says.
-
-   The check leaves alone what stays: a file under `docs/adr/`, a pinned or generated file, and
-   a sentence of history that step 2 restored. Under `docs/adr/`, only a proposed ADR is still
-   the session's to read, since it binds the work that implements it
-   ([`AGENTS.md` §2](../../../AGENTS.md#2-start-here)). The hand-off names each citation of an
-   old ADR in one. This reads the proposed ADRs, new files among them, with the pattern of
-   section 4:
-
-   ```bash
-   git grep --untracked -l '^- \*\*Status:\*\* 🟡 proposed' -- 'docs/adr/*.md' ':!docs/adr/template.md' |
-     xargs -r git grep --untracked -nE '(^|[^A-Za-z0-9-])(<old>|<old>...)([^A-Za-z0-9-]|$)' --
-   ```
+For an ADR whose `Supersedes:` field names others, the acceptance moves the citations as
+[`supersede.md` section 3](supersede.md#3-the-acceptance) says.
