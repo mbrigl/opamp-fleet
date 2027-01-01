@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2027-01-01
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), `crates/fleet-protocol/`, `crates/hivevm-release/`, `crates/fleet-agent/` with its Plugin port `src/supervisor/port.rs`, its registry `src/supervisor/mod.rs` and its `src/main.rs`, `crates/fleet-server/`, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `.github/scripts/check-build-hardening.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-protocol/tests/dependency_direction.rs`, the check that packages the libraries, the mapping of a library's error in `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every path, body, text or file format that two of the Client, a Server and the operator tool read alike, every new library crate, every new crate, module placement or dependency, every `pub use` of a library's item or of a dependency's crate in a library, and every `cargo publish` of a library
+- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), `crates/fleet-protocol/`, `crates/hivevm-release/`, `crates/fleet-agent/` with its Plugin port `src/supervisor/port.rs`, its registry `src/supervisor/mod.rs` and its `src/main.rs`, `crates/fleet-server/`, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `.github/scripts/check-build-hardening.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-protocol/tests/dependency_direction.rs`, the check that packages the libraries, `scripts/check-libraries-package.sh`, the mapping of a library's error in `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every path, body, text or file format that two of the Client, a Server and the operator tool read alike, every new library crate, every new crate, module placement or dependency, every `pub use` of a library's item or of a dependency's crate in a library, and every `cargo publish` of a library
 - **Supersedes:** [DEV-client-server-own-repositories](DEV-client-server-own-repositories.md)
 - **Role:** toolchain
 
@@ -133,7 +133,7 @@ optional contract crate `fleet-protocol` alone.
    - `hivevm-opamp` carries its metadata and opamp-spec's licence beside the schema.
    - Each library's manifest must carry a description, a licence, a repository, and a `readme`
      where the library has a `README.md`.
-   - The maintainer runs the first `cargo publish` of each library by hand (clause 17, step 3).
+   - The maintainer runs the first `cargo publish` of each library by hand (clause 17, part 3b).
      No crate leaves this repository before the libraries it names are on the registry.
    - Another repository names a crate that is not on the registry by a git tag. Its tests name a
      Server, a Client or `fleet-conformance` so.
@@ -397,7 +397,7 @@ optional contract crate `fleet-protocol` alone.
       crate or per module.
     - Two libraries write their error types by hand instead. `hivevm-opamp` depends on `prost`,
       `uuid` and `flate2` alone
-      (%s).
+      ([DEV-communication-libraries-count-senders §1](DEV-communication-libraries-count-senders.md)).
       A default build of `hivevm-transport` has no dependency, so
       `hivevm_transport::loopback::UrlError` is written by hand
       ([DEV-communication-libraries-count-senders §11](DEV-communication-libraries-count-senders.md)).
@@ -534,7 +534,7 @@ optional contract crate `fleet-protocol` alone.
          - The maintainer runs it for the libraries in the order of their dependencies (clause 1).
          - No registry token may stand in the repository, in CI, or in a log.
        - The first `cargo publish` of a library takes the version clause 1 gives it.
-       - Part 3b waits for the maintainer's choice of the registry. Until then, step 3 ends after
+       - Part 3b waits for the maintainer's choice of the registry. Until then, step 3 pauses after
          part 3a.
     4. `fleet-agent` moves to `opamp-fleet-client`, with its name and its behaviour unchanged.
     5. `fleet-server` and `fleet-server-ha` move to `opamp-fleet-server-ha` with their behaviour
@@ -727,7 +727,7 @@ optional contract crate `fleet-protocol` alone.
     [OPS-each-program-stamps-its-version](OPS-each-program-stamps-its-version.md) came before step
     1, and [DEV-communication-libraries-count-senders](DEV-communication-libraries-count-senders.md)
     put `rate` in `hivevm-transport` before step 2.
-  - **Before part 3b of step 3:** the maintainer's choice of the registry. Until it, step 3 ends
+  - **Before part 3b of step 3:** the maintainer's choice of the registry. Until it, step 3 pauses
     after part 3a.
   - **Before steps 4 and 5:**
     - A decision on which ADRs and which goals of the specification each repository carries. Without
