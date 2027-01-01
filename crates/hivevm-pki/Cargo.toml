@@ -13,7 +13,7 @@ keywords = ["x509", "pki", "csr", "ml-dsa", "certificate"]
 categories = ["cryptography"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
-# Neither feature is on by default: a default build reads and verifies classical keys, requests
+# No feature is on by default: a default build reads and verifies classical keys, requests
 # and certificates, carries no ML-DSA code, and issues nothing
 # (DEV-client-server-own-repositories §7).
 [features]
@@ -23,11 +23,19 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # with `post-quantum` the ML-DSA-65 `Authority` and `Leaf`. The Server and the operator tool turn
 # it on; the Client must not, outside its tests.
 issue = ["dep:time"]
+# When a certificate counts as ending, by the days ahead the caller hands in, and the reading of
+# its end (DEV-client-server-own-repositories §4, OPS-operator-program-fleetctl §21). The Server,
+# the operator tool and the contract's `pki_status` turn it on.
+ending = ["dep:time"]
 # A password-protected PKCS#12 file of one key and its certificate, sealed and opened over bytes,
 # and one PEM block written from DER in a buffer wiped on drop
 # (DEV-client-server-own-repositories §4,
 # DEV-client-server-own-repositories §7; SEC-enrolment-bootstrap-or-token §4 and §26).
 pkcs12 = ["dep:p12-keystore", "dep:pkcs12", "dep:pkcs5", "dep:der", "dep:base64"]
+# A PKCS#11 token through `cryptoki`: the module, a token's slot by its label, the login, a P-256
+# key's point and a signature in DER (DEV-client-server-own-repositories §4). The Server and the
+# operator tool turn it on; the Client must not.
+pkcs11 = ["dep:cryptoki"]
 # ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-post-quantum-hybrid
 # §30, §32). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on
 # drop.
@@ -43,7 +51,8 @@ sha2.workspace = true
 hex.workspace = true
 # A signature verified, and a serial drawn from the system's secure random source.
 ring.workspace = true
-# The date type rcgen speaks, which the clock skew of an issued certificate is given in.
+# The date type rcgen speaks, which the clock skew of an issued certificate and a certificate's
+# end are given in.
 time = { workspace = true, optional = true }
 # Every PEM or DER copy of a private key is wiped on drop (SEC-client-secrets-kept-close).
 zeroize.workspace = true
@@ -57,6 +66,8 @@ pkcs5 = { workspace = true, optional = true }
 der = { workspace = true, optional = true }
 # A PEM block written from DER, only with `pkcs12`.
 base64 = { workspace = true, optional = true }
+# A PKCS#11 module loaded and called, only with `pkcs11`.
+cryptoki = { workspace = true, optional = true }
 # ML-DSA-65 of FIPS 204, only with `post-quantum`.
 ml-dsa = { workspace = true, optional = true }
 # Every ML-DSA certificate is built and every ML-DSA request read with `x509-cert`, which rcgen

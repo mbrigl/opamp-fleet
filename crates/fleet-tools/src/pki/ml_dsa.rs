@@ -52,9 +52,9 @@ pub(super) fn authority(
     let cert_pem =
         certificate_pem(authority.certificate()).map_err(|e| crate::error::with_causes(&e))?;
     // The end as the certificate carries it, to the second.
-    let end =
-        fleet_core::ending::read::Ending::read(Path::new(common_name), authority.certificate())?
-            .not_after;
+    let end = super::ending_of(Path::new(common_name), authority.certificate())?
+        .end
+        .not_after;
     Ok((
         cert_pem,
         key_pem,
@@ -93,7 +93,7 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
     let authority = Authority::new(der.as_ref(), key)
         .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("{} and {}: {e}", cert_file.display(), key_file.display()))?;
-    let end = fleet_core::ending::read::Ending::read(&cert_file, der.as_ref())?.not_after;
+    let end = super::ending_of(&cert_file, der.as_ref())?.end.not_after;
     let (common_name, organization) = super::subject_of(&cert_file, der.as_ref())?;
     Ok(MlDsaAuthority {
         authority,
@@ -134,7 +134,9 @@ pub(super) fn server_certificate(
         })
         .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot sign with the {}: {e}", ca.common_name))?;
-    let serial = fleet_core::ending::read::Ending::read(Path::new(&ca.common_name), &der)?.serial;
+    let serial = super::ending_of(Path::new(&ca.common_name), &der)?
+        .end
+        .serial;
     Ok(Made {
         cert_pem: certificate_pem(&der).map_err(|e| crate::error::with_causes(&e))?,
         key_pem: key

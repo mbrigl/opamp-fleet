@@ -73,7 +73,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Fourteen crates in one workspace
+Thirteen crates in one workspace
 ([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -133,7 +133,10 @@ Fourteen crates in one workspace
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
   `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
   `https://` anywhere and `ws://` and `http://` only to those literals, and a host name is never
-  loopback. A build without a feature is this rule and has no dependency. The Server's
+  loopback. In every build too it holds `rate`, the token buckets the Server and a Gateway count a
+  sender in, on the standard library alone and with the time handed in
+  ([DEV-communication-libraries-count-senders §11](adr/DEV-communication-libraries-count-senders.md)).
+  A build without a feature is these two and has no dependency. The Server's
   configuration, the Client's configuration and every endpoint offered to it, the crate's own
   listener and the connection description of `hivevm-opamp-connect` all check through it. Behind
   `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's two
@@ -250,7 +253,17 @@ Fourteen crates in one workspace
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
   within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
-  drop. In every build, the
+  drop. Behind the feature `ending`, which the Server, the operator tool and the contract turn on,
+  the adapter `ending` says when a certificate counts as ending, within the days ahead the caller
+  hands in or the last third of a shorter life, and reads a certificate's end with `x509-parser`;
+  one that does not parse is refused in the parser's words. Behind the feature `pkcs11`, which only
+  the Server and the operator tool turn on, the
+  adapter `pkcs11` reaches a key on a PKCS#11 token with `cryptoki`: the module's one context per
+  process, the slot of a token by its label, the login, the curve P-256, a key's point and the DER
+  of a token's signature, each failure a `TokenError` whose message is one line and which each
+  program prefixes with the setting it read
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). In every
+  build, the
   adapter `ml_dsa` answers whether the build carries ML-DSA-65, reads an ML-DSA-65 public key and
   verifies with it, makes a signing key fresh or from its 32-byte seed, reads and builds an
   ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
@@ -278,7 +291,10 @@ Fourteen crates in one workspace
   by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
   rename, the reads of an administrator's file (`read_privileged` with `Named`), and
   `create_private_dir`, the one creation of an owner-only directory, which narrows an existing one
-  only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
+  only where the caller asks (`Existing`), and the first line of a password file, read through a
+  reader the caller hands in, whose refusal is its `PasswordError` (`password`), which the Client
+  and the operator tool read their password files with. The Server's file store, the Client's
+  storage and the
   operator tool create their private directories through it. The Unix `*at` system calls are
   wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
   The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
@@ -305,7 +321,12 @@ Fourteen crates in one workspace
   its feature `build`, which only a build script's table turns on, the stamp (`build::stamp`) reads
   the repository through git2 and names the build by its tag, its commit and an override, so no
   program links git2
-  ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)).
+  ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)). Each
+  program's build script calls it, the Client's, the Server's, the highly available Server's and
+  the operator tool's alike, and each program reads what it baked in through one function of its
+  own, `version::current` or, for `server`, `version` in its `main`; the Server's library bakes
+  none and takes the value in its `Program`
+  ([OPS-each-program-stamps-its-version §5](adr/OPS-each-program-stamps-its-version.md)).
 - **`fleet-protocol`** — the contract of this project beside OpAMP, what two of the Client, a
   Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
   ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
@@ -342,35 +363,31 @@ Fourteen crates in one workspace
   adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token), a bootstrap identity as PEM
   (`identity`), opened from such a file by the adapter `identity::pkcs12`, which the Client's
   install and the operator tool call, and what a certificate is called (`naming`), which the Server
-  and the operator tool check. The Client states its Agent type and the prefix `supervisor.` itself,
-  held to these by a Client test, and the Server fills the Agent type and the attribute by which an
+  and the operator tool check. It holds what `pki status` says of a certificate's end
+  (`pki_status`): the days ahead an end is announced, the line each certificate is listed in and
+  the exit code, over the end `hivevm-pki`'s `ending` reads and a time the program hands in, which
+  the Server's and the operator tool's `pki status` and the running Server share
+  ([OPS-operator-program-fleetctl](adr/OPS-operator-program-fleetctl.md)).
+  The Client states its Agent type and the prefix `supervisor.` itself, held to these by a Client
+  test, and the Server fills the Agent type and the attribute by which an
   Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
   fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
   byte and the ends read, and
-  [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
+  [`contract_spelled_once.rs`](../crates/fleet-protocol/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
   proof, a proof's statement, the revocation list's path, a signing file's format, a signature
   statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
-- **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  version this build reports (`version`), when a certificate counts as ending, with its end read
-  and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the
-  running Server, the token buckets the Server and a
-  Gateway count a sender in (`rate`), the hash and the genesis of the Server's and the Client's
-  audit chains, the read once more of a record that breaks while
-  a running program writes it, and the check of the entry that closes a torn end, which both
-  verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
-  `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
-  operator tool each calls with the libraries' error types it knows, the reading of a password
-  file by a reader the program hands in (`password`) and what both say of an archive they cannot
-  open (`archive`) — the last two shared by the Client and the operator tool alone; the first
-  certificate of a CA file is read by `hivevm_tls::first_certificate` — and,
-  behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
-  on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
-  the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
-  token's signature
-  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
-  It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
-  issues none: only its tests turn on `issue`.
+- **The structural tests** — the tests that read the workspace's manifests and sources run from
+  `crates/fleet-protocol/tests/`: `dependency_direction.rs`, `contract_spelled_once.rs`,
+  `pkcs11_written_once.rs` and `string_literals.rs`. Their readers of the sources are development
+  dependencies of the contract alone. The shared crate the Server and the Client once had is gone:
+  what it held went to the `hivevm-` libraries, to the contract, or to each program
+  ([DEV-client-server-own-repositories §10 and §17](adr/DEV-client-server-own-repositories.md)),
+  and `contract_spelled_once.rs` fails when a manifest or a source names it again.
+- **Each program's error printer** — each program prints a library's error with the causes it
+  leaves to `source()` through a module `error` of its own (`with_causes`), which claims the
+  libraries' error types it knows; the Client and the operator tool each word an archive they
+  cannot open in their own code.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`. Its library starts the program too
@@ -409,8 +426,7 @@ Fourteen crates in one workspace
   depends on neither end: what it shares with the Client — the packers and the unpackers it reads
   each `.7z` back with, and the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`) —
   it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) from
-  `fleet-protocol`, the reading of a password file (`password::read_password_file`) from
-  `fleet-core`, and the
+  `fleet-protocol`, and the reading of a password file (`password::read_password_file`), the
   reads of an administrator's file (`read_privileged` with `Named`) and its private directories
   from `hivevm-nofollow`.
 
@@ -421,10 +437,10 @@ its **ports**, **adapters** that bind a port to a technology, and a **compositio
 `service::runtime` and `service::enrol` — that wires the two. On the Client a fourth role, the
 **Plugin**, is a Supervisor kind: it names the Plugin port and nothing of the host
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's role
-is listed in [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which
-fails when a core module names an adapter or a technology, when a Plugin names more than its port,
-when a module has no role, when a role names no module, and when this overview names a module with a
-role nowhere and the test does not exempt it.
+is listed in [`dependency_direction.rs`](../crates/fleet-protocol/tests/dependency_direction.rs),
+which fails when a core module names an adapter or a technology, when a Plugin names more than its
+port, when a module has no role, when a role names no module, and when this overview names a module
+with a role nowhere and the test does not exempt it.
 
 - **Server stores** — one port per domain in the core module it serves, shaped so a database or an
   object store could implement it, and speaking in domain types, never paths
@@ -616,8 +632,8 @@ role nowhere and the test does not exempt it.
   planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
   presence ([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)). They are
   adapters in the table, since they read certificates and credentials through adapters, and
-  [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
-  each plane's modules name of the other.
+  [`dependency_direction.rs`](../crates/fleet-protocol/tests/dependency_direction.rs) also lists
+  what each plane's modules name of the other.
 - **Server listeners** — `tls` reads the `[tls]`, `[rest.tls]` and `[enrolment]` files into the
   material each plane serves with — the Agent plane requiring a client certificate in the handshake,
   the Operator plane asking for none and serving `[rest.tls]`'s certificate when the section is
@@ -669,7 +685,8 @@ role nowhere and the test does not exempt it.
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md),
   [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)). `agent_rate` holds the
   token buckets that bound how often an admitted host, an Agent behind a marked Gateway, and the
-  Gateway as a whole are heard, in the bounded tables of `fleet_core::rate`; `agent_cases` takes a
+  Gateway as a whole are heard, in the bounded tables of `hivevm_transport::rate`; `agent_cases`
+  takes a
   token for each message before anything else is done with it and for each download in its guard
   ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through; `audit_log`
@@ -677,6 +694,9 @@ role nowhere and the test does not exempt it.
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
   `audit` are the core's, in its submodules, which `domain::audit` re-exports
   ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)):
+  `domain::audit::chain` the link of the chain, the hash and the genesis of a line, the read once
+  more of a record that breaks while a running Server writes it, and the check of the entry that
+  closes a torn end;
   `domain::audit::store` the store's port `AuditStore` and the limits a store of files rotates by;
   `domain::audit::line` the line an entry is written as, its hash, and how a line names the lease
   its decision was taken under; `domain::audit::chains` which chain the next line goes into under a
@@ -903,7 +923,8 @@ role nowhere and the test does not exempt it.
   Gateway tells an enrolling peer from a member and relays its one plain-HTTP enrolment request
   without a binding ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
   `gateway::rate` holds a token bucket per downstream host, or per enrolling peer's address, in a
-  table of `fleet_core::rate`; the downstream endpoint and the download route take a token before
+  table of `hivevm_transport::rate`; the downstream endpoint and the download route take a token
+  before
   they do anything else ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The
   downstream listener holds at most `[gateway] max_connections`. Past the cap it answers through
   `hivevm_transport::server::listen` and counts the refusal. `registry` hands a Server message to a
@@ -961,7 +982,8 @@ role nowhere and the test does not exempt it.
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
   it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
-  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes
+  security decisions under `<state dir>/audit/`, linked by `observability::audit_chain`, the
+  Client's own link of the chain, and `supervisor audit verify` walks it. It takes
   no lock, so a walk that breaks or misses a listed file reads the record once more, as
   `server audit-verify` does
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that

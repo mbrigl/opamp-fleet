@@ -1823,7 +1823,7 @@ pub fn render(answers: &Answers) -> String {
 /// commented *tables* at the end of `render` are safe wherever they stand, being tables themselves.
 fn commented_top_level_keys() -> &'static str {
     // Raw, as the aligned comments hold runs of spaces, which a string literal holds only when
-    // raw (`crates/fleet-core/tests/string_literals.rs`).
+    // raw (`crates/fleet-protocol/tests/string_literals.rs`).
     r#"
 # Not asked, because these are right on a fresh host. Uncomment to change:
 # poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed

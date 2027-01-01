@@ -10,7 +10,7 @@ use super::{Entry, Field};
 pub const TAKEN_UNDER_NO_LEASE: &str = "none";
 
 /// The hash a chain starts from.
-pub use fleet_core::audit_chain::GENESIS;
+pub use super::chain::GENESIS;
 
 /// The lease a decision was taken under, as its entry names it where the store keeps one chain
 /// per lease
@@ -45,7 +45,7 @@ pub fn under(
 /// The SHA-256 of a line as written, hex.
 #[must_use]
 pub fn line_hash(line: &str) -> String {
-    fleet_core::audit_chain::line_hash(line.as_bytes())
+    super::chain::line_hash(line.as_bytes())
 }
 
 /// An entry as the line it is written as: `seq`, `time` (RFC 3339, UTC, from `time_ms`), `event`,

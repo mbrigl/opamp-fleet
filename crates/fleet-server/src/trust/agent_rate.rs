@@ -13,8 +13,8 @@
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
-use fleet_core::rate::{Table, TOKEN};
 use hivevm_opamp::uid::InstanceUid;
+use hivevm_transport::rate::{Table, TOKEN};
 
 use crate::domain::time::Clock;
 use crate::trust::revocation::CertId;
@@ -58,7 +58,7 @@ impl Subject {
     /// a test drives the router without a listener, or where the socket cannot report its peer.
     #[must_use]
     pub fn peer(peer: Option<IpAddr>) -> Self {
-        Subject::Peer(crate::trust::throttle::peer_key(
+        Subject::Peer(hivevm_transport::rate::peer_key(
             peer.unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)),
         ))
     }

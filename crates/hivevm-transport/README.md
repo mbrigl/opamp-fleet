@@ -10,6 +10,11 @@ Without features it holds:
   and `http://` only to one of those literals. A host name is never loopback, not even
   `localhost`, because a name can be made to resolve anywhere. `is_plaintext`, `host_of` and
   `is_loopback_literal` are the parts it is built from.
+- `hivevm_transport::rate` — the token buckets a sender's messages are counted in. A `Table` holds
+  a bounded number of buckets by key; a bucket holds `burst` tokens, gains `rate` of them a second
+  and starts full, and a full table forgets the bucket used least recently. `peer_key` counts an
+  IPv6 address by its `/64` and an IPv4-mapped one as IPv4. The caller hands in the time in
+  milliseconds, so it reads no clock.
 
 A build without a feature has no dependency. The features `response`, `client` and `server`
 exist, and none is on by default.

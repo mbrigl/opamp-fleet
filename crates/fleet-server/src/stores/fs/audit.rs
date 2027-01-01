@@ -4,7 +4,7 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use fleet_core::audit_chain::{read_again_on_break, READ_AGAIN_AFTER};
+use crate::domain::audit::{read_again_on_break, READ_AGAIN_AFTER};
 
 use crate::domain::audit::{line_hash, AuditStore, Held, Tail};
 
@@ -626,6 +626,30 @@ mod tests {
         assert_eq!(files, 1);
         let held = held.expect("the chain holds");
         assert_eq!(held.entries, 3, "a, the broken mark and b");
+        assert!(held.unlinked.is_empty(), "{:?}", held.unlinked);
+    }
+
+    /// A record the Server wrote on 2027-01-01, with a line a crash cut short and the
+    /// `audit.chain_broken` entry that closes it, verifies as it did when it was written: the
+    /// link of the chain and the check of the repair are the Server's still.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_fixed_record_of_the_server_verifies() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let audit = dir.path().join("audit");
+        std::fs::create_dir_all(&audit).expect("dir");
+        std::fs::write(
+            audit.join("audit-1.jsonl"),
+            include_str!("../../../tests/fixtures/audit-record.jsonl"),
+        )
+        .expect("write");
+        let (files, held) = verify_in(&audit).expect("read");
+        assert_eq!(files, 1);
+        let held = held.expect("the chain holds");
+        assert_eq!(
+            held.entries, 4,
+            "two entries, the broken mark and one after it"
+        );
         assert!(held.unlinked.is_empty(), "{:?}", held.unlinked);
     }
 

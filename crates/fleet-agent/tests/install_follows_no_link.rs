@@ -247,7 +247,7 @@ mod unix {
         let root = tempfile::tempdir().expect("layout root");
         let layout = Layout::new(root.path());
         let version_dir =
-            layout.version_dir(&layout::version_dir_name(fleet_core::version::current()));
+            layout.version_dir(&layout::version_dir_name(fleet_agent::version::current()));
         std::fs::create_dir_all(&version_dir).expect("version dir");
         let binary = plant(&version_dir, outside.path(), BINARY_FILENAME);
         let manifest = plant(&version_dir, outside.path(), "manifest.toml");

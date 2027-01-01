@@ -889,7 +889,7 @@ mod tests {
         write_frame(
             &mut stream,
             &Request::Hello {
-                version: fleet_core::version::current().to_string(),
+                version: crate::version::current().to_string(),
             },
         )
         .await

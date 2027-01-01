@@ -176,7 +176,7 @@ impl Credentials {
     /// dropped whenever a new address takes one, so a request cancelled mid-hash leaves nothing
     /// behind for long.
     fn turn_of(&self, peer: IpAddr) -> Arc<tokio::sync::Mutex<()>> {
-        let key = crate::trust::throttle::peer_key(peer);
+        let key = hivevm_transport::rate::peer_key(peer);
         let mut in_flight = self.in_flight.lock().expect("credentials lock");
         if let Some(turn) = in_flight.get(&key) {
             return turn.clone();
@@ -187,7 +187,7 @@ impl Credentials {
 
     /// Drops a peer address's turn once nobody holds or waits for it.
     fn end_turn(&self, peer: IpAddr) {
-        let key = crate::trust::throttle::peer_key(peer);
+        let key = hivevm_transport::rate::peer_key(peer);
         let mut in_flight = self.in_flight.lock().expect("credentials lock");
         if in_flight
             .get(&key)

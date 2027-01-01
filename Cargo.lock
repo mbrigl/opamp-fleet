@@ -1150,7 +1150,6 @@ dependencies = [
  "clap",
  "dialoguer",
  "flate2",
- "fleet-core",
  "fleet-protocol",
  "fleet-server",
  "futures-util",
@@ -1202,28 +1201,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-core"
-version = "0.8.19"
-dependencies = [
- "cryptoki",
- "hex",
- "hivevm-pki",
- "hivevm-release",
- "ml-dsa",
- "proc-macro2",
- "quote",
- "rcgen",
- "ring",
- "sha2",
- "syn 3.0.10",
- "tempfile",
- "time",
- "toml",
- "x509-parser",
- "zeroize",
-]
-
-[[package]]
 name = "fleet-protocol"
 version = "0.1.0"
 dependencies = [
@@ -1234,12 +1211,18 @@ dependencies = [
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
+ "proc-macro2",
+ "quote",
  "rcgen",
  "ring",
  "serde",
  "serde_json",
  "sha2",
+ "syn 3.0.10",
+ "tempfile",
  "thiserror 2.0.24",
+ "time",
+ "toml",
  "x509-parser",
  "zeroize",
 ]
@@ -1256,7 +1239,6 @@ dependencies = [
  "constant_time_eq",
  "cryptoki",
  "flate2",
- "fleet-core",
  "fleet-protocol",
  "futures-util",
  "hex",
@@ -1309,7 +1291,6 @@ dependencies = [
  "cryptoki",
  "deadpool-postgres",
  "fleet-agent",
- "fleet-core",
  "fleet-protocol",
  "fleet-server",
  "futures-util",
@@ -1354,7 +1335,6 @@ dependencies = [
  "dialoguer",
  "flate2",
  "fleet-agent",
- "fleet-core",
  "fleet-protocol",
  "fleet-server",
  "hex",
@@ -1763,6 +1743,7 @@ name = "hivevm-pki"
 version = "0.8.19"
 dependencies = [
  "base64 0.23.1",
+ "cryptoki",
  "der 0.8.3",
  "hex",
  "ml-dsa",

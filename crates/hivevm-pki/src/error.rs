@@ -38,6 +38,9 @@ pub enum Error {
     /// A CA's certificate does not parse; the message is the parser's alone.
     #[error(transparent)]
     CaUnparsed(x509_parser::nom::Err<x509_parser::error::X509Error>),
+    /// A certificate whose end is read does not parse; the message is the parser's alone.
+    #[error(transparent)]
+    EndUnparsed(x509_parser::nom::Err<x509_parser::error::X509Error>),
     /// A certificate's serial is longer than RFC 5280's 20 octets.
     #[error("{}", crate::read::SERIAL_TOO_LONG)]
     SerialTooLong,

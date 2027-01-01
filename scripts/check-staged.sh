@@ -6,7 +6,7 @@
 #   1. Manual: scripts/check-manual.sh, on the staged docs/manual/, where the change stages a file
 #      there or the index of docs/adr/.
 #   2. Module roles: each source file the change adds to a crate that ROLES of
-#      crates/fleet-core/tests/dependency_direction.rs lists has its module named there, as the
+#      crates/fleet-protocol/tests/dependency_direction.rs lists has its module named there, as the
 #      test the_core_depends_on_no_adapter_and_no_technology asks. ROLES is read as staged.
 # The width of a comment needs no step here: the rule comments/width of nuc check holds it, and the
 # pre-commit hook runs nuc check on every commit off main. It is pinned as nuc ships it
@@ -29,7 +29,7 @@ usage="scripts/check-staged.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROLES_FILE="crates/fleet-core/tests/dependency_direction.rs"
+ROLES_FILE="crates/fleet-protocol/tests/dependency_direction.rs"
 
 if ! git -C "$ROOT" rev-parse -q --verify HEAD >/dev/null; then
   echo "Staged checks passed (no commit to compare the staged change with)."

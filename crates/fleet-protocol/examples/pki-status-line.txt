@@ -1,0 +1,1 @@
+ENDS SOON 12 days  2036-01-01  serial 1e8c0e0af9e7a9c1a4467449a8bd35e74c499dbc  CN=OpAMP Fleet Bootstrap Certificate  (bootstrap-certificate.pem)

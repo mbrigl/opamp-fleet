@@ -722,7 +722,7 @@ pub fn install(
     // signed forever. A rebuild of the same release (Equal) and any newer one still install.
     // Rollback to the *previous* version is a separate mechanism — the crash-loop pointer move
     // ([`on_start`]) — not a Server-offered older version.
-    let running = fleet_core::version::current();
+    let running = crate::version::current();
     if hivevm_release::version::precedence(version, running) == Some(std::cmp::Ordering::Less) {
         return Err(refused(
             state_dir,
@@ -1016,7 +1016,7 @@ pub fn on_start(
     on_start_as(
         state_dir,
         &layout::running_exe()?,
-        fleet_core::version::current(),
+        crate::version::current(),
         deadline,
         unix_now(),
     )

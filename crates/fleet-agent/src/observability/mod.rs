@@ -3,6 +3,7 @@
 //! the span that measures it ([`span`]).
 
 pub mod audit;
+pub mod audit_chain;
 pub mod logging;
 pub mod span;
 pub mod telemetry;

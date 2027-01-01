@@ -426,85 +426,202 @@ fn p() { let _ = key.starts_with("supervisor."); }
     );
 }
 
-/// The download range moved to the contract: no item of `fleet-core`'s shipped code is named
-/// `Ranged`, `ranged` or `content_range`, and `fleet-core` names no `fleet-protocol` to re-export
-/// them from (the crate edges of `dependency_direction.rs`).
+/// The download range moved to the contract: no shipped code names `Ranged`, `ranged` or
+/// `content_range` through the shared crate, which is gone.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_download_range_is_gone_from_the_core() {
-    fn idents(tokens: TokenStream, found: &mut Vec<String>) {
-        for tree in tokens {
-            match tree {
-                TokenTree::Group(group) => idents(group.stream(), found),
-                TokenTree::Ident(ident) => found.push(ident.to_string()),
-                _ => {}
+    gone_from_the_core(&["Ranged", "ranged", "content_range"]);
+}
+
+/// The path of the shared crate each program once named, `fleet_core`.
+const THE_SHARED_CRATE: &str = "fleet_core";
+
+/// Each path of shipped code under `crates/` that names one of the `moved` items through the
+/// shared crate, `fleet_core::<item>`, as `<file>: fleet_core::<item>`.
+fn named_through_the_core(crates: &Path, moved: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for dir in sorted_dirs(crates) {
+        for (file, code) in source::production_files(&dir.join("src")) {
+            let mut text = String::new();
+            source::spaced(code.to_token_stream(), &mut text);
+            for item in moved {
+                let path = format!("{THE_SHARED_CRATE} :: {item} ");
+                if text.contains(&path) {
+                    let at = below(&file, crates.parent().unwrap_or(crates));
+                    found.push(format!("{at}: {THE_SHARED_CRATE}::{item}"));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// `path` below `root`, its parts joined by `/` on every platform.
+fn below(path: &Path, root: &Path) -> String {
+    let below = path.strip_prefix(root).unwrap_or(path);
+    let parts: Vec<String> = below
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    parts.join("/")
+}
+
+/// The directories under `crates`, in their order.
+fn sorted_dirs(crates: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(crates)
+        .expect("crates")
+        .map(|entry| entry.expect("entry").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// Whether the `moved` items are gone with the shared crate: `crates/fleet-core` is no more, and
+/// no shipped code names one of them through it.
+fn gone_from_the_core(moved: &[&str]) {
+    let crates = crates_dir();
+    assert!(
+        !crates.join("fleet-core").exists(),
+        "crates/fleet-core is still there"
+    );
+    let found = named_through_the_core(&crates, moved);
+    assert!(
+        found.is_empty(),
+        "shipped code names the shared crate: {found:?}"
+    );
+}
+
+/// Each place under the workspace at `root` that names the shared crate: a table of a manifest, the
+/// root's, the fuzz workspace's or a crate's, that holds the key `fleet-core` or a path to
+/// `crates/fleet-core`, and a file of Rust under `crates/` or `fuzz/` whose tokens name
+/// `fleet_core`. A test's literal is no token of a name, so a fixture that spells it is passed.
+fn names_of_the_shared_crate(root: &Path) -> Vec<String> {
+    fn in_toml(value: &toml::Value, at: &str, found: &mut Vec<String>) {
+        match value {
+            toml::Value::Table(table) => {
+                for (key, value) in table {
+                    if key == "fleet-core" {
+                        found.push(format!("{at}: the key fleet-core"));
+                    }
+                    in_toml(value, at, found);
+                }
+            }
+            toml::Value::Array(values) => values.iter().for_each(|v| in_toml(v, at, found)),
+            toml::Value::String(text)
+                if text == "fleet-core" || text.trim_end_matches('/').ends_with("fleet-core") =>
+            {
+                found.push(format!("{at}: the value {text:?}"));
+            }
+            _ => {}
+        }
+    }
+    fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut paths: Vec<PathBuf> = entries.map(|entry| entry.expect("entry").path()).collect();
+        paths.sort();
+        for path in paths {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if path.is_dir() && name != "target" {
+                rust_files(&path, files);
+            } else if name.ends_with(".rs") {
+                files.push(path);
             }
         }
     }
     let mut found = Vec::new();
-    for (_, code) in source::production_files(&crates_dir().join("fleet-core").join("src")) {
-        idents(code.to_token_stream(), &mut found);
-    }
-    assert!(
-        found.len() > 1000,
-        "the core is read: {} names",
-        found.len()
+    let mut manifests = vec![
+        root.join("Cargo.toml"),
+        root.join("fuzz").join("Cargo.toml"),
+    ];
+    manifests.extend(
+        sorted_dirs(&root.join("crates"))
+            .into_iter()
+            .map(|dir| dir.join("Cargo.toml")),
     );
-    let moved: Vec<_> = found
-        .iter()
-        .filter(|name| {
-            ["Ranged", "ranged", "content_range", "fleet_protocol"].contains(&name.as_str())
-        })
-        .collect();
-    assert!(moved.is_empty(), "the core still names {moved:?}");
-}
-
-/// Whether `fleet-core` still declares or holds one of the `moved` modules, or names
-/// `fleet-protocol` to re-export them from (the crate edges of `dependency_direction.rs`).
-fn gone_from_the_core(moved: &[&str]) {
-    let src = crates_dir().join("fleet-core").join("src");
-    let lib: syn::File = syn::parse_str(&std::fs::read_to_string(src.join("lib.rs")).expect("lib"))
-        .expect("lib.rs parses");
-    let modules: Vec<String> = lib
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Mod(module) => Some(module.ident.to_string()),
-            _ => None,
-        })
-        .collect();
-    assert!(modules.contains(&"audit_chain".to_string()), "{modules:?}");
-    let still: Vec<_> = modules
-        .iter()
-        .filter(|m| moved.contains(&m.as_str()))
-        .collect();
-    assert!(still.is_empty(), "the core still declares {still:?}");
-    for module in moved {
-        assert!(
-            !src.join(format!("{module}.rs")).exists() && !src.join(module).exists(),
-            "{module} is still a file of the core"
-        );
+    for manifest in manifests.iter().filter(|m| m.exists()) {
+        let text = std::fs::read_to_string(manifest).expect("manifest");
+        let value: toml::Value = toml::from_str(&text).expect("the manifest parses");
+        let at = below(manifest, root);
+        in_toml(&value, &at, &mut found);
     }
-    let mut names = Vec::new();
-    for (_, code) in source::production_files(&src) {
-        let mut stack = vec![code.to_token_stream()];
+    let mut files = Vec::new();
+    rust_files(&root.join("crates"), &mut files);
+    rust_files(&root.join("fuzz"), &mut files);
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("source");
+        let tokens: TokenStream = text.parse().unwrap_or_else(|e| panic!("{file:?}: {e}"));
+        let mut stack = vec![tokens];
         while let Some(tokens) = stack.pop() {
             for tree in tokens {
                 match tree {
                     TokenTree::Group(group) => stack.push(group.stream()),
-                    TokenTree::Ident(ident) if ident == "fleet_protocol" => {
-                        names.push(ident.to_string())
+                    TokenTree::Ident(ident) if ident == THE_SHARED_CRATE => {
+                        let at = below(&file, root);
+                        found.push(format!("{at}: {THE_SHARED_CRATE}"));
                     }
                     _ => {}
                 }
             }
         }
     }
-    assert!(names.is_empty(), "the core names fleet_protocol");
+    found.dedup();
+    found
 }
 
-/// The proofs, the host and the revocation list moved to the contract: `fleet-core` declares no
-/// module `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list`, and re-exports none.
+/// No manifest of the workspace, the fuzz workspace's among them, and no Rust file under `crates/`
+/// or `fuzz/` names the shared crate: step 2 deleted it (DEV-client-server-own-repositories §17).
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn no_manifest_and_no_source_names_the_shared_crate() {
+    let root = crates_dir().join("..");
+    let found = names_of_the_shared_crate(&root);
+    assert!(
+        found.is_empty(),
+        "the shared crate is named again: {found:#?}"
+    );
+}
+
+/// The reader of the shared crate's names finds a dependency on it, a member's path to it and a
+/// `use` of it, and passes a literal that spells it.
+#[test]
+fn a_crate_that_names_the_shared_crate_again_is_found() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let write = |path: &str, text: &str| {
+        let path = root.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
+        std::fs::write(path, text).expect("write");
+    };
+    write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/a\", \"crates/fleet-core\"]\n",
+    );
+    write(
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\n[dev-dependencies]\nfleet-core = { path = \"../x\" }\n",
+    );
+    write("crates/a/src/lib.rs", "use fleet_core::bucket;\n");
+    write("crates/a/tests/t.rs", "const T: &str = \"fleet_core\";\n");
+    write("fuzz/Cargo.toml", "[package]\nname = \"fuzz\"\n");
+    assert_eq!(
+        names_of_the_shared_crate(root.path()),
+        [
+            "Cargo.toml: the value \"crates/fleet-core\"",
+            "crates/a/Cargo.toml: the key fleet-core",
+            "crates/a/src/lib.rs: fleet_core",
+        ]
+    );
+    assert_eq!(
+        named_through_the_core(&root.path().join("crates"), &["bucket", "password"]),
+        ["crates/a/src/lib.rs: fleet_core::bucket"]
+    );
+}
+
+/// The proofs, the host and the revocation list moved to the contract: no shipped code names
+/// `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list` through the shared crate.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
@@ -517,72 +634,73 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
     ]);
 }
 
-/// The bootstrap file, the bootstrap identity and the names moved to the contract: `fleet-core`
-/// declares no module `pkcs12`, `identity` or `naming`, and re-exports none.
+/// The audit chain's link went to the Client and to the Server, the error printer and the archive's
+/// words to each program: no shipped code names `audit_chain`, `error` or `archive`
+/// through the shared crate.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_audit_chain_the_printer_and_the_archive_words_are_gone_from_the_core() {
+    gone_from_the_core(&["audit_chain", "error", "archive"]);
+}
+
+/// The rule of a certificate's end moved to `hivevm-pki` and the line `pki status` prints to the
+/// contract: no shipped code names `ending` through the shared crate.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_ending_rule_is_gone_from_the_core() {
+    gone_from_the_core(&["ending"]);
+}
+
+/// What the Server and the operator tool do on a PKCS#11 token moved to `hivevm-pki`: no shipped
+/// code names `pkcs11` through the shared crate.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_pkcs11_token_is_gone_from_the_core() {
+    gone_from_the_core(&["pkcs11"]);
+}
+
+/// The token buckets moved to `hivevm-transport` and the password file to `hivevm-nofollow`:
+/// no shipped code names `rate` or `password` through the shared crate.
+/// Verifies: DEV-client-server-own-repositories, DEV-communication-libraries-count-senders
+#[test]
+fn the_buckets_and_the_password_file_are_gone_from_the_core() {
+    gone_from_the_core(&["rate", "password"]);
+}
+
+/// The bootstrap file, the bootstrap identity and the names moved to the contract: no shipped
+/// code names `pkcs12`, `identity` or `naming` through the shared crate.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
 }
 
-/// After step 1, `fleet-core` holds what step 2 takes out, and no more: `audit_chain`, `ending`,
-/// `error`, `password`, `pkcs11`, `rate`, `version` with `current` alone, and `archive`, the words
-/// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
-/// module, or a further public function, constant, static or module of `version`, fails here
-/// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
-/// not see.
+/// The shared crate is gone, and no member of the workspace is left for it: the root manifest lists
+/// no `crates/fleet-core` (DEV-client-server-own-repositories §4 and §17).
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_core_holds_what_step_two_takes_and_no_more() {
-    let src = crates_dir().join("fleet-core").join("src");
-    let parse = |file: &str| -> syn::File {
-        syn::parse_str(&std::fs::read_to_string(src.join(file)).expect(file)).expect(file)
-    };
-    let modules: Vec<String> = parse("lib.rs")
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Mod(module) => Some(module.ident.to_string()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        modules,
-        [
-            "archive",
-            "audit_chain",
-            "ending",
-            "error",
-            "password",
-            "pkcs11",
-            "rate",
-            "version"
-        ]
+    let root = crates_dir().join("..");
+    assert!(
+        !root.join("crates").join("fleet-core").exists(),
+        "crates/fleet-core is still there"
     );
-    let public: Vec<String> = parse("version.rs")
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Fn(f) if matches!(f.vis, syn::Visibility::Public(_)) => {
-                Some(f.sig.ident.to_string())
-            }
-            syn::Item::Const(c) if matches!(c.vis, syn::Visibility::Public(_)) => {
-                Some(c.ident.to_string())
-            }
-            syn::Item::Static(s) if matches!(s.vis, syn::Visibility::Public(_)) => {
-                Some(s.ident.to_string())
-            }
-            syn::Item::Mod(m) if matches!(m.vis, syn::Visibility::Public(_)) => {
-                Some(m.ident.to_string())
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(public, ["current"]);
+    let manifest: toml::Value =
+        toml::from_str(&std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml"))
+            .expect("Cargo.toml parses");
+    let members = manifest["workspace"]["members"]
+        .as_array()
+        .expect("members");
+    assert!(
+        !members
+            .iter()
+            .any(|m| m.as_str() == Some("crates/fleet-core")),
+        "the workspace still lists crates/fleet-core"
+    );
 }
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:
-/// `fleet-core` declares no module `package` or `attributes`, and re-exports none.
+/// no shipped code names `package` or `attributes` through the shared crate.
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_statements_and_the_attributes_are_gone_from_the_core() {

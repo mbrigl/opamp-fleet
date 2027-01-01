@@ -21,7 +21,7 @@
 #     more segments follow it and the first of them is 'tests' or a module the old file declares,
 #     as in a test's path 'win32::tests::f'. So neither the word 'win32' in a message, nor a cast
 #     'labels::text' in SQL, nor a test filter 's3::' does, nor another module of the same name,
-#     as the Client's 'platform::win32::acl' after fleet-core's 'platform' moved.
+#     as the Client's 'platform::win32::acl' after the shared crate's 'platform' moved.
 # A move whose old path the head still has, written anew, is not searched. A move git does not
 # pair, a file deleted and one added that differ by more than half, is not read. It is a
 # heuristic: a quote escaped in a Rust string or a quote in a raw string shifts what it reads.

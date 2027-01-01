@@ -18,14 +18,18 @@ path = "src/main.rs"
 # forwards and gates no code of this crate.
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
+[build-dependencies]
+# The version stamped from the repository's tags, by the one function every program's build script
+# calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is linked into
+# no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
+
 [dependencies]
 # The Server: its start, its commands and its planes (SRV-ha-server-own-crate §4).
 fleet-server = { path = "../fleet-server" }
 # The feature above, the TLS of the connections to the stores and the lengths of a signature.
 hivevm-pki.workspace = true
 hivevm-tls.workspace = true
-# The version this build reports.
-fleet-core.workspace = true
 # The lengths of a signature, which a floor is stored with (DEV-client-server-own-repositories §12).
 fleet-protocol.workspace = true
 # The order of two versions, which a floor, a package and the schema's oldest Server are compared by

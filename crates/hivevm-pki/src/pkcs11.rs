@@ -1,12 +1,13 @@
-//! What the Server's token adapter and the operator program's alike do on a PKCS#11 token
-//! (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5), with `cryptoki`: the
-//! module loaded once per process, the slot of a token found by its label, the user logged in, the
-//! curve P-256 named as a key's `CKA_EC_PARAMS`, its point read, and the `r || s` a token signs
-//! with `CKM_ECDSA` written as the DER X.509 carries. Each program names its own setting in what it
-//! reports; the Server's pool of sessions and the operator program's key generation stay with each.
+//! A PKCS#11 token through `cryptoki`: the module loaded once per process, the slot of a token
+//! found by its label, the user logged in, the curve P-256 named as a key's `CKA_EC_PARAMS`, its
+//! point read, and the `r || s` a token signs with `CKM_ECDSA` written as the DER X.509 carries.
+//! Every failure is a [`TokenError`]; what the caller set the module, the label or the PIN in is
+//! the caller's to name.
 //!
-//! Built only with the `pkcs11` feature, which the Server and the operator program turn on, so the
-//! Client does not build `cryptoki`.
+//! Built only with the feature `pkcs11`.
+
+// SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5,
+// DEV-client-server-own-repositories §4 and §11.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,37 @@ use cryptoki::types::AuthPin;
 /// The DER of the named curve P-256 (`prime256v1`), as `CKA_EC_PARAMS` holds it.
 pub const P256_PARAMS: &[u8] = &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 
+/// Why a token is not reached, a key not read, or a signature not written.
+// A variant with a `cryptoki` error prints it as its own words, the function and the return value's
+// name, and carries it as no source, like the crate's `Error::CaUnparsed`
+// (DEV-client-server-own-repositories §11): `cryptoki`'s own message is the specification's
+// paragraph, not a line.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum TokenError {
+    /// A call of the module failed.
+    #[error("{}", text(.0))]
+    Call(Error),
+    /// The slots with a token could not be listed.
+    #[error("cannot list the slots: {}", text(.0))]
+    SlotsUnlisted(Error),
+    /// A token's information could not be read.
+    #[error("cannot read a token: {}", text(.0))]
+    TokenUnread(Error),
+    /// No initialised token carries the label.
+    #[error("no token of the module carries this label")]
+    NoToken,
+    /// More than one initialised token carries the label; the field says how many.
+    #[error("{0} tokens carry this label")]
+    Tokens(usize),
+    /// A key's `CKA_EC_POINT` is no uncompressed P-256 point, wrapped or bare.
+    #[error("its public key is no uncompressed P-256 point")]
+    NotAPoint,
+    /// A signature is not the 64 bytes of a P-256 `r || s`; the field is its length.
+    #[error("the token's signature is {0} bytes, not the 64 of P-256")]
+    SignatureLength(usize),
+}
+
 /// One context per module per process.
 fn contexts() -> &'static Mutex<HashMap<PathBuf, Pkcs11>> {
     static CONTEXTS: OnceLock<Mutex<HashMap<PathBuf, Pkcs11>>> = OnceLock::new();
@@ -31,18 +63,18 @@ fn contexts() -> &'static Mutex<HashMap<PathBuf, Pkcs11>> {
 /// initialises a module once per process, so every caller of one module shares one context.
 ///
 /// # Errors
-/// Returns the `cryptoki` error when the module does not load or does not initialise.
-pub fn context(module: &Path) -> Result<Pkcs11, Error> {
+/// Returns [`TokenError::Call`] when the module does not load or does not initialise.
+pub fn context(module: &Path) -> Result<Pkcs11, TokenError> {
     let mut contexts = contexts()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(context) = contexts.get(module) {
         return Ok(context.clone());
     }
-    let context = Pkcs11::new(module)?;
+    let context = Pkcs11::new(module).map_err(TokenError::Call)?;
     match context.initialize(CInitializeArgs::new(CInitializeFlags::OS_LOCKING_OK)) {
         Ok(()) | Err(Error::Pkcs11(RvError::CryptokiAlreadyInitialized, _)) => {}
-        Err(e) => return Err(e),
+        Err(e) => return Err(TokenError::Call(e)),
     }
     contexts.insert(module.to_path_buf(), context.clone());
     Ok(context)
@@ -58,35 +90,29 @@ pub fn text(error: &Error) -> String {
     }
 }
 
-/// The slot that holds the initialised token labelled `label`. `setting` names where the label
-/// was given, as the error says it.
+/// The slot that holds the initialised token labelled `label`.
 ///
 /// # Errors
-/// Returns an error naming `setting` and the label when the slots or a token cannot be read, or
-/// when no slot, or more than one, holds the token.
-pub fn slot_of(context: &Pkcs11, label: &str, setting: &str) -> Result<Slot, String> {
-    let failed = |what: &str, e: &Error| format!("{setting} {label:?}: {what}: {}", text(e));
+/// Returns [`TokenError::SlotsUnlisted`] or [`TokenError::TokenUnread`] when the slots or a token
+/// cannot be read, [`TokenError::NoToken`] when no slot holds the token, and
+/// [`TokenError::Tokens`] when more than one does.
+pub fn slot_of(context: &Pkcs11, label: &str) -> Result<Slot, TokenError> {
     let mut found = Vec::new();
     for slot in context
         .get_slots_with_token()
-        .map_err(|e| failed("cannot list the slots", &e))?
+        .map_err(TokenError::SlotsUnlisted)?
     {
         let info = context
             .get_token_info(slot)
-            .map_err(|e| failed("cannot read a token", &e))?;
+            .map_err(TokenError::TokenUnread)?;
         if info.token_initialized() && info.label() == label {
             found.push(slot);
         }
     }
     match found.as_slice() {
         [slot] => Ok(*slot),
-        [] => Err(format!(
-            "{setting} {label:?}: no token of the module carries this label"
-        )),
-        _ => Err(format!(
-            "{setting} {label:?}: {} tokens carry this label",
-            found.len()
-        )),
+        [] => Err(TokenError::NoToken),
+        _ => Err(TokenError::Tokens(found.len())),
     }
 }
 
@@ -94,11 +120,11 @@ pub fn slot_of(context: &Pkcs11, label: &str, setting: &str) -> Result<Slot, Str
 /// is logged in.
 ///
 /// # Errors
-/// Returns the `cryptoki` error when the PIN is refused.
-pub fn log_in(session: &Session, pin: &AuthPin) -> Result<(), Error> {
+/// Returns [`TokenError::Call`] when the PIN is refused.
+pub fn log_in(session: &Session, pin: &AuthPin) -> Result<(), TokenError> {
     match session.login(UserType::User, Some(pin)) {
         Ok(()) | Err(Error::Pkcs11(RvError::UserAlreadyLoggedIn, _)) => Ok(()),
-        Err(e) => Err(e),
+        Err(e) => Err(TokenError::Call(e)),
     }
 }
 
@@ -106,12 +132,12 @@ pub fn log_in(session: &Session, pin: &AuthPin) -> Result<(), Error> {
 /// the DER `OCTET STRING` around it or, against the specification, bare.
 ///
 /// # Errors
-/// Returns an error when it is neither.
-pub fn ec_point(raw: &[u8]) -> Result<Vec<u8>, String> {
+/// Returns [`TokenError::NotAPoint`] when it is neither.
+pub fn ec_point(raw: &[u8]) -> Result<Vec<u8>, TokenError> {
     match raw {
         [0x04, 0x41, point @ ..] if point.len() == 65 && point[0] == 0x04 => Ok(point.to_vec()),
         [0x04, ..] if raw.len() == 65 => Ok(raw.to_vec()),
-        _ => Err("its public key is no uncompressed P-256 point".to_string()),
+        _ => Err(TokenError::NotAPoint),
     }
 }
 
@@ -119,13 +145,10 @@ pub fn ec_point(raw: &[u8]) -> Result<Vec<u8>, String> {
 /// `CKM_ECDSA`.
 ///
 /// # Errors
-/// Returns an error when the signature is not 64 bytes, as a P-256 one is.
-pub fn der_signature(raw: &[u8]) -> Result<Vec<u8>, String> {
+/// Returns [`TokenError::SignatureLength`] when the signature is not 64 bytes, as a P-256 one is.
+pub fn der_signature(raw: &[u8]) -> Result<Vec<u8>, TokenError> {
     if raw.len() != 64 {
-        return Err(format!(
-            "the token's signature is {} bytes, not the 64 of P-256",
-            raw.len()
-        ));
+        return Err(TokenError::SignatureLength(raw.len()));
     }
     // Each integer is at most 33 bytes and the two at most 70, so every length is one byte.
     let integer = |bytes: &[u8]| {
@@ -169,7 +192,10 @@ mod tests {
         assert_eq!(&der[..4], &[0x30, 38, 0x02, 33]);
         assert_eq!(der[4], 0);
         assert_eq!(&der[der.len() - 3..], &[0x02, 1, 2]);
-        assert!(der_signature(&[0; 63]).is_err());
+        assert_eq!(
+            der_signature(&[0; 63]).expect_err("short").to_string(),
+            "the token's signature is 63 bytes, not the 64 of P-256"
+        );
         assert!(der_signature(&[0; 10]).is_err());
     }
 
@@ -183,7 +209,10 @@ mod tests {
         wrapped.extend(&bare);
         assert_eq!(ec_point(&bare).expect("bare"), bare);
         assert_eq!(ec_point(&wrapped).expect("wrapped"), bare);
-        assert!(ec_point(&[0x04, 1, 2]).is_err());
+        assert_eq!(
+            ec_point(&[0x04, 1, 2]).expect_err("short").to_string(),
+            "its public key is no uncompressed P-256 point"
+        );
         let mut compressed = vec![0x04, 0x41, 0x02];
         compressed.extend([7u8; 64]);
         assert!(

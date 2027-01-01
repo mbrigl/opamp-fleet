@@ -47,9 +47,9 @@ struct Entry {
     in_flight: u32,
 }
 
-/// The address a peer is counted under: an IPv6 address by its /64, an IPv4-mapped one as IPv4
-/// — as the Agent plane's rate limit and a Gateway count it too.
-pub use fleet_core::rate::peer_key;
+// The address a peer is counted under: an IPv6 address by its /64, an IPv4-mapped one as IPv4,
+// as the Agent plane's rate limit and a Gateway count it too.
+use hivevm_transport::rate::peer_key;
 
 /// One attempt being verified; dropping it ends it.
 pub struct Attempt {

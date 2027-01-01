@@ -225,7 +225,7 @@ impl AgentState {
     /// that is gone.
     pub fn accept_packages_named(&mut self, name: String) {
         self.accept_packages();
-        let running = fleet_core::version::current();
+        let running = crate::version::current();
         if let Some(installed) = &self.local.installed_package {
             // Not string equality: the record holds the version the operator uploaded (`1.2.3`)
             // and this binary calls itself `1.2.3+a1b2c3d`. The same comparison the self-update
@@ -542,7 +542,7 @@ impl Local {
                 // have to read alike in the fleet view. Nothing is lost — metadata takes no part in
                 // a comparison.
                 self.expected_package.as_ref().and_then(|_| {
-                    hivevm_release::version::identity(fleet_core::version::current())
+                    hivevm_release::version::identity(crate::version::current())
                         .map(|version| (version.to_string(), Vec::new()))
                 })
             })
@@ -1040,7 +1040,7 @@ impl Local {
     fn already_has(&self, available: &PackageAvailable) -> bool {
         if self.expected_package.is_some() {
             return hivevm_release::version::same_release(
-                fleet_core::version::current(),
+                crate::version::current(),
                 &available.version,
             );
         }

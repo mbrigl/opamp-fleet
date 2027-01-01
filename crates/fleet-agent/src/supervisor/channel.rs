@@ -294,7 +294,7 @@ pub(crate) fn log_line(supervisor: &str, stream: Stream, line: &str) {
 
 /// The build both ends must share (CLT-service-accounts-sysusers-network §20).
 fn this_build() -> &'static str {
-    fleet_core::version::current()
+    crate::version::current()
 }
 
 /// One message as it goes on the wire: its length, then its body.

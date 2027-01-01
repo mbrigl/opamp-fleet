@@ -4,7 +4,7 @@
 - **Date:** 2026-12-31
 - **Deciders:** Markus Brigl
 - **Supersedes:** [DEV-shared-communication-libraries](DEV-shared-communication-libraries.md)
-- **Applies to:** `crates/hivevm-opamp/` (its manifest, `build.rs` and `src/`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/` and `tests/`), `crates/hivevm-transport/`, the token buckets of `crates/fleet-core/src/rate.rs` until they move to `hivevm-transport`, `crates/hivevm-tls/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, and the rules of the core of `hivevm-opamp` in `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** `crates/hivevm-opamp/` (its manifest, `build.rs` and `src/`), `crates/hivevm-opamp-connect/` (its manifest and `[features]`, `src/` and `tests/`), `crates/hivevm-transport/`, the token buckets of `crates/hivevm-transport/src/rate.rs` until they move to `hivevm-transport`, `crates/hivevm-tls/`, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), every HTTPS client of the Client, the Gateway and the operator tool, every retry the Client spreads with the backoff, `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/connection/transport.rs`, the per-feature lint and the link checks in `scripts/check-rust.sh` and `README.md`, and the rules of the core of `hivevm-opamp` in `crates/fleet-protocol/tests/dependency_direction.rs`
 
 ## Context
 
@@ -17,7 +17,7 @@ successor. It repeats every clause of DEV-shared-communication-libraries as it s
 `rate` to clause 11, its decision sentence and its title. The human chose that form on
 2026-12-31, over a record cut shorter and over two records.
 
-**What `rate` is.** `crates/fleet-core/src/rate.rs` holds the token buckets the Server and a
+**What `rate` is.** `crates/hivevm-transport/src/rate.rs` holds the token buckets the Server and a
 Gateway count a sender's messages in
 ([SEC-tls13-transports-bounded §41](SEC-tls13-transports-bounded.md),
 [CLT-modes-and-gateway-bounds](CLT-modes-and-gateway-bounds.md)):
@@ -645,7 +645,7 @@ with the supersession.
   `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst`,
   `a_full_table_forgets_the_bucket_used_least_recently` and
   `an_ipv6_peer_is_counted_by_its_64_and_a_mapped_one_as_ipv4`, today in
-  `crates/fleet-core/src/rate.rs`. They carry this record's marker from the move on.
+  `crates/hivevm-transport/src/rate.rs`. They carry this record's marker from the move on.
 - `crates/hivevm-opamp-connect/tests/server_endpoint.rs` drives the endpoint over both transports
   (clause 4):
   - `a_plain_http_exchange_is_answered_by_the_handler`;
@@ -709,10 +709,10 @@ with the supersession.
   `an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket` and
   `an_enrolment_and_a_renewal_each_issue_one_certificate_over_http` issue one certificate per
   enrolment and per renewal (clause 8).
-- The structural test `crates/fleet-core/tests/dependency_direction.rs` lists every module of every
-  library crate. The application suites run on the code in `hivevm-opamp`, `hivevm-opamp-connect`,
-  `hivevm-transport` and `hivevm-tls` (clauses 8 and 9).
-- `crates/fleet-core/tests/dependency_direction.rs` holds clauses 1 and 12 with two tests:
+- The structural test `crates/fleet-protocol/tests/dependency_direction.rs` lists every module of
+  every library crate. The application suites run on the code in `hivevm-opamp`,
+  `hivevm-opamp-connect`, `hivevm-transport` and `hivevm-tls` (clauses 8 and 9).
+- `crates/fleet-protocol/tests/dependency_direction.rs` holds clauses 1 and 12 with two tests:
   - `the_opamp_core_depends_on_prost_uuid_and_flate2_alone` reads `crates/hivevm-opamp/Cargo.toml`.
     It fails when its `[dependencies]` name another crate, or when it declares a feature.
   - `the_opamp_core_reads_no_clock_and_logs_nothing` reads the shipped code of `hivevm-opamp`. It

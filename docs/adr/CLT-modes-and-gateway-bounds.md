@@ -1431,7 +1431,8 @@ These tests carry `Verifies: CLT-modes-and-gateway-bounds`. Those marked Q-2 als
     - `a_full_table_evicts_the_bucket_used_least_recently` (clause 31);
     - `refusals_are_logged_once_per_host_per_minute_with_their_count` (clause 30);
     - `a_refusal_names_its_own_agent_says_unavailable_and_when_to_retry` (clause 30).
-  - [`crates/fleet-core/src/rate.rs`](../../crates/fleet-core/src/rate.rs), the buckets the
+  - [`crates/hivevm-transport/src/rate.rs`](../../crates/hivevm-transport/src/rate.rs), the buckets
+    the
     Gateway shares with the Server (clauses 27, 29, 31):
     - `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst`;
     - `a_full_table_forgets_the_bucket_used_least_recently`;

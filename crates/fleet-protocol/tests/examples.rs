@@ -1,6 +1,6 @@
-//! Structural: each item of the contract but `pki_status`, which step 2 brings, comes with a fixed
-//! example that the crate's own tests read, and each example under `examples/` belongs to an item
-//! and is read (DEV-client-server-own-repositories §12 and §16).
+//! Structural: each item of the contract comes with a fixed example that the crate's own tests
+//! read, and each example under `examples/` belongs to an item and is read
+//! (DEV-client-server-own-repositories §12 and §16).
 //!
 //! What it decides: [`ITEMS`] names each module of `lib.rs` with its examples; an example is read
 //! when a source of its module under `src/`, or a test under `tests/` but this one, names its
@@ -74,6 +74,10 @@ const ITEMS: &[(&str, &[&str])] = &[
             "bootstrap-openssl-3.p12",
             "bootstrap-openssl-3-legacy.p12",
         ],
+    ),
+    (
+        "pki_status",
+        &["pki-status-line.txt", "bootstrap-certificate.pem"],
     ),
     (
         "renewal",

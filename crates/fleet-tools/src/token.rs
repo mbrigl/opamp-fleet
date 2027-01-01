@@ -3,7 +3,8 @@
 //! (OPS-operator-program-fleetctl §5, §8 and §12): P-256, generated on the
 //! token with `CKA_EXTRACTABLE` false and `CKA_SENSITIVE` true, and used only through `C_Sign`. The
 //! CA certificates are built here and signed by the token with their own key. The module, the
-//! slot, the login, the curve and the signature's DER are `fleet_core::pkcs11`'s, the Server's own.
+//! slot, the login, the curve and the signature's DER are `hivevm_pki::pkcs11`'s, as the Server's
+//! are.
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ use cryptoki::mechanism::Mechanism;
 use cryptoki::object::{Attribute, AttributeType, ObjectHandle};
 use cryptoki::session::Session;
 use cryptoki::types::AuthPin;
-use fleet_core::pkcs11::{der_signature, ec_point, log_in, slot_of, text, P256_PARAMS};
+use hivevm_pki::pkcs11::{der_signature, ec_point, log_in, slot_of, text, P256_PARAMS};
 
 /// Where a token is reached: the module, the token's label, and the file of the user PIN.
 #[derive(clap::Args, Clone, Debug)]
@@ -48,9 +49,10 @@ impl Token {
                 text(e)
             )
         };
-        let context =
-            fleet_core::pkcs11::context(&options.pkcs11_module).map_err(|e| module(&e))?;
-        let slot = slot_of(&context, &options.token_label, "--token-label")?;
+        let context = hivevm_pki::pkcs11::context(&options.pkcs11_module)
+            .map_err(|e| format!("--pkcs11-module {}: {e}", options.pkcs11_module.display()))?;
+        let slot = slot_of(&context, &options.token_label)
+            .map_err(|e| format!("--token-label {:?}: {e}", options.token_label))?;
         let pin = zeroize::Zeroizing::new(
             std::fs::read_to_string(&options.pin_file)
                 .map_err(|e| format!("--pin-file {}: {e}", options.pin_file.display()))?,
@@ -59,9 +61,8 @@ impl Token {
         let session = context.open_rw_session(slot).map_err(|e| module(&e))?;
         log_in(&session, &pin).map_err(|e| {
             format!(
-                "--pin-file {}: the token refuses the PIN: {}",
-                options.pin_file.display(),
-                text(&e)
+                "--pin-file {}: the token refuses the PIN: {e}",
+                options.pin_file.display()
             )
         })?;
         Ok(Token {

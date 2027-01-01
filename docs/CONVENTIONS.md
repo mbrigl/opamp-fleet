@@ -59,7 +59,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   until 932481ae1 revised the ranks. The one exception is a commit that only moves files, so that
   Git follows them as renames: it may be red alone, and its message says so, as the moves of
   3a2b3979f and db002a456 were. A new source file of a library crate takes its role in
-  `ROLES` of `crates/fleet-core/tests/dependency_direction.rs` in the commit that adds it:
+  `ROLES` of `crates/fleet-protocol/tests/dependency_direction.rs` in the commit that adds it:
   9efac0df3 and 6e713bd6d each added a module without one, and only the gate found it (cf33eadeb,
   222c128a2).
 - **A structural test reads the syntax, never words** — a test that decides a rule over source or

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
-- **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the contexts of `fleet` in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/fleet/` and their ranks, the wiring in `lib.rs`, `program.rs`, `files.rs` and `main.rs`, every module there that names `stores`, the adapters and their wiring in `crates/fleet-server-ha/src/`, the ports `AuditStore` and `CheckpointSource`, the audit record's port and rules in `crates/fleet-server/src/domain/audit.rs` and its submodules, `crates/fleet-server/src/stores/audit_log.rs`, `crates/fleet-server/src/stores/checkpoint.rs`, the core crates and prefixes, the group table, the rank table, the group test and the roles in `crates/fleet-core/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
+- **Applies to:** the module structure of `crates/fleet-server/src/` outside `#[cfg(test)]`: its groups, their roots and their ranks, the contexts of `fleet` in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/fleet/` and their ranks, the wiring in `lib.rs`, `program.rs`, `files.rs` and `main.rs`, every module there that names `stores`, the adapters and their wiring in `crates/fleet-server-ha/src/`, the ports `AuditStore` and `CheckpointSource`, the audit record's port and rules in `crates/fleet-server/src/domain/audit.rs` and its submodules, `crates/fleet-server/src/stores/audit_log.rs`, `crates/fleet-server/src/stores/checkpoint.rs`, the core crates and prefixes, the group table, the rank table, the group test and the roles in `crates/fleet-protocol/tests/dependency_direction.rs`, and `docs/ARCHITECTURE.md`
 
 ## Context
 
@@ -508,7 +508,7 @@ only lower ranks, with the storage adapters named by the crate root alone.
 ## Enforcement
 
 Five tests in
-[`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs)
+[`crates/fleet-protocol/tests/dependency_direction.rs`](../../crates/fleet-protocol/tests/dependency_direction.rs)
 decide this ADR. Each carries `Verifies: SRV-groups-ranked-stores-behind-ports`.
 
 `each_server_group_names_only_the_interfaces_of_the_groups_below_it` reads every module of

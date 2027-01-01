@@ -24,6 +24,12 @@ path = "src/main.rs"
 # §47).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
+[build-dependencies]
+# The version stamped from the repository's tags, by the one function every program's build script
+# calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is linked into
+# no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
+
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup, and every HTTPS client the tool builds
@@ -45,16 +51,15 @@ hivevm-nofollow.workspace = true
 hivevm-release.workspace = true
 # The contract: the formats of the signing file (DEV-client-server-own-repositories §12).
 fleet-protocol.workspace = true
-# The PKCS#11 primitives the Server and the operator program share
-# (SEC-admission-bootstrap-ca-optional).
-fleet-core = { workspace = true, features = ["pkcs11"] }
 # The `pki` commands make the fleet's CAs and certificates through `hivevm-pki`'s `issue`
 # (DEV-client-server-own-repositories §7). `keygen --ml-dsa`, `sign` and `floor` with `--ml-dsa-key`
 # make the ML-DSA-65 package key from its seed and sign with it, hedged, through
 # `hivevm_pki::ml_dsa` (SEC-post-quantum-hybrid §19), and the ML-DSA-65 CAs and certificates of
 # `pki` are built on its subject and name types and written as its PEM
-# (SEC-post-quantum-hybrid §32).
-hivevm-pki = { workspace = true, features = ["issue"] }
+# (SEC-post-quantum-hybrid §32). The key on a PKCS#11 token is reached through its `pkcs11`
+# (OPS-operator-program-fleetctl §5), and when a certificate ends is read through its `ending`
+# (OPS-operator-program-fleetctl §21).
+hivevm-pki = { workspace = true, features = ["ending", "issue", "pkcs11"] }
 # PKG-signed-packages-and-delivery: the gzip/tar pair for the tree `opamp-fleetctl package fetch`
 # repacks; `pack` writes its containers through `hivevm-archive`'s `pack`.
 flate2.workspace = true

@@ -2,11 +2,9 @@
 # sharing
 # one protocol (`hivevm-opamp`, publishable, without input or output, and `hivevm-opamp-connect`,
 # publishable, its drivers with the client and the server behind features —
-# DEV-communication-libraries-count-senders §12) and the project's own common code: `fleet-core`,
-# what the
-# Server shares with the Client or the operator tool, or what the Client and the tool share
-# (DEV-client-server-own-repositories). Keys, certificate requests and certificates are in
-# `hivevm-pki`,
+# DEV-communication-libraries-count-senders §12) and the contract beside it, `fleet-protocol`,
+# what a Client, a Server and the operator tool read alike (DEV-client-server-own-repositories).
+# Keys, certificate requests and certificates are in `hivevm-pki`,
 # publishable and named by nothing of this project, with issuing behind its feature `issue`
 # (DEV-client-server-own-repositories §7). The TLS of every end and every HTTPS client are in
 # `hivevm-tls`,
@@ -22,7 +20,7 @@
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/hivevm-release", "crates/fleet-protocol", "crates/fleet-core", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/hivevm-pki", "crates/hivevm-tls", "crates/hivevm-transport", "crates/hivevm-opamp", "crates/hivevm-opamp-connect", "crates/hivevm-nofollow", "crates/hivevm-archive", "crates/hivevm-release", "crates/fleet-protocol", "crates/fleet-server", "crates/fleet-server-ha", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.19"
@@ -43,7 +41,6 @@ hivevm-archive = { path = "crates/hivevm-archive", version = "0.8" }
 hivevm-release = { path = "crates/hivevm-release", version = "0.8" }
 # The contract, with a version of its own (DEV-client-server-own-repositories §1).
 fleet-protocol = { path = "crates/fleet-protocol", version = "0.1" }
-fleet-core = { path = "crates/fleet-core" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
 axum = "0.8"
 prost = "0.14"
@@ -180,8 +177,8 @@ pkcs5 = { version = "0.8", features = ["pbes2"] }
 der = "0.8"
 # Builds every ML-DSA-65 certificate and reads every ML-DSA-65 request: rcgen cannot sign with
 # ML-DSA on ring (SEC-post-quantum-hybrid §32). hivevm-pki, the Server and the tools take it
-# with their `post-quantum` feature; fleet-core, the Server, the Client and hivevm-opamp-connect for
-# their tests.
+# with their `post-quantum` feature; fleet-protocol, the Server, the Client and hivevm-opamp-connect
+# for their tests.
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 # The Agent's own telemetry (CLT-client-measures): the standard's own implementation, not a second
 # copy of its schema. `http-proto` is the OTLP/HTTP protobuf encoding the Baseline's

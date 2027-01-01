@@ -505,7 +505,7 @@ impl LastPanic {
         let message = info.payload_as_str().unwrap_or("a panic without a message");
         LastPanic {
             time: now_utc(),
-            version: fleet_core::version::current().to_string(),
+            version: crate::version::current().to_string(),
             place: info
                 .location()
                 .map_or_else(|| "an unknown place".to_string(), ToString::to_string),

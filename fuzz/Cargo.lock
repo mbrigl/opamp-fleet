@@ -918,7 +918,6 @@ dependencies = [
  "base64",
  "clap",
  "dialoguer",
- "fleet-core",
  "fleet-protocol",
  "futures-util",
  "hex",
@@ -961,21 +960,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-core"
-version = "0.8.19"
-dependencies = [
- "cryptoki",
- "hex",
- "hivevm-pki",
- "hivevm-release",
- "rcgen",
- "sha2",
- "time",
- "x509-parser",
- "zeroize",
-]
-
-[[package]]
 name = "fleet-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -1010,6 +994,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror 2.0.24",
+ "time",
  "x509-parser",
  "zeroize",
 ]
@@ -1025,7 +1010,6 @@ dependencies = [
  "constant_time_eq",
  "cryptoki",
  "flate2",
- "fleet-core",
  "fleet-protocol",
  "futures-util",
  "hex",
@@ -1394,6 +1378,7 @@ name = "hivevm-pki"
 version = "0.8.19"
 dependencies = [
  "base64",
+ "cryptoki",
  "der",
  "hex",
  "ml-dsa",

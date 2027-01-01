@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use fleet_core::audit_chain::{check_repair, Repair, RepairFault};
+use super::chain::{check_repair, Repair, RepairFault};
 
 use super::{line_hash, GENESIS};
 

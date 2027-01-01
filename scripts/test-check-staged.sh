@@ -19,17 +19,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 # repo <name> — a fixture with one commit, printed as its path.
 repo() {
   local d="$work/$1"
-  mkdir -p "$d/scripts/lib" "$d/crates/fleet-core/tests" "$d/crates/fleet-core/src" \
+  mkdir -p "$d/scripts/lib" "$d/crates/fleet-protocol/tests" "$d/crates/fleet-protocol/src" \
     "$d/crates/other/src" "$d/docs/manual" "$d/docs/adr"
   cp "$ROOT/scripts/check-staged.sh" "$ROOT/scripts/check-manual.sh" "$d/scripts/"
   cp "$ROOT/scripts/lib/"*.sh "$d/scripts/lib/"
   mkdir -p "$d/.agents/lib"
   cp "$ROOT/.agents/lib/"*.sh "$d/.agents/lib/"
-  printf '%s\n' 'const ROLES: &[(&str, &[(&str, Role)])] = &[' '    (' '        "fleet-core",' \
+  printf '%s\n' 'const ROLES: &[(&str, &[(&str, Role)])] = &[' '    (' '        "fleet-protocol",' \
     '        &[' '            ("", Root),' '            ("stores", Core),' '        ],' '    ),' \
-    '];' > "$d/crates/fleet-core/tests/dependency_direction.rs"
-  echo "pub mod stores;" > "$d/crates/fleet-core/src/lib.rs"
-  echo "// The stores." > "$d/crates/fleet-core/src/stores.rs"
+    '];' > "$d/crates/fleet-protocol/tests/dependency_direction.rs"
+  echo "pub mod stores;" > "$d/crates/fleet-protocol/src/lib.rs"
+  echo "// The stores." > "$d/crates/fleet-protocol/src/stores.rs"
   echo "# Manual" > "$d/docs/manual/README.md"
   echo "# Decisions" > "$d/docs/adr/README.md"
   git -C "$d" init -q -b main
@@ -41,7 +41,7 @@ repo() {
 # role <dir> <module> <role> — writes a role for the module into the fixture's ROLES, after
 # 'stores', without staging it.
 role() {
-  local file="$1/crates/fleet-core/tests/dependency_direction.rs"
+  local file="$1/crates/fleet-protocol/tests/dependency_direction.rs"
   sed "s/(\"stores\", Core),/(\"stores\", Core),\\n            (\"$2\", $3),/" "$file" > "$file.tmp" \
     && cat "$file.tmp" > "$file" && rm "$file.tmp"
 }
@@ -69,27 +69,27 @@ git -C "$d" add -A
 expect fail "a staged manual that cites an ADR" "$d" "docs/manual/README.md:2"
 
 d="$(repo no-role)"
-echo "// The ports." > "$d/crates/fleet-core/src/ports.rs"
-mkdir -p "$d/crates/fleet-core/src/deep"
-echo "// Deep." > "$d/crates/fleet-core/src/deep/mod.rs"
+echo "// The ports." > "$d/crates/fleet-protocol/src/ports.rs"
+mkdir -p "$d/crates/fleet-protocol/src/deep"
+echo "// Deep." > "$d/crates/fleet-protocol/src/deep/mod.rs"
 git -C "$d" add -A
 expect fail "a new module without its role" "$d" \
-  "crates/fleet-core/src/ports.rs: the module 'ports' of fleet-core has no role"
+  "crates/fleet-protocol/src/ports.rs: the module 'ports' of fleet-protocol has no role"
 expect fail "a new directory module without its role" "$d" \
-  "crates/fleet-core/src/deep/mod.rs: the module 'deep' of fleet-core has no role"
+  "crates/fleet-protocol/src/deep/mod.rs: the module 'deep' of fleet-protocol has no role"
 
 d="$(repo role)"
-mkdir -p "$d/crates/fleet-core/src/stores"
-echo "// The files." > "$d/crates/fleet-core/src/stores/fs.rs"
+mkdir -p "$d/crates/fleet-protocol/src/stores"
+echo "// The files." > "$d/crates/fleet-protocol/src/stores/fs.rs"
 echo "// Another crate's." > "$d/crates/other/src/lib.rs"
 role "$d" stores::fs Adapter
 git -C "$d" add -A
 expect pass "a new module whose role is staged with it, and a crate ROLES does not list" "$d"
 
 d="$(repo role-unstaged)"
-echo "// The ports." > "$d/crates/fleet-core/src/ports.rs"
+echo "// The ports." > "$d/crates/fleet-protocol/src/ports.rs"
 git -C "$d" add -A
 role "$d" ports Core
-expect fail "a role written but not staged is not read" "$d" "the module 'ports' of fleet-core"
+expect fail "a role written but not staged is not read" "$d" "the module 'ports' of fleet-protocol"
 
 summary "Staged checks self-test"

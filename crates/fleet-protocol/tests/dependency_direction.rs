@@ -92,6 +92,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Core),
             // The strict decode of a request and the URIs it asks for, with `x509-parser`.
             ("csr", Adapter),
+            // When a certificate counts as ending, and its end read with `x509-parser` and `time`,
+            // behind `ending` (OPS-operator-program-fleetctl §21).
+            ("ending", Adapter),
             // The crate's error, which carries the errors of `x509-parser`, `rcgen` and `hex`
             // (DEV-client-server-own-repositories §11).
             ("error", Adapter),
@@ -102,6 +105,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
             // build; with `post-quantum`, `ml-dsa` (SEC-post-quantum-hybrid §4).
             ("ml_dsa", Adapter),
+            // A key on a PKCS#11 token, with `cryptoki`, only with `pkcs11`
+            // (SEC-admission-bootstrap-ca-optional).
+            ("pkcs11", Adapter),
             // A certificate and its key sealed in and opened from a PKCS#12 file, and DER framed as
             // PEM, with `p12-keystore`, only with `pkcs12`.
             ("pkcs12", Adapter),
@@ -138,6 +144,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "hivevm-transport",
         &[
             ("", Root),
+            // The token buckets a sender is counted in, on the standard library alone
+            // (DEV-communication-libraries-count-senders §11).
+            ("rate", Core),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
             // one, with `tokio` and `tungstenite`, behind `client`
             // (DEV-communication-libraries-count-senders §11).
@@ -186,6 +195,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The file operations that follow no link, with `libc` on Unix and the standard
             // library's Windows extensions (CLT-service-accounts-sysusers-network).
             ("", Adapter),
+            // The first line of a password file, read by a reader the program hands in, which
+            // fails with the crate's `Error`.
+            ("password", Adapter),
         ],
     ),
     (
@@ -240,11 +252,14 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             (concat!("identity", "::pkcs12"), Adapter),
             // What a certificate is called.
             ("naming", Core),
+            // What `pki status` says of a certificate's end, which `hivevm_pki::ending` reads and
+            // `time` dates.
+            ("pki_status", Adapter),
             // Test-only: how the tests read a fixed certificate and a request's proof.
             ("test_support", Adapter),
             // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
-            // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
-            // old `host::read`.
+            // the moved-paths check does not take this row of `fleet-protocol` for the shared
+            // crate's old `host::read`.
             (concat!("host", "::read"), Adapter),
             // What a package signature and a floor signature cover, and the pair's sizes.
             ("package", Core),
@@ -260,29 +275,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The path of the Gateways' revocation list and its body, which the Server writes and
             // a Gateway reads.
             ("revocation_list", Core),
-        ],
-    ),
-    (
-        "fleet-core",
-        &[
-            ("", Root),
-            // What the Client and the operator tool say of an archive they cannot open.
-            ("archive", Core),
-            // The link of an audit record's hash chain, which the Server and the Client share.
-            ("audit_chain", Core),
-            ("ending", Core),
-            // A library's error with the causes it leaves to `source()`, as the programs print it,
-            // which names `hivevm-pki`'s error types.
-            ("error", Adapter),
-            // A certificate's end read with `x509-parser` and `time`.
-            ("ending::read", Adapter),
-            // What the Server and the operator program do alike on a PKCS#11 token, with
-            // `cryptoki` (SEC-admission-bootstrap-ca-optional).
-            ("pkcs11", Adapter),
-            // The first line of a password file, read by a reader the program hands in.
-            ("password", Core),
-            ("rate", Core),
-            ("version", Core),
         ],
     ),
     (
@@ -328,6 +320,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // (SRV-groups-ranked-stores-behind-ports §15, §16): which chain a line goes into, the
             // check of the checkpoints, the checkpoint's entry, the line and its hash, the refusals
             // counted, the store's port, and what a chain holds.
+            // The link of the Server's audit chain, the read once more and the check of a repair.
+            ("domain::audit::chain", Core),
             ("domain::audit::chains", Core),
             ("domain::audit::check", Core),
             ("domain::audit::checkpoint", Core),
@@ -417,6 +411,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             ("bin::stub_agent", Root),
             ("bin::stub_crasher", Root),
             ("supervisor", Root),
@@ -429,6 +426,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("product", Core),
             ("shutdown", Core),
             ("observability::span", Core),
+            // The link of the Client's audit chain, the read once more and the check of a repair.
+            ("observability::audit_chain", Core),
             ("supervisor::agent", Core),
             ("supervisor::agent::connection_settings", Core),
             ("supervisor::agent::description", Core),
@@ -518,6 +517,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             // Every store the configuration can name, opened for `fleet_server::program`.
             ("shared", Root),
             // The lease of an instance, and what it takes up from the others.
@@ -563,6 +565,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // One command-line program and no library (OPS-operator-program-fleetctl): nothing here
             // is core, and a module added to the crate has to be given a role like anywhere else.
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             ("fetch", Adapter),
             // A library's error with the causes it leaves to `source()`, as the program prints it.
             ("error", Adapter),
@@ -643,7 +648,6 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_archive", "hivevm-archive"),
     ("hivevm_release", "hivevm-release"),
     ("fleet_protocol", "fleet-protocol"),
-    ("fleet_core", "fleet-core"),
 ];
 
 fn crates_dir() -> PathBuf {
@@ -701,7 +705,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The names of the external crates in the lockfile, as code spells them. The workspace's own
-/// members are not technology: a path into hivevm-opamp or fleet-core is judged by their roles.
+/// members are not technology: a path into hivevm-opamp or fleet-protocol is judged by their roles.
 fn locked_crates() -> BTreeSet<String> {
     let lock = fs::read_to_string(crates_dir().join("../Cargo.lock")).unwrap();
     let members: Vec<String> = ROLES.iter().map(|(k, _)| k.replace('-', "_")).collect();
@@ -1766,7 +1770,6 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("hivevm-archive", &[]),
     ("hivevm-release", &[]),
     ("fleet-protocol", &["hivevm-pki", "hivevm-release"]),
-    ("fleet-core", &["hivevm-pki", "hivevm-release"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
@@ -2791,33 +2794,14 @@ fn the_neutral_crates_name_nothing_of_this_project() {
     );
 }
 
-/// The version grammar and the platform names have left `fleet-core` for `hivevm-release`: its
-/// shipped `version` holds the baked version alone, it has no `platform`, and its root re-exports
-/// neither (DEV-client-server-own-repositories §10, §17).
-/// Verifies: DEV-client-server-own-repositories
+/// The version grammar and the platform names have left the shared crate for `hivevm-release`,
+/// and the baked version for each program; the crate is gone, and with it its build script
+/// (DEV-client-server-own-repositories §10, §17; OPS-each-program-stamps-its-version §15).
+/// Verifies: DEV-client-server-own-repositories, OPS-each-program-stamps-its-version
 #[test]
-fn fleet_core_keeps_the_baked_version_alone() {
-    let src = crates_dir().join("fleet-core").join("src");
-    assert!(
-        !src.join("platform.rs").exists() && !src.join("platform").exists(),
-        "fleet-core still has a platform module"
-    );
-    let version = source::shipped(&fs::read_to_string(src.join("version.rs")).unwrap())
-        .expect("the source parses");
-    let items: Vec<String> = version
-        .items
-        .iter()
-        .map(|item| match item {
-            syn::Item::Fn(function) => format!("fn {}", function.sig.ident),
-            other => other.to_token_stream().to_string(),
-        })
-        .collect();
-    assert_eq!(items, ["fn current"], "fleet_core::version holds more");
-    let root = fs::read_to_string(src.join("lib.rs")).unwrap();
-    assert!(
-        !root.contains("hivevm_release") && !root.contains("mod platform"),
-        "fleet-core's root names hivevm_release or platform"
-    );
+fn fleet_core_keeps_no_version_and_no_build_script() {
+    let dir = crates_dir().join("fleet-core");
+    assert!(!dir.exists(), "crates/fleet-core is still there");
 }
 
 /// The neutrality check finds this project's URI in a literal, its name in a doc comment, and a
@@ -2890,10 +2874,9 @@ fn typed_libraries() -> Vec<String> {
     libraries
 }
 
-/// The programs and this project's shared crate, which publish nothing
-/// (DEV-client-server-own-repositories §1, DEV-client-server-own-repositories §3).
+/// The programs, which publish nothing (DEV-client-server-own-repositories §1,
+/// DEV-client-server-own-repositories §3).
 const APPLICATION_CRATES: &[&str] = &[
-    "fleet-core",
     "fleet-server",
     "fleet-server-ha",
     "fleet-agent",
@@ -2958,7 +2941,7 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 }
 
 /// Every crate of the workspace is a library named `hivevm-*` that publishes, `fleet-protocol`,
-/// which publishes with a version of its own, or one of `fleet-core`, `fleet-server`,
+/// which publishes with a version of its own, or one of `fleet-server`, `fleet-server-ha`,
 /// `fleet-agent` and `fleet-tools`, which publish nothing; and every `hivevm-` library but
 /// `hivevm-opamp` takes the workspace's version (DEV-client-server-own-repositories §1,
 /// DEV-client-server-own-repositories §2, DEV-client-server-own-repositories §3).
@@ -2990,7 +2973,7 @@ fn the_crate_list_check_finds_each_fault() {
         manifest("[package]\nname = \"hivevm-a\"\nversion.workspace = true\npublish = false"),
         manifest("[package]\nname = \"hivevm-b\"\nversion = \"1.0.0\"\npublish = true"),
         manifest("[package]\nname = \"hivevm-opamp\"\nversion = \"0.20.0\"\npublish = true"),
-        manifest("[package]\nname = \"fleet-core\"\npublish = true"),
+        manifest("[package]\nname = \"fleet-tools\"\npublish = true"),
         manifest("[package]\nname = \"fleet-agent\"\npublish.workspace = true"),
         manifest("[package]\nname = \"fleet-protocol\"\nversion.workspace = true\npublish = false"),
         manifest("[package]\nname = \"fleet-protocol\"\nversion = \"0.1.0\"\npublish = true"),
@@ -2999,11 +2982,10 @@ fn the_crate_list_check_finds_each_fault() {
         crate_list_faults(&members, false),
         [
             "fleet-extra: neither a hivevm- library nor one of [\"fleet-protocol\"] or \
-             [\"fleet-core\", \"fleet-server\", \"fleet-server-ha\", \"fleet-agent\", \
-             \"fleet-tools\"]",
+             [\"fleet-server\", \"fleet-server-ha\", \"fleet-agent\", \"fleet-tools\"]",
             "hivevm-a: a library that does not publish",
             "hivevm-b: a library without the workspace's version",
-            "fleet-core: an application crate that publishes",
+            "fleet-tools: an application crate that publishes",
             "fleet-protocol: a library that does not publish",
             "fleet-protocol: a library without a version of its own",
         ]
@@ -3509,10 +3491,9 @@ pub struct S(#[source] std::num::ParseIntError);
 }
 
 /// The crates that print a library's error with its causes, each with the file of its
-/// `leaves_cause`: `fleet-core`, which prints `hivevm-pki`'s, and the programs, whose lists
-/// take `fleet-core`'s in too (DEV-client-server-own-repositories §11).
+/// `leaves_cause`: the programs, each with its own list of `hivevm-pki`'s errors
+/// (DEV-client-server-own-repositories §11).
 const CAUSE_PRINTERS: &[(&str, &str)] = &[
-    ("fleet-core", "fleet-core/src/error.rs"),
     ("fleet-agent", "fleet-agent/src/error.rs"),
     ("fleet-server", "fleet-server/src/trust/error.rs"),
     ("fleet-tools", "fleet-tools/src/error.rs"),
@@ -3689,8 +3670,8 @@ fn errors_leaving_causes(src: &str, features: &BTreeSet<String>) -> BTreeSet<Str
 }
 
 /// The libraries a build of `krate` alone compiles, by crate directory, each with the features it
-/// has on: those `krate` and `fleet-core` ask for, with each of their own features on, and those
-/// each library asks of another, to the end. Cargo unifies features over what one build
+/// has on: those `krate` asks for, with each of their own features on, and those each library asks
+/// of another, to the end. Cargo unifies features over what one build
 /// compiles, so a program's list compiles only against these.
 fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     fn dependency_tables(manifest: &toml::Table) -> Vec<&toml::Table> {
@@ -3742,11 +3723,7 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     let inherited = workspace_dependencies();
     let manifests: BTreeMap<String, toml::Table> = members().into_iter().collect();
     let mut built: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut seeds = vec![krate];
-    if krate != "fleet-core" {
-        seeds.push("fleet-core");
-    }
-    for seed in seeds {
+    for seed in [krate] {
         for (library, _, features) in asked(&manifests[seed], &inherited) {
             built.entry(library).or_default().extend(features);
         }
@@ -3839,8 +3816,7 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// The library types the `leaves_cause` functions of the shipped code `src` claim, as
 /// `(crate, type)`: a path in one of them that starts at a `hivevm_` crate gives its first
 /// segment and its last, and one that starts at a name a `use` of the file brings in from such a
-/// crate gives what that `use` names. A call of `fleet_core`'s `pki_leaves_cause` in one of them
-/// stands as the claim `("fleet_core", "pki_leaves_cause")`.
+/// crate gives what that `use` names.
 fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     fn uses(
         tree: &syn::UseTree,
@@ -3897,10 +3873,7 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
                 (self.inside, path.segments.first(), path.segments.last())
             {
                 let head = first.ident.to_string();
-                if last.ident == "pki_leaves_cause" {
-                    self.found
-                        .insert(("fleet_core".to_owned(), last.ident.to_string()));
-                } else if path.segments.len() > 1 && head.starts_with("hivevm_") {
+                if path.segments.len() > 1 && head.starts_with("hivevm_") {
                     self.found.insert((head, last.ident.to_string()));
                 } else if let Some(claim) = self.uses.get(&head) {
                     self.found.insert(claim.clone());
@@ -3921,9 +3894,7 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     claims
         .found
         .into_iter()
-        .filter(|(krate, _)| {
-            krate.starts_with("hivevm_") || krate == "fleet_core" || krate == "fleet_protocol"
-        })
+        .filter(|(krate, _)| krate.starts_with("hivevm_") || krate == "fleet_protocol")
         .collect()
 }
 
@@ -3946,13 +3917,9 @@ fn unclaimed_errors(
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn a_crate_claims_every_library_error_that_leaves_a_cause() {
-    let core = fs::read_to_string(crates_dir().join("fleet-core/src/error.rs")).unwrap();
     let mut found = Vec::new();
     for (printer, list) in CAUSE_PRINTERS {
-        let mut claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
-        if claimed.contains(&("fleet_core".to_owned(), "pki_leaves_cause".to_owned())) {
-            claimed.extend(claimed_errors(&core));
-        }
+        let claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
         let mut leaving = BTreeSet::new();
         for (library, features) in libraries_built_with(printer) {
             let src = crates_dir().join(&library).join("src");
@@ -5478,7 +5445,6 @@ const PRODUCTS: &[&str] = &[
     "hivevm-archive",
     "hivevm-release",
     "fleet-protocol",
-    "fleet-core",
     "fleet-server",
     "fleet-server-ha",
     "fleet-agent",

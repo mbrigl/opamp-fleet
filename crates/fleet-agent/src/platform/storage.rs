@@ -548,7 +548,8 @@ pub fn entry_roles(config_dir: &std::path::Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The password the file at `path` holds, as [`fleet_core::password::read_password_file`] reads
+/// The password the file at `path` holds, as [`hivevm_nofollow::password::read_password_file`]
+/// reads
 /// it: the file is the administrator's path, read through no link with `roots` as the service's
 /// account's (CLT-service-accounts-sysusers-network §11). `flag` names the option for the error.
 ///
@@ -559,7 +560,7 @@ pub fn read_password_file(
     flag: &str,
     roots: &[&Path],
 ) -> Result<zeroize::Zeroizing<String>, String> {
-    fleet_core::password::read_password_file(path, flag, |path, limit| {
+    hivevm_nofollow::password::read_password_file(path, flag, |path, limit| {
         hivevm_nofollow::read_privileged(
             path,
             roots,
@@ -568,6 +569,7 @@ pub fn read_password_file(
             limit,
         )
     })
+    .map_err(|e| crate::error::with_causes(&e))
 }
 
 /// Creates `dir` and its missing parents owner-only, and on Unix narrows `dir` to `0700` where it
@@ -1708,6 +1710,46 @@ mod tests {
     use super::*;
     use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject};
     use std::collections::HashMap;
+
+    /// A password file is refused in the words of today: a file that cannot be read or is too
+    /// large with the reader's own error after the flag, and a file not UTF-8 or with an empty
+    /// first line with the flag and the path (SEC-enrolment-bootstrap-or-token §29).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn a_password_file_it_cannot_take_is_refused_in_the_words_of_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let reader = |path: &Path| {
+            hivevm_nofollow::read_privileged(
+                path,
+                &[],
+                None,
+                hivevm_nofollow::Named::ByAdministrator,
+                4096,
+            )
+            .expect_err("the reader refuses it")
+        };
+        let missing = dir.path().join("none");
+        assert_eq!(
+            read_password_file(&missing, "--flag", &[]).expect_err("missing"),
+            format!("--flag: {}", reader(&missing))
+        );
+        let file = dir.path().join("pass");
+        std::fs::write(&file, vec![b'x'; 4097]).expect("write");
+        assert_eq!(
+            read_password_file(&file, "--flag", &[]).expect_err("too large"),
+            format!("--flag: {}", reader(&file))
+        );
+        for (content, refusal) in [
+            (vec![0xff, b'\n'], "not UTF-8 text"),
+            (b"\nsecret".to_vec(), "its first line is empty"),
+        ] {
+            std::fs::write(&file, content).expect("write");
+            assert_eq!(
+                read_password_file(&file, "--flag", &[]).expect_err(refusal),
+                format!("--flag {}: {refusal}", file.display())
+            );
+        }
+    }
 
     #[test]
     fn identity_is_stable_across_restarts() {

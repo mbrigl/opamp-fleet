@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-30
 - **Deciders:** Markus Brigl
-- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave it, `crates/fleet-protocol/`, `crates/hivevm-release/`, `crates/fleet-agent/` with its Plugin port `src/supervisor/port.rs`, its registry `src/supervisor/mod.rs` and its `src/main.rs`, `crates/fleet-server/`, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `.github/scripts/check-build-hardening.sh`, `scripts/report-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-core/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every path, body, text or file format that two of the Client, a Server and the operator tool read alike, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
+- **Applies to:** Cargo.toml, every library crate with its manifest, public interface, rustdoc and error types (`crates/hivevm-opamp/` with its `LICENSE`, `NOTICE` and `README.md`, `crates/hivevm-opamp-connect/`, `crates/hivevm-transport/`, `crates/hivevm-tls/`, `crates/hivevm-pki/`, `crates/hivevm-nofollow/`, `crates/hivevm-archive/`), crates/fleet-core/ and the items that leave it, `crates/fleet-protocol/`, `crates/hivevm-release/`, `crates/fleet-agent/` with its Plugin port `src/supervisor/port.rs`, its registry `src/supervisor/mod.rs` and its `src/main.rs`, `crates/fleet-server/`, `crates/fleet-server-ha/`, crates/fleet-tools/ and the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, the crate lists of `scripts/check-client-platform.sh`, `.github/scripts/check-build-hardening.sh`, `scripts/report-changelog.sh` and `.github/workflows/release.yml`, the link checks of `hivevm-pki` in `scripts/check-rust.sh`, the dependencies of `fuzz/Cargo.toml`, the crate rules in `crates/fleet-protocol/tests/dependency_direction.rs`, the mapping of a library's error in `crates/fleet-core/src/error.rs`, `crates/fleet-agent/src/error.rs`, `crates/fleet-server/src/trust/error.rs` and `crates/fleet-tools/src/error.rs`, every path, body, text or file format that two of the Client, a Server and the operator tool read alike, every new library crate, every new crate, module placement or dependency, and every `pub use` of a library's item or of a dependency's crate in a library
 - **Supersedes:** [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md)
 - **Role:** toolchain
 
@@ -724,8 +724,8 @@ stand at their old paths until their step.
   - `hivevm-nofollow`;
   - the Client's library and its binaries;
   - the binaries of the Server programs.
-- `crates/fleet-core/tests/pkcs11_written_once.rs` fails when a token user restates a primitive of
-  the PKCS#11 adapter (clause 3). It moves to `hivevm-pki`.
+- `crates/fleet-protocol/tests/pkcs11_written_once.rs` fails when a token user restates a primitive
+  of the PKCS#11 adapter (clause 3). It moves to `hivevm-pki`.
 - These tests hold clause 4:
   - `crates/hivevm-opamp/src/attributes.rs` `an_empty_string_is_not_a_value`;
   - `crates/hivevm-opamp/src/endpoint.rs` `a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would`,

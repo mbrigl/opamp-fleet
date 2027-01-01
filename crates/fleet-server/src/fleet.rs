@@ -1153,7 +1153,7 @@ pub mod fixtures;
 mod tests {
 
     /// The host derived for a certificate that names none is the one this Server derived before
-    /// the derivation moved into `fleet-core`: hosts already in the register keep their ids.
+    /// the derivation moved into the shared crate: hosts already in the register keep their ids.
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn a_derived_host_is_the_one_the_register_already_holds() {

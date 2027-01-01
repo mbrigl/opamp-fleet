@@ -709,7 +709,7 @@ pub fn stage_current_exe(held: &HeldLayout) -> Result<PathBuf, String> {
     let bytes = std::fs::read(&exe).map_err(|e| format!("cannot read {}: {e}", exe.display()))?;
     let sha256 = hex::encode(Sha256::digest(&bytes));
 
-    let version = fleet_core::version::current();
+    let version = crate::version::current();
     let dir = held.version_dir(&version_dir_name(version))?;
 
     let binary = dir.path().join(BINARY_FILENAME);
@@ -832,7 +832,7 @@ mod tests {
         let program = stage_current_exe(&layout.hold().expect("hold")).expect("stage");
         assert_eq!(program, layout.current_binary());
 
-        let version_dir = layout.version_dir(&version_dir_name(fleet_core::version::current()));
+        let version_dir = layout.version_dir(&version_dir_name(crate::version::current()));
         let staged = version_dir.join(BINARY_FILENAME);
         assert!(staged.is_file());
         let mode = staged.metadata().expect("metadata").permissions().mode();
@@ -840,7 +840,7 @@ mod tests {
 
         let manifest =
             std::fs::read_to_string(version_dir.join(MANIFEST_FILENAME)).expect("manifest");
-        assert!(manifest.contains(&format!("version = \"{}\"", fleet_core::version::current())));
+        assert!(manifest.contains(&format!("version = \"{}\"", crate::version::current())));
         let sha = manifest
             .lines()
             .find_map(|l| l.strip_prefix("sha256 = \""))
@@ -868,7 +868,7 @@ mod tests {
         stage_current_exe(&layout.hold().expect("hold")).expect("stage");
 
         let staged = layout
-            .version_dir(&version_dir_name(fleet_core::version::current()))
+            .version_dir(&version_dir_name(crate::version::current()))
             .join(BINARY_FILENAME);
         let file = std::fs::File::options()
             .write(true)
@@ -900,7 +900,7 @@ mod tests {
         stage_current_exe(&layout.hold().expect("hold")).expect("stage");
 
         let staged = layout
-            .version_dir(&version_dir_name(fleet_core::version::current()))
+            .version_dir(&version_dir_name(crate::version::current()))
             .join(BINARY_FILENAME);
         std::fs::write(&staged, b"not-the-client").expect("tamper");
 

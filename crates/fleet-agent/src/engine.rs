@@ -762,7 +762,7 @@ impl Engine {
         // an apply (CLT-self-update-one-lifecycle §10,
         // CLT-self-update-one-lifecycle §10).
         let waiting_for = if self.self_update.on_probation() {
-            Some(("probation", fleet_core::version::current().to_string()))
+            Some(("probation", crate::version::current().to_string()))
         } else {
             live()
                 .find(|agent| agent.installing)
@@ -2402,10 +2402,7 @@ mod tests {
 
     /// The status a self-update held for the probation of this version names.
     fn probation_named() -> String {
-        format!(
-            "waiting for the probation of {}",
-            fleet_core::version::current()
-        )
+        format!("waiting for the probation of {}", crate::version::current())
     }
 
     /// `supervisors` Supervisors that take packages beside the Client's own Agent, which was
@@ -2644,7 +2641,7 @@ mod tests {
                     packages: [(
                         crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
                         hivevm_opamp::proto::PackageAvailable {
-                            version: fleet_core::version::current().to_string(),
+                            version: crate::version::current().to_string(),
                             file: Some(hivevm_opamp::proto::DownloadableFile {
                                 download_url: "https://example.invalid/self".to_string(),
                                 content_hash: vec![1; 32],
@@ -2717,12 +2714,9 @@ mod tests {
         assert_eq!(package.error_message, on_probation_until());
         assert_eq!(
             package.agent_has_version,
-            hivevm_release::version::identity(fleet_core::version::current()).expect("identity")
+            hivevm_release::version::identity(crate::version::current()).expect("identity")
         );
-        assert_eq!(
-            package.server_offered_version,
-            fleet_core::version::current()
-        );
+        assert_eq!(package.server_offered_version, crate::version::current());
     }
 
     /// An offer of the version on probation echoes nothing and downloads nothing, however often
@@ -2843,7 +2837,7 @@ mod tests {
                 packages: [(
                     crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
                     hivevm_opamp::proto::PackageAvailable {
-                        version: fleet_core::version::current().to_string(),
+                        version: crate::version::current().to_string(),
                         file: Some(hivevm_opamp::proto::DownloadableFile {
                             download_url: "https://example.invalid/self".to_string(),
                             content_hash: vec![1; 32],

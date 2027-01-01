@@ -23,7 +23,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
     name = "supervisor",
     // The git-derived version baked in at build time (OPS-each-program-stamps-its-version) — never
     // clap's default, which would silently report the static crate version.
-    version = fleet_core::version::current(),
+    version = crate::version::current(),
     about = "OpAMP Fleet Client — runs standalone or as a native OS service"
 )]
 pub struct Cli {
@@ -1305,7 +1305,7 @@ mod tests {
     #[test]
     fn the_version_flag_reports_the_baked_in_version() {
         let err = Cli::try_parse_from(["client", "--version"]).unwrap_err();
-        assert!(err.to_string().contains(fleet_core::version::current()));
+        assert!(err.to_string().contains(crate::version::current()));
     }
 
     /// The proxy options ride `--endpoint`, as the self-update answer does: the list splits at

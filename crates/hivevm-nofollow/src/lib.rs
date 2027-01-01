@@ -29,6 +29,9 @@
 //! privileged step did not choose itself is resolved by [`read_privileged`].
 //!
 //! [`create_private_dir`] creates a directory only its owner may enter.
+//!
+//! [`password`] reads the password a password file holds: its first line, through the reader the
+//! caller hands in, into a buffer wiped when it is dropped.
 
 // CLT-service-accounts-sysusers-network; SEC-client-secrets-kept-close.
 // Not `forbid(unsafe_code)`: `at` makes the `*at` system calls through `libc` on Unix, each in
@@ -39,6 +42,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use zeroize::Zeroizing;
+
+pub mod password;
 
 /// The most a file of a service's own is read to: a certificate, a key, a record, a configuration
 /// file. A bundle of many certificates is far below it.

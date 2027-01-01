@@ -3,6 +3,8 @@
 //!
 //! - `loopback`, in every build, holds the rule that plaintext goes to the loopback IP literals
 //!   `127.0.0.1` and `::1` alone. A build without a feature is this rule and has no dependency.
+//! - `rate`, in every build, holds the token buckets a sender's messages are counted in: a bounded
+//!   table of buckets by key, and the key an address is counted under. It reads no clock.
 //! - `client`, behind the `client` feature, holds the backoff a client waits along between its
 //!   attempts, with its jitter, and the opening of a WebSocket within its bounds: one bound on the
 //!   name's resolution and one on each address in turn. It holds the bounds of a silent WebSocket
@@ -35,6 +37,7 @@ pub mod loopback;
 pub mod proxy;
 #[cfg(any(feature = "client", feature = "server"))]
 mod random;
+pub mod rate;
 #[cfg(feature = "response")]
 #[cfg_attr(docsrs, doc(cfg(feature = "response")))]
 pub mod response;

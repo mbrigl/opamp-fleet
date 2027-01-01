@@ -21,7 +21,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use fleet_core::audit_chain::{
+use super::audit_chain::{
     check_repair, line_hash, read_again_on_break, Repair, RepairFault, GENESIS, READ_AGAIN_AFTER,
 };
 use hivevm_nofollow::{HeldDir, Kind};
@@ -856,6 +856,28 @@ mod tests {
             Ok(Verified {
                 files: 2,
                 entries: 3
+            })
+        );
+    }
+
+    /// A record the Client wrote on 2027-01-01, with a line a crash cut short and the
+    /// `audit.chain_broken` entry that closes it, verifies as it did when it was written: the
+    /// link of the chain and the check of the repair are the Client's still.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_fixed_record_of_the_client_verifies() {
+        let state = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(state.path().join(DIR)).expect("dir");
+        std::fs::write(
+            state.path().join(DIR).join("audit.1.jsonl"),
+            include_str!("../../tests/fixtures/audit-record.jsonl"),
+        )
+        .expect("write");
+        assert_eq!(
+            verify(state.path()),
+            Ok(Verified {
+                files: 1,
+                entries: 4
             })
         );
     }

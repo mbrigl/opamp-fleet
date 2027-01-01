@@ -127,7 +127,7 @@ fn a_panic_on_probation_counts_as_a_failed_attempt() {
             "probation": {
                 "previous_dir": previous_dir,
                 "new_dir": new_dir,
-                "version": fleet_core::version::current(),
+                "version": fleet_agent::version::current(),
                 "package_hash_hex": "abcd",
                 "all_packages_hash_hex": "ef01",
                 "attempts": 0,
@@ -178,7 +178,7 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
     )
     .expect("a record");
     let field = |name: &str| record[name].as_str().unwrap_or_default().to_string();
-    assert_eq!(field("version"), fleet_core::version::current());
+    assert_eq!(field("version"), fleet_agent::version::current());
     // The place is the file's path as the compiler names it, with the platform's separator.
     let place = format!("tests{}panic_hook.rs:", std::path::MAIN_SEPARATOR);
     assert!(field("place").contains(&place), "the place: {record}");

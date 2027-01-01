@@ -73,11 +73,20 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What the Client says of an encrypted archive opened without a key: the setting an operator
+/// fixes, `[packages] archive_key` (PKG-signed-packages-and-delivery). The operator tool words it
+/// alike, in its own code: the words are no contract between them.
+const ARCHIVE_KEY_REQUIRED: &str =
+    "the archive is encrypted; set [packages] archive_key in supervisor.toml";
+
+/// What the Client says of an archive the key does not open, or a damaged one.
+const ARCHIVE_KEY_WRONG: &str =
+    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+
 /// What the Client says when an artifact is not unpacked: the archive's own words, but where the
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
 /// (PKG-signed-packages-and-delivery, DEV-client-server-own-repositories §4).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
-    use fleet_core::archive::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     use hivevm_archive::ArchiveError;
     match error {
         ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
@@ -135,6 +144,21 @@ pub fn write_program(
 mod tests {
     use super::unpack_error;
     use hivevm_archive::ArchiveError;
+
+    /// An archive opened without its key, and one the key does not open, are said in the words
+    /// of today.
+    /// Verifies: PKG-signed-packages-and-delivery
+    #[test]
+    fn an_archive_it_cannot_open_is_said_in_the_words_of_today() {
+        assert_eq!(
+            unpack_error(hivevm_archive::ArchiveError::KeyRequired),
+            "the archive is encrypted; set [packages] archive_key in supervisor.toml"
+        );
+        assert_eq!(
+            unpack_error(hivevm_archive::ArchiveError::WrongKey),
+            "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged"
+        );
+    }
 
     // The library names no setting; the Client's message names the one an operator fixes.
     #[test]

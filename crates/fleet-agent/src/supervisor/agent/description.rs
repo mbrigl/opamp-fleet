@@ -109,7 +109,7 @@ impl Local {
         if !self.managed {
             identifying_attributes.push(string_attr(
                 attributes::SERVICE_VERSION,
-                fleet_core::version::current(),
+                crate::version::current(),
             ));
         }
         identifying_attributes.push(string_attr(

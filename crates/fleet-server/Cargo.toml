@@ -27,6 +27,12 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 # pair. Only a `[dev-dependencies]` table names it, so no release build has it.
 testing = []
 
+[build-dependencies]
+# The version stamped from the repository's tags, by the one function every program's build script
+# calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is linked into
+# no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
+
 [dependencies]
 # The protocol, and its server endpoint (DEV-communication-libraries-count-senders §12).
 hivevm-opamp.workspace = true
@@ -39,12 +45,11 @@ hivevm-tls.workspace = true
 hivevm-transport = { workspace = true, features = ["server"] }
 # The identifier of a command the Server gives an Agent, a UUID v7 (opamp-spec v0.21.0).
 uuid.workspace = true
-# The PKCS#11 primitives the Server and the operator program share
-# (SEC-admission-bootstrap-ca-optional).
-fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue`
-# (DEV-client-server-own-repositories §7).
-hivevm-pki = { workspace = true, features = ["issue"] }
+# (DEV-client-server-own-repositories §7), and the key on a PKCS#11 token is reached through its
+# `pkcs11` (SEC-admission-bootstrap-ca-optional), and when a certificate ends is read through its
+# `ending` (OPS-operator-program-fleetctl §21).
+hivevm-pki = { workspace = true, features = ["ending", "issue", "pkcs11"] }
 # The private directories of the file store (DEV-client-server-own-repositories §4).
 hivevm-nofollow.workspace = true
 # The version grammar and its ordering, and the platform tokens

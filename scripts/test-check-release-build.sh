@@ -41,7 +41,7 @@ cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
 cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
 cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" \
   "$repo/scripts/lib/"
-members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-core fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
+members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect fleet-protocol fleet-unpack fleet-server fleet-server-ha fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -71,18 +71,18 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "1hivevm-opamp v0.20.0 (@ROOT@/crates/hivevm-opamp)"
   echo "1hivevm-tls v0.1.0 (@ROOT@/crates/hivevm-tls)"
   echo "1hivevm-transport v0.1.0 (@ROOT@/crates/hivevm-transport)"
-  echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "0fleet-protocol v0.8.11 (@ROOT@/crates/fleet-protocol)"
   echo "1hivevm-pki v0.1.0 (@ROOT@/crates/hivevm-pki)"
   echo "0fleet-unpack v0.8.11 (@ROOT@/crates/fleet-unpack)"
-  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "1fleet-protocol v0.8.11 (@ROOT@/crates/fleet-protocol)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
-  for d in fleet-core fleet-unpack hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-protocol fleet-unpack hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-server-ha v0.8.11 (@ROOT@/crates/fleet-server-ha)"
   echo "1fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
-  for d in fleet-core hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-protocol hivevm-opamp hivevm-opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
-  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "1fleet-protocol v0.8.11 (@ROOT@/crates/fleet-protocol)"
 } > "$work/graph"
 # The same resolve with the development dependencies: fleet-server and fleet-agent test against
 # each other.

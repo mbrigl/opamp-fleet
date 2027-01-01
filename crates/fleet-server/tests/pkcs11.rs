@@ -366,7 +366,10 @@ fn what_is_not_there_fails_startup_naming_it() {
         pin_file: test.config.pin_file.clone(),
     };
     let err = fleet_server::trust::pkcs11::Token::open(&missing).expect_err("no token");
-    assert!(err.contains("token_label \"no-such-token\""), "{err}");
+    assert_eq!(
+        err, "[pkcs11] token_label \"no-such-token\": no token of the module carries this label",
+        "the words of today"
+    );
     let wrong = test.config.pin_file.with_file_name("wrong-pin");
     std::fs::write(&wrong, "not-the-pin").expect("wrong PIN");
     std::fs::set_permissions(&wrong, std::fs::Permissions::from_mode(0o600)).expect("mode");
@@ -378,7 +381,31 @@ fn what_is_not_there_fails_startup_naming_it() {
         ..missing_with(&test)
     })
     .expect_err("a PIN the token refuses");
-    assert!(err.contains("refuses the PIN"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "[pkcs11] pin_file {}: the token {:?} refuses the PIN: Function::Login: PinIncorrect",
+            test.config.pin_file.with_file_name("wrong-pin").display(),
+            test.config.token_label
+        ),
+        "the words of today"
+    );
+    let gone = test.config.pin_file.with_file_name("no-such-module.so");
+    let err = fleet_server::trust::pkcs11::Token::open(&fleet_server::config::Pkcs11Config {
+        module: gone.clone(),
+        ..missing_with(&test)
+    })
+    .expect_err("a module that does not load");
+    // The loader's words for a module that is not there, as glibc's `dlerror` gives them.
+    let path = gone.display();
+    assert_eq!(
+        err,
+        format!(
+            "[pkcs11] module {path}: libloading error ({path}: cannot open shared \
+             object file: No such file or directory)"
+        ),
+        "the words of today"
+    );
 }
 
 fn missing_with(test: &TestToken) -> fleet_server::config::Pkcs11Config {
@@ -397,7 +424,7 @@ fn a_label_two_tokens_carry_fails_startup() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    let context = fleet_core::pkcs11::context(&test.config.module).expect("module");
+    let context = hivevm_pki::pkcs11::context(&test.config.module).expect("module");
     let free = context
         .get_all_slots()
         .expect("slots")
@@ -417,7 +444,14 @@ fn a_label_two_tokens_carry_fails_startup() {
         .expect("a second token with the label");
     let err = fleet_server::trust::pkcs11::Token::open(&test.config)
         .expect_err("two tokens carry the label");
-    assert!(err.contains("2 tokens carry this label"), "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "[pkcs11] token_label {:?}: 2 tokens carry this label",
+            test.config.token_label
+        ),
+        "the words of today"
+    );
 }
 
 /// A module whose manufacturer is `SoftHSM` is a software token: the Server says so in its log
@@ -601,9 +635,8 @@ fn half_made_tokens_of_other_processes_abort_no_test() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    let context = fleet_core::pkcs11::context(&test.config.module).expect("module");
-    fleet_core::pkcs11::slot_of(&context, &test.config.token_label, "token_label")
-        .expect("the test's token");
+    let context = hivevm_pki::pkcs11::context(&test.config.module).expect("module");
+    hivevm_pki::pkcs11::slot_of(&context, &test.config.token_label).expect("the test's token");
     drop(half_made);
 }
 

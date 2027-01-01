@@ -7,10 +7,9 @@
 //! bytes, by the bounded reads of the module above.
 //!
 //! `fleet-tools` has no library (DEV-client-server-own-repositories §6), so the fuzz crate compiles
-//! this
-//! file into its targets by its path. That is why this module names nothing of `crate::` and uses
-//! only `std`, `serde_json` and `fleet_core`, which the fuzz crate depends on too. The fuzz
-//! crate's build enforces it: `scripts/check-rust.sh` checks `fuzz/Cargo.toml` on every
+//! this file into its targets by its path. That is why this module names nothing of `crate::` and
+//! uses only `std`, `serde_json` and `hivevm_release`, which the fuzz crate depends on too. The
+//! fuzz crate's build enforces it: `scripts/check-rust.sh` checks `fuzz/Cargo.toml` on every
 //! run of `nuc gate`, and `scripts/check-fuzz.sh` builds each target in
 //! `.github/workflows/fuzz.yml`. A path of `crate::` resolves in neither.
 
