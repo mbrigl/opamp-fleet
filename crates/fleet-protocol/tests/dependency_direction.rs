@@ -258,8 +258,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Test-only: how the tests read a fixed certificate and a request's proof.
             ("test_support", Adapter),
             // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
-            // the moved-paths check does not take this row of `fleet-protocol` for fleet-core's
-            // old `host::read`.
+            // the moved-paths check does not take this row of `fleet-protocol` for the shared
+            // crate's old `host::read`.
             (concat!("host", "::read"), Adapter),
             // What a package signature and a floor signature cover, and the pair's sizes.
             ("package", Core),
@@ -277,7 +277,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("revocation_list", Core),
         ],
     ),
-    ("fleet-core", &[("", Root)]),
     (
         "fleet-server",
         &[
@@ -649,7 +648,6 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("hivevm_archive", "hivevm-archive"),
     ("hivevm_release", "hivevm-release"),
     ("fleet_protocol", "fleet-protocol"),
-    ("fleet_core", "fleet-core"),
 ];
 
 fn crates_dir() -> PathBuf {
@@ -707,7 +705,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// The names of the external crates in the lockfile, as code spells them. The workspace's own
-/// members are not technology: a path into hivevm-opamp or fleet-core is judged by their roles.
+/// members are not technology: a path into hivevm-opamp or fleet-protocol is judged by their roles.
 fn locked_crates() -> BTreeSet<String> {
     let lock = fs::read_to_string(crates_dir().join("../Cargo.lock")).unwrap();
     let members: Vec<String> = ROLES.iter().map(|(k, _)| k.replace('-', "_")).collect();
@@ -1772,7 +1770,6 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("hivevm-archive", &[]),
     ("hivevm-release", &[]),
     ("fleet-protocol", &["hivevm-pki", "hivevm-release"]),
-    ("fleet-core", &["hivevm-pki", "hivevm-release"]),
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
@@ -2797,27 +2794,14 @@ fn the_neutral_crates_name_nothing_of_this_project() {
     );
 }
 
-/// The version grammar and the platform names have left `fleet-core` for `hivevm-release`, and the
-/// baked version for each program: it has no `version` and no `platform`, no build script stamps
-/// it, and its root re-exports neither (DEV-client-server-own-repositories §10, §17;
-/// OPS-each-program-stamps-its-version §15).
+/// The version grammar and the platform names have left the shared crate for `hivevm-release`,
+/// and the baked version for each program; the crate is gone, and with it its build script
+/// (DEV-client-server-own-repositories §10, §17; OPS-each-program-stamps-its-version §15).
 /// Verifies: DEV-client-server-own-repositories, OPS-each-program-stamps-its-version
 #[test]
 fn fleet_core_keeps_no_version_and_no_build_script() {
     let dir = crates_dir().join("fleet-core");
-    let src = dir.join("src");
-    for gone in ["platform.rs", "platform", "version.rs", "version"] {
-        assert!(!src.join(gone).exists(), "fleet-core still has {gone}");
-    }
-    assert!(
-        !dir.join("build.rs").exists(),
-        "fleet-core still has a build script"
-    );
-    let root = fs::read_to_string(src.join("lib.rs")).unwrap();
-    assert!(
-        !root.contains("hivevm_release") && !root.contains("mod platform"),
-        "fleet-core's root names hivevm_release or platform"
-    );
+    assert!(!dir.exists(), "crates/fleet-core is still there");
 }
 
 /// The neutrality check finds this project's URI in a literal, its name in a doc comment, and a
@@ -2890,10 +2874,9 @@ fn typed_libraries() -> Vec<String> {
     libraries
 }
 
-/// The programs and this project's shared crate, which publish nothing
-/// (DEV-client-server-own-repositories §1, DEV-client-server-own-repositories §3).
+/// The programs, which publish nothing (DEV-client-server-own-repositories §1,
+/// DEV-client-server-own-repositories §3).
 const APPLICATION_CRATES: &[&str] = &[
-    "fleet-core",
     "fleet-server",
     "fleet-server-ha",
     "fleet-agent",
@@ -2958,7 +2941,7 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 }
 
 /// Every crate of the workspace is a library named `hivevm-*` that publishes, `fleet-protocol`,
-/// which publishes with a version of its own, or one of `fleet-core`, `fleet-server`,
+/// which publishes with a version of its own, or one of `fleet-server`, `fleet-server-ha`,
 /// `fleet-agent` and `fleet-tools`, which publish nothing; and every `hivevm-` library but
 /// `hivevm-opamp` takes the workspace's version (DEV-client-server-own-repositories §1,
 /// DEV-client-server-own-repositories §2, DEV-client-server-own-repositories §3).
@@ -2990,7 +2973,7 @@ fn the_crate_list_check_finds_each_fault() {
         manifest("[package]\nname = \"hivevm-a\"\nversion.workspace = true\npublish = false"),
         manifest("[package]\nname = \"hivevm-b\"\nversion = \"1.0.0\"\npublish = true"),
         manifest("[package]\nname = \"hivevm-opamp\"\nversion = \"0.20.0\"\npublish = true"),
-        manifest("[package]\nname = \"fleet-core\"\npublish = true"),
+        manifest("[package]\nname = \"fleet-tools\"\npublish = true"),
         manifest("[package]\nname = \"fleet-agent\"\npublish.workspace = true"),
         manifest("[package]\nname = \"fleet-protocol\"\nversion.workspace = true\npublish = false"),
         manifest("[package]\nname = \"fleet-protocol\"\nversion = \"0.1.0\"\npublish = true"),
@@ -2999,11 +2982,10 @@ fn the_crate_list_check_finds_each_fault() {
         crate_list_faults(&members, false),
         [
             "fleet-extra: neither a hivevm- library nor one of [\"fleet-protocol\"] or \
-             [\"fleet-core\", \"fleet-server\", \"fleet-server-ha\", \"fleet-agent\", \
-             \"fleet-tools\"]",
+             [\"fleet-server\", \"fleet-server-ha\", \"fleet-agent\", \"fleet-tools\"]",
             "hivevm-a: a library that does not publish",
             "hivevm-b: a library without the workspace's version",
-            "fleet-core: an application crate that publishes",
+            "fleet-tools: an application crate that publishes",
             "fleet-protocol: a library that does not publish",
             "fleet-protocol: a library without a version of its own",
         ]
@@ -3509,8 +3491,8 @@ pub struct S(#[source] std::num::ParseIntError);
 }
 
 /// The crates that print a library's error with its causes, each with the file of its
-/// `leaves_cause`: `fleet-core`, which prints `hivevm-pki`'s, and the programs, whose lists
-/// take `fleet-core`'s in too (DEV-client-server-own-repositories §11).
+/// `leaves_cause`: the programs, each with its own list of `hivevm-pki`'s errors
+/// (DEV-client-server-own-repositories §11).
 const CAUSE_PRINTERS: &[(&str, &str)] = &[
     ("fleet-agent", "fleet-agent/src/error.rs"),
     ("fleet-server", "fleet-server/src/trust/error.rs"),
@@ -3688,8 +3670,8 @@ fn errors_leaving_causes(src: &str, features: &BTreeSet<String>) -> BTreeSet<Str
 }
 
 /// The libraries a build of `krate` alone compiles, by crate directory, each with the features it
-/// has on: those `krate` and `fleet-core` ask for, with each of their own features on, and those
-/// each library asks of another, to the end. Cargo unifies features over what one build
+/// has on: those `krate` asks for, with each of their own features on, and those each library asks
+/// of another, to the end. Cargo unifies features over what one build
 /// compiles, so a program's list compiles only against these.
 fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     fn dependency_tables(manifest: &toml::Table) -> Vec<&toml::Table> {
@@ -3741,11 +3723,7 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
     let inherited = workspace_dependencies();
     let manifests: BTreeMap<String, toml::Table> = members().into_iter().collect();
     let mut built: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut seeds = vec![krate];
-    if krate != "fleet-core" {
-        seeds.push("fleet-core");
-    }
-    for seed in seeds {
+    for seed in [krate] {
         for (library, _, features) in asked(&manifests[seed], &inherited) {
             built.entry(library).or_default().extend(features);
         }
@@ -3838,8 +3816,7 @@ fn libraries_built_with(krate: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// The library types the `leaves_cause` functions of the shipped code `src` claim, as
 /// `(crate, type)`: a path in one of them that starts at a `hivevm_` crate gives its first
 /// segment and its last, and one that starts at a name a `use` of the file brings in from such a
-/// crate gives what that `use` names. A call of `fleet_core`'s `pki_leaves_cause` in one of them
-/// stands as the claim `("fleet_core", "pki_leaves_cause")`.
+/// crate gives what that `use` names.
 fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     fn uses(
         tree: &syn::UseTree,
@@ -3896,10 +3873,7 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
                 (self.inside, path.segments.first(), path.segments.last())
             {
                 let head = first.ident.to_string();
-                if last.ident == "pki_leaves_cause" {
-                    self.found
-                        .insert(("fleet_core".to_owned(), last.ident.to_string()));
-                } else if path.segments.len() > 1 && head.starts_with("hivevm_") {
+                if path.segments.len() > 1 && head.starts_with("hivevm_") {
                     self.found.insert((head, last.ident.to_string()));
                 } else if let Some(claim) = self.uses.get(&head) {
                     self.found.insert(claim.clone());
@@ -3920,9 +3894,7 @@ fn claimed_errors(src: &str) -> BTreeSet<(String, String)> {
     claims
         .found
         .into_iter()
-        .filter(|(krate, _)| {
-            krate.starts_with("hivevm_") || krate == "fleet_core" || krate == "fleet_protocol"
-        })
+        .filter(|(krate, _)| krate.starts_with("hivevm_") || krate == "fleet_protocol")
         .collect()
 }
 
@@ -5473,7 +5445,6 @@ const PRODUCTS: &[&str] = &[
     "hivevm-archive",
     "hivevm-release",
     "fleet-protocol",
-    "fleet-core",
     "fleet-server",
     "fleet-server-ha",
     "fleet-agent",

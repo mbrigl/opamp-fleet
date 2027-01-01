@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-09-19
 - **Deciders:** Markus Brigl
-- **Applies to:** every module of the system's code, the module roles in `docs/ARCHITECTURE.md`, and the structural test that decides the dependency direction, `crates/fleet-core/tests/dependency_direction.rs`
+- **Applies to:** every module of the system's code, the module roles in `docs/ARCHITECTURE.md`, and the structural test that decides the dependency direction, `crates/fleet-protocol/tests/dependency_direction.rs`
 
 ## Context
 
@@ -91,7 +91,7 @@ None.
 ## Enforcement
 
 The structural test
-[`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs)
+[`crates/fleet-protocol/tests/dependency_direction.rs`](../../crates/fleet-protocol/tests/dependency_direction.rs)
 carries `Verifies:` markers for this ADR.
 
 - Its table gives every module of the workspace's library crates a role: core, adapter,

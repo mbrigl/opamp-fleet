@@ -15,8 +15,8 @@
 //! and three components separated by `.` or `/`, mixed if need be. The repository is found upward
 //! from the directory the caller names, and read without a `git` binary.
 
-// OPS-each-program-stamps-its-version §1 to §4, the rules `crates/fleet-core/build.rs` held before:
-// the one resolution every program's build script calls, and no build script restates.
+// OPS-each-program-stamps-its-version §1 to §4, the rules the shared crate's build script held
+// before: the one resolution every program's build script calls, and no build script restates.
 
 use std::fmt::Write as _;
 use std::io::{self, Write};

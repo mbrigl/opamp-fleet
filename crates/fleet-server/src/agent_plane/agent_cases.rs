@@ -1954,7 +1954,7 @@ mod tests {
             .is_some());
     }
 
-    /// The list's body keeps the bytes it had before its shape moved to `fleet-core`, so an
+    /// The list's body keeps the bytes it had before its shape moved to the shared crate, so an
     /// instance of an earlier release beside this one answers the same `ETag` for the same list.
     /// Verifies: SEC-admission-bootstrap-ca-optional, SRV-state-stores-contract-pair
     #[test]

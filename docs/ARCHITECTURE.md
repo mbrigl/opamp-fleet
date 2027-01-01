@@ -73,7 +73,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Fourteen crates in one workspace
+Thirteen crates in one workspace
 ([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
@@ -373,17 +373,21 @@ Fourteen crates in one workspace
   Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
   fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
   byte and the ends read, and
-  [`contract_spelled_once.rs`](../crates/fleet-core/tests/contract_spelled_once.rs) fails when a
+  [`contract_spelled_once.rs`](../crates/fleet-protocol/tests/contract_spelled_once.rs) fails when a
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
   proof, a proof's statement, the revocation list's path, a signing file's format, a signature
   statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
-- **`fleet-core`** — empty: what the Server and the Client once shared here went to the `hivevm-`
-  libraries, to the contract, or to each program
-  ([DEV-client-server-own-repositories §10](adr/DEV-client-server-own-repositories.md)). It holds
-  only the structural tests under `crates/fleet-core/tests/` until they move and the crate goes.
-  Each program prints a library's error with the causes it leaves to `source()` through a module
-  `error` of its own (`with_causes`), which claims the libraries' error types it knows; the Client
-  and the operator tool each word an archive they cannot open in their own code.
+- **The structural tests** — the tests that read the workspace's manifests and sources run from
+  `crates/fleet-protocol/tests/`: `dependency_direction.rs`, `contract_spelled_once.rs`,
+  `pkcs11_written_once.rs` and `string_literals.rs`. Their readers of the sources are development
+  dependencies of the contract alone. The shared crate the Server and the Client once had is gone:
+  what it held went to the `hivevm-` libraries, to the contract, or to each program
+  ([DEV-client-server-own-repositories §10 and §17](adr/DEV-client-server-own-repositories.md)),
+  and `contract_spelled_once.rs` fails when a manifest or a source names it again.
+- **Each program's error printer** — each program prints a library's error with the causes it
+  leaves to `source()` through a module `error` of its own (`with_causes`), which claims the
+  libraries' error types it knows; the Client and the operator tool each word an archive they
+  cannot open in their own code.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`. Its library starts the program too
@@ -433,10 +437,10 @@ its **ports**, **adapters** that bind a port to a technology, and a **compositio
 `service::runtime` and `service::enrol` — that wires the two. On the Client a fourth role, the
 **Plugin**, is a Supervisor kind: it names the Plugin port and nothing of the host
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's role
-is listed in [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which
-fails when a core module names an adapter or a technology, when a Plugin names more than its port,
-when a module has no role, when a role names no module, and when this overview names a module with a
-role nowhere and the test does not exempt it.
+is listed in [`dependency_direction.rs`](../crates/fleet-protocol/tests/dependency_direction.rs),
+which fails when a core module names an adapter or a technology, when a Plugin names more than its
+port, when a module has no role, when a role names no module, and when this overview names a module
+with a role nowhere and the test does not exempt it.
 
 - **Server stores** — one port per domain in the core module it serves, shaped so a database or an
   object store could implement it, and speaking in domain types, never paths
@@ -628,8 +632,8 @@ role nowhere and the test does not exempt it.
   planes the instance opens, so an instance without the Agent plane carries no Agent and writes no
   presence ([SRV-instances-share-one-database](adr/SRV-instances-share-one-database.md)). They are
   adapters in the table, since they read certificates and credentials through adapters, and
-  [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
-  each plane's modules name of the other.
+  [`dependency_direction.rs`](../crates/fleet-protocol/tests/dependency_direction.rs) also lists
+  what each plane's modules name of the other.
 - **Server listeners** — `tls` reads the `[tls]`, `[rest.tls]` and `[enrolment]` files into the
   material each plane serves with — the Agent plane requiring a client certificate in the handshake,
   the Operator plane asking for none and serving `[rest.tls]`'s certificate when the section is

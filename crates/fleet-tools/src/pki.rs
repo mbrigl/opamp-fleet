@@ -2503,10 +2503,12 @@ mod tests {
              CN=OpAMP Fleet Bootstrap Certificate  ({})",
             file.display()
         );
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert_eq!(ending.line(fine), format!(r"ok        2191 days  {rest}"));
         assert_eq!(ending.line(soon), format!("ENDS SOON 12 days  {rest}"));
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert_eq!(ending.line(ended), format!(r"ENDED     -2 days  {rest}"));
         let endings = [ending];
         assert_eq!(
@@ -2576,7 +2578,8 @@ mod tests {
     }
 
     /// `opamp-fleetctl pki status` and `server pki status` over the same certificate print the
-    /// same line, read and worded by the one function in `fleet-core`.
+    /// same line, read and worded by the one function of the contract,
+    /// `fleet_protocol::pki_status`.
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn both_status_commands_print_one_line_for_one_certificate() {

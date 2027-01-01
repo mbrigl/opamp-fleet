@@ -270,8 +270,8 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
         );
     };
     // A Client this helper built before from the same commit, as the same version and profile,
-    // is taken as it stands: the version lives in `fleet-core`'s build script, so every build at
-    // another version than the last rebuilds `fleet-core` and what depends on it, and the tests
+    // is taken as it stands: the version lives in the Client's build script, so every build at
+    // another version than the last rebuilds `fleet-agent`, and the tests
     // ask for three versions in no fixed order. Keyed by the commit, so a change to the sources
     // still reaches the binary; the version names the `alter` that goes with it. Asked before the
     // clone follows HEAD: every test of a file asks for every Client it offers, one process

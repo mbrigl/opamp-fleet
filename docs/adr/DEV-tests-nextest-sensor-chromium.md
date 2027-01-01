@@ -133,7 +133,7 @@ Forces from the record:
 
 - [DEV-crates-cut-by-concern §2](DEV-crates-cut-by-concern.md) fixes the workspace's crates.
   A further crate needs a need a module cannot meet.
-  `crates/fleet-core/tests/dependency_direction.rs` reads the members and every crate's
+  `crates/fleet-protocol/tests/dependency_direction.rs` reads the members and every crate's
   `[dev-dependencies]`.
 - [DEV-programs-run-on-tokio-axum §3](DEV-programs-run-on-tokio-axum.md) keeps the UI free of a
   frontend toolchain. [SRV-ui-colours-with-shiki](SRV-ui-colours-with-shiki.md) keeps CI and the
@@ -570,7 +570,7 @@ The browser test `every_head_of_the_agents_table_fits_its_column` in
 `crates/fleet-server/tests/ui_agents.rs` cites the same marker. It drives the Agents tab through
 the same helper, so it holds clauses 14, 15 and 18 for that tab too.
 
-In `crates/fleet-core/tests/dependency_direction.rs`, the test
+In `crates/fleet-protocol/tests/dependency_direction.rs`, the test
 `chromiumoxide_is_a_dev_dependency_of_the_server_alone_without_fetcher` cites the same marker. It
 asserts that `chromiumoxide` is a dev-dependency of `fleet-server` alone, without default features
 and without `fetcher` (clause 12).

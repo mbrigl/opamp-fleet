@@ -369,10 +369,12 @@ mod tests {
              CN=OpAMP Fleet Bootstrap Certificate  ({})",
             file.display()
         );
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert_eq!(ending.line(fine), format!(r"ok        2191 days  {rest}"));
         assert_eq!(ending.line(soon), format!("ENDS SOON 12 days  {rest}"));
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert_eq!(ending.line(ended), format!(r"ENDED     -2 days  {rest}"));
         let endings = [ending];
         assert_eq!(

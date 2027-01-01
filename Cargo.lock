@@ -1201,20 +1201,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet-core"
-version = "0.8.19"
-dependencies = [
- "hivevm-pki",
- "ml-dsa",
- "proc-macro2",
- "quote",
- "ring",
- "syn 3.0.10",
- "tempfile",
- "toml",
-]
-
-[[package]]
 name = "fleet-protocol"
 version = "0.1.0"
 dependencies = [
@@ -1225,13 +1211,18 @@ dependencies = [
  "ml-dsa",
  "p12-keystore",
  "pkcs12",
+ "proc-macro2",
+ "quote",
  "rcgen",
  "ring",
  "serde",
  "serde_json",
  "sha2",
+ "syn 3.0.10",
+ "tempfile",
  "thiserror 2.0.24",
  "time",
+ "toml",
  "x509-parser",
  "zeroize",
 ]

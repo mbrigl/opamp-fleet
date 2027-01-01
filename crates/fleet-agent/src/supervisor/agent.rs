@@ -88,7 +88,8 @@ pub struct Handled {
 }
 
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-client-measures,
-/// CLT-installed-service-and-layout), kept in `fleet-core` so the Server reads the same string.
+/// CLT-installed-service-and-layout), stated by the contract too, so the Server reads the same
+/// string.
 ///
 /// It is also the shipped program's name and its configuration file's
 /// (CLT-installed-service-and-layout) — see

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-supervisor-set-and-log-level governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config/file.rs, crates/fleet-agent/src/config/mod.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-supervisor-set-and-log-level governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-protocol/tests/dependency_direction.rs
 
 ## Context
 
@@ -905,7 +905,7 @@ None.
   - `a_prefixed_file_is_its_text_and_its_path_in_one_argument` (clause 3);
   - `a_replaced_specification_holds_every_later_spawn` and
     `a_run_is_bounded_as_it_names_within_the_cap` (clause 4).
-- The boundary of the Plugin, in `crates/fleet-core/tests/dependency_direction.rs`:
+- The boundary of the Plugin, in `crates/fleet-protocol/tests/dependency_direction.rs`:
   `a_plugin_names_only_the_port`. Each kind's module has the role `Plugin`. It may name the port
   module, `serde`, `toml` and the parts of `std` that do no I/O. It fails on `std::fs`,
   `std::process`, `std::net`, `std::io`, a clock read, `tokio`, `libc`, `nix`,

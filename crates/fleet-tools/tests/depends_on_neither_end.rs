@@ -2,7 +2,7 @@
 //!
 //! The operator tool depends on neither end (DEV-client-server-own-repositories §6).
 //!
-//! What it shares with the Client is in the libraries and `fleet-core`, so its `[dependencies]`, in
+//! What it shares with the Client is in the libraries and the contract, so its `[dependencies]`, in
 //! every target table, name neither `fleet-agent` nor `fleet-server`. They name no `hivevm-opamp`
 //! or `hivevm-opamp-connect` either: the tool speaks no OpAMP, and builds its HTTPS clients with
 //! `hivevm-tls`. Its `[dev-dependencies]` may name all of them: the end-to-end tests run the real

@@ -61,7 +61,7 @@ x509_query() {
 # The workspace, its members in the order of this repository's manifest. Each crate with the
 # post-quantum feature declares it; fleet-agent declares two wrapped kinds besides, hivevm-pki
 # `issue`, hivevm-tls `client`, hivevm-transport `response`, `client` and `server`, and
-# hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-core, hivevm-transport and
+# hivevm-opamp-connect `client` and `server`. hivevm-opamp, fleet-protocol, hivevm-transport and
 # hivevm-opamp-connect declare no post-quantum feature (SEC-post-quantum-hybrid §2);
 # fleet-agent, fleet-server and fleet-tools declare one that only forwards (§3). fleet-server-ha,
 # the fourth program, is in the fixture the real cargo resolves alone.
@@ -71,7 +71,7 @@ cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
 cp "$ROOT/.agents/lib/root.sh" "$repo/.agents/lib/"
 cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/store-skips.sh" "$ROOT/scripts/lib/git.sh" \
   "$ROOT/scripts/lib/scope.sh" "$ROOT/scripts/lib/build.sh" "$repo/scripts/lib/"
-members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect hivevm-release fleet-core hivevm-archive fleet-server fleet-agent fleet-tools)
+members=(hivevm-pki hivevm-tls hivevm-transport hivevm-opamp hivevm-opamp-connect hivevm-release fleet-protocol hivevm-archive fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -82,7 +82,7 @@ for m in "${members[@]}"; do
   printf '[package]\nname = "%s"\n' "$m" > "$repo/crates/$m/Cargo.toml"
   case "$m" in
     hivevm-archive) ;;
-    hivevm-opamp | fleet-core) printf '\n[dependencies]\n' >> "$repo/crates/$m/Cargo.toml" ;;
+    hivevm-opamp | fleet-protocol) printf '\n[dependencies]\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-opamp-connect) printf '\n[features]\nclient = []\nserver = []\n\n[dependencies]\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-release) printf '\n[features]\nbuild = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
@@ -101,20 +101,20 @@ printf 'pub const X: &str = include_str!("../../../config/examples/x.yaml");\n' 
 : > "$repo/config/examples/x.yaml"
 : > "$repo/config/examples/y.yaml"
 # A structural test, a test that reads the tree and says why it is not structural, and a plain one.
-printf '//! Structural: reads a source.\n' > "$repo/crates/fleet-core/tests/marked.rs"
+printf '//! Structural: reads a source.\n' > "$repo/crates/fleet-protocol/tests/marked.rs"
 printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' \
   > "$repo/crates/fleet-tools/tests/reader.rs"
 printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
-# A second structural test, in a crate the members list before fleet-core though its path and
-# its name sort after those of fleet-core's; one that names the mark below its first line; and a
+# A second structural test, in a crate the members list before fleet-protocol though its path and
+# its name sort after those of fleet-protocol's; one that names the mark below its first line; and a
 # test of a fixture it writes, whose comment names the variable without reading it.
 printf '//! Structural: reads a manifest.\n' > "$repo/crates/hivevm-pki/tests/pki_manifest.rs"
-printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-core/tests/later.rs"
+printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-protocol/tests/later.rs"
 # shellcheck disable=SC2016 # the backticks are the comment's
 printf '//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.\n' \
   > "$repo/crates/hivevm-archive/tests/fixture.rs"
 printf '[package]\nname = "fuzz"\n\n[dependencies]\n' > "$repo/fuzz/Cargo.toml"
-for m in hivevm-opamp fleet-agent fleet-server hivevm-tls hivevm-pki fleet-core hivevm-archive; do
+for m in hivevm-opamp fleet-agent fleet-server hivevm-tls hivevm-pki fleet-protocol hivevm-archive; do
   printf '%s = { path = "../crates/%s" }\n' "$m" "$m" >> "$repo/fuzz/Cargo.toml"
 done
 : > "$repo/Cargo.lock"
@@ -136,21 +136,21 @@ done
   echo "1hivevm-tls v0.1.0 (@ROOT@/crates/hivevm-tls)"
   echo "1hivevm-transport v0.1.0 (@ROOT@/crates/hivevm-transport)"
   echo "0hivevm-release v0.8.11 (@ROOT@/crates/hivevm-release)"
-  echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "0fleet-protocol v0.8.11 (@ROOT@/crates/fleet-protocol)"
   echo "1hivevm-pki v0.1.0 (@ROOT@/crates/hivevm-pki)"
   echo "1hivevm-release v0.8.11 (@ROOT@/crates/hivevm-release)"
   echo "0hivevm-archive v0.8.11 (@ROOT@/crates/hivevm-archive)"
-  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "1fleet-protocol v0.8.11 (@ROOT@/crates/fleet-protocol)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
-  for d in hivevm-pki hivevm-tls hivevm-transport fleet-core hivevm-opamp hivevm-opamp-connect fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in hivevm-pki hivevm-tls hivevm-transport fleet-protocol hivevm-opamp hivevm-opamp-connect fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
-  for d in hivevm-pki hivevm-tls hivevm-transport fleet-core hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in hivevm-pki hivevm-tls hivevm-transport fleet-protocol hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
-  for d in hivevm-pki hivevm-tls fleet-core hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in hivevm-pki hivevm-tls fleet-protocol hivevm-archive hivevm-opamp hivevm-opamp-connect fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
 } > "$work/graph"
 # The default graph and that with the programs' feature, as the graph check reads them: an older
 # x509-cert through another crate, and the version hivevm-pki takes with the feature, here through
-# fleet-core's p12-keystore alone; with the feature, ml-dsa and libcrux-ml-kem besides.
+# fleet-protocol's p12-keystore alone; with the feature, ml-dsa and libcrux-ml-kem besides.
 cat > "$work/graph-default" <<'GRAPH'
 hivevm-pki v0.1.0 (@ROOT@/crates/hivevm-pki)
 x509-cert v0.2.5
@@ -411,13 +411,13 @@ while IFS='|' read -r crate affected; do
   not_ran "$name" "build --workspace --locked"
   not_ran "$name" "nextest run --workspace --locked --retries 0"
 done <<'TABLE'
-hivevm-pki|hivevm-pki hivevm-tls hivevm-opamp-connect fleet-core hivevm-archive fleet-server fleet-agent fleet-tools
+hivevm-pki|hivevm-pki hivevm-tls hivevm-opamp-connect fleet-protocol hivevm-archive fleet-server fleet-agent fleet-tools
 hivevm-tls|hivevm-tls hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-transport|hivevm-transport hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-opamp|hivevm-opamp hivevm-opamp-connect fleet-server fleet-agent fleet-tools
 hivevm-opamp-connect|hivevm-opamp-connect fleet-server fleet-agent fleet-tools
-hivevm-release|hivevm-release fleet-core hivevm-archive fleet-server fleet-agent fleet-tools
-fleet-core|fleet-core hivevm-archive fleet-server fleet-agent fleet-tools
+hivevm-release|hivevm-release fleet-protocol hivevm-archive fleet-server fleet-agent fleet-tools
+fleet-protocol|fleet-protocol hivevm-archive fleet-server fleet-agent fleet-tools
 hivevm-archive|hivevm-archive fleet-server fleet-agent fleet-tools
 fleet-server|fleet-server fleet-agent fleet-tools
 fleet-agent|fleet-server fleet-agent fleet-tools
@@ -426,7 +426,7 @@ TABLE
 
 # A change that affects every crate runs the whole workspace, and says so: every crate but
 # hivevm-transport, hivevm-opamp and hivevm-release depends on hivevm-pki, through hivevm-tls or
-# fleet-core.
+# fleet-protocol.
 branch crates/hivevm-pki/src/lib.rs crates/hivevm-transport/src/lib.rs crates/hivevm-opamp/src/lib.rs \
   crates/hivevm-release/src/lib.rs
 rust --changed
@@ -643,9 +643,9 @@ not_ran "$name" "test -p fleet-agent --locked --no-default-features"
 not_ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-features --features  -- -D warnings"
 git -C "$repo" checkout -q -- crates/fleet-agent/Cargo.toml
 
-# fleet-core, hivevm-opamp, hivevm-transport and hivevm-opamp-connect have no post-quantum feature
-# (SEC-post-quantum-hybrid §2): a change to one names it nowhere.
-for crate in fleet-core hivevm-opamp hivevm-transport hivevm-opamp-connect; do
+# fleet-protocol, hivevm-opamp, hivevm-transport and hivevm-opamp-connect have no post-quantum
+# feature (SEC-post-quantum-hybrid §2): a change to one names it nowhere.
+for crate in fleet-protocol hivevm-opamp hivevm-transport hivevm-opamp-connect; do
   branch "crates/$crate/src/lib.rs"
   rust --changed
   name="a change to $crate"
@@ -653,7 +653,7 @@ for crate in fleet-core hivevm-opamp hivevm-transport hivevm-opamp-connect; do
   check "$name: the feature of $crate is named nowhere" \
     test "$(grep -c "$crate/post-quantum" <<< "$CALLS")" -eq 0
 done
-not_ran "a change to fleet-core" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
+not_ran "a change to fleet-protocol" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
 
 # A document alone: none of them.
 branch docs/a.md
@@ -1183,7 +1183,7 @@ hivevm-opamp = { path = "../hivevm-opamp" }
 hivevm-tls = { path = "../hivevm-tls" }
 hivevm-transport = { path = "../hivevm-transport" }
 TOML
-# hivevm-release's `build` takes git2, and fleet-core turns it on for its build script alone, as
+# hivevm-release's `build` takes git2, and fleet-protocol turns it on for its build script alone, as
 # OPS-each-program-stamps-its-version §4 decides.
 crate "$real/crates/hivevm-release" hivevm-release <<TOML
 [features]
@@ -1192,7 +1192,7 @@ build = ["dep:git2"]
 [dependencies]
 git2 = { path = "$ext/git2", optional = true }
 TOML
-crate "$real/crates/fleet-core" fleet-core <<TOML
+crate "$real/crates/fleet-protocol" fleet-protocol <<TOML
 [dependencies]
 hivevm-pki = { path = "../hivevm-pki" }
 p12-keystore = { path = "$ext/p12-keystore" }
@@ -1217,7 +1217,7 @@ $fwd
 [dependencies]
 hivevm-pki = { path = "../hivevm-pki", features = ["issue"] }
 hivevm-tls = { path = "../hivevm-tls" }
-fleet-core = { path = "../fleet-core" }
+fleet-protocol = { path = "../fleet-protocol" }
 hivevm-opamp-connect = { path = "../hivevm-opamp-connect", features = ["server"] }
 
 $dev
@@ -1241,7 +1241,7 @@ $fwd
 [dependencies]
 hivevm-pki = { path = "../hivevm-pki" }
 hivevm-tls = { path = "../hivevm-tls", features = ["client"] }
-fleet-core = { path = "../fleet-core" }
+fleet-protocol = { path = "../fleet-protocol" }
 hivevm-archive = { path = "../hivevm-archive" }
 hivevm-opamp-connect = { path = "../hivevm-opamp-connect", features = ["client"] }
 reqwest = { path = "$ext/reqwest" }
@@ -1256,7 +1256,7 @@ $fwd
 [dependencies]
 hivevm-pki = { path = "../hivevm-pki", features = ["issue"] }
 hivevm-tls = { path = "../hivevm-tls", features = ["client"] }
-fleet-core = { path = "../fleet-core" }
+fleet-protocol = { path = "../fleet-protocol" }
 hivevm-archive = { path = "../hivevm-archive" }
 
 $dev

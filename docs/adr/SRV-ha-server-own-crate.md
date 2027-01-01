@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-19
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-server/` with its manifest, its `stores` group, `instance.rs`, `config.rs`, `lib.rs`, `program.rs`, `files.rs` and `main.rs`, `crates/fleet-server-ha/`, `Cargo.toml`, `crates/fleet-core/tests/dependency_direction.rs`, the release workflow and `packaging/container/`, the scripts under `scripts/` that name the Server's crate, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator which Server to install
+- **Applies to:** `crates/fleet-server/` with its manifest, its `stores` group, `instance.rs`, `config.rs`, `lib.rs`, `program.rs`, `files.rs` and `main.rs`, `crates/fleet-server-ha/`, `Cargo.toml`, `crates/fleet-protocol/tests/dependency_direction.rs`, the release workflow and `packaging/container/`, the scripts under `scripts/` that name the Server's crate, `config/server.toml`, `docs/ARCHITECTURE.md`, and every document that tells an operator which Server to install
 
 ## Context
 
@@ -215,7 +215,7 @@ We will build the Server as two programs: `server`, which keeps its state on fil
 Every test named here carries `Verifies: SRV-ha-server-own-crate`.
 
 - In
-  [`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs):
+  [`crates/fleet-protocol/tests/dependency_direction.rs`](../../crates/fleet-protocol/tests/dependency_direction.rs):
   - `the_server_builds_on_no_shared_store_crate` resolves the normal dependencies of `fleet-server`,
     through every crate, and fails when `tokio-postgres`, `deadpool-postgres`,
     `tokio-postgres-rustls` or `object_store` is among them (clause 1);

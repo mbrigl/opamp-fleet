@@ -99,10 +99,12 @@ mod tests {
     fn a_certificate_s_end_is_read_and_put_in_one_line() {
         let ending = example();
         let (fine, soon, ended) = (at(1_893_456_000), at(2_081_721_600), at(2_082_931_200));
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert!(ending.line(fine).starts_with(r"ok        2191 days  "));
         assert!(ending.line(soon).starts_with("ENDS SOON 12 days  "));
-        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
+        // Raw, as the column holds a run of spaces
+        // (`crates/fleet-protocol/tests/string_literals.rs`).
         assert!(ending.line(ended).starts_with(r"ENDED     -2 days  "));
         assert_eq!(exit_code([ending.standing(fine)]), 0);
         assert_eq!(exit_code([fine, soon].map(|now| ending.standing(now))), 1);

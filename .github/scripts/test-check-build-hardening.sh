@@ -117,7 +117,7 @@ repo() {
                     crates/hivevm-opamp-connect/src/lib.rs \
                     crates/hivevm-pki/src/lib.rs crates/hivevm-release/src/lib.rs \
                     crates/hivevm-tls/src/lib.rs \
-                    crates/hivevm-transport/src/lib.rs crates/fleet-core/src/lib.rs \
+                    crates/hivevm-transport/src/lib.rs \
                     crates/fleet-protocol/src/lib.rs \
                     crates/fleet-server/src/lib.rs crates/fleet-server-ha/src/lib.rs \
                     crates/fleet-tools/src/main.rs; do
@@ -281,8 +281,8 @@ expect fail "overflow checks off" "$d" "no 'overflow-checks = true'"
 # --- 7. unsafe code ---------------------------------------------------------------------------
 
 d="$(repo unsafe-allowed)"
-printf '//! A crate.\n\npub mod a;\n' > "$d/crates/fleet-core/src/lib.rs"
-expect fail "a crate root without the attribute" "$d" "crates/fleet-core/src/lib.rs: does not carry"
+printf '//! A crate.\n\npub mod a;\n' > "$d/crates/fleet-protocol/src/lib.rs"
+expect fail "a crate root without the attribute" "$d" "crates/fleet-protocol/src/lib.rs: does not carry"
 
 d="$(repo unsafe-allowed-transport)"
 printf '//! A crate.

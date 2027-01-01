@@ -2508,7 +2508,7 @@ mod tests {
         }
     }
 
-    /// No code of the Server, of `fleet-core`, of `hivevm-pki` or of the Gateway — its tests
+    /// No code of the Server, of the contract, of `hivevm-pki` or of the Gateway — its tests
     /// included — reads PEM with a reader of its own but `hivevm_pki::csr::der`: a request is
     /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
     /// is read by `hivevm_tls::certificates`, which no request reaches. Every other crate is exempt
@@ -2538,11 +2538,10 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("crates");
-        const TREES: [&str; 6] = [
+        const TREES: [&str; 5] = [
             "fleet-protocol/src",
             "fleet-server/src",
             "fleet-server-ha/src",
-            "fleet-core/src",
             "hivevm-pki/src",
             "fleet-agent/src/gateway",
         ];

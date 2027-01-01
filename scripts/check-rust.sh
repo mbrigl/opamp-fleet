@@ -51,7 +51,7 @@
 # forwards to theirs (SEC-post-quantum-hybrid §1 to §3). So the dependency graph of the default
 # build is held to name neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the four
 # programs' feature to name both. In the default graph hivevm-pki has no edge to `x509-cert`
-# (SEC-post-quantum-hybrid §1): fleet-core's `p12-keystore` brings the same version, so the
+# (SEC-post-quantum-hybrid §1): the `p12-keystore` of its `pkcs12` brings the same version, so the
 # check reads the inverted tree of each `x509-cert` the graph names, not the name alone.
 #
 # The products' development dependencies turn on `post-quantum` of hivevm-pki and of hivevm-tls, so
@@ -302,9 +302,10 @@ for pq in "ml-dsa SEC-post-quantum-hybrid §29" \
   fi
 done
 # hivevm-pki brings x509-cert only with `post-quantum` (SEC-post-quantum-hybrid §1). The same
-# version reaches the default graph through fleet-core's p12-keystore, so for each x509-cert that
-# graph names, the crates that depend on it directly are read, and hivevm-pki must not be one. Each
-# is read on its own, so a failing 'cargo tree' fails the run instead of reading as no hivevm-pki.
+# version reaches the default graph through the p12-keystore of its `pkcs12`, so for each
+# x509-cert that graph names, the crates that depend on it directly are read, and hivevm-pki must
+# not be one. Each is read on its own, so a failing 'cargo tree' fails the run instead of reading as
+# no hivevm-pki.
 while read -r version; do
   [[ -n "$version" ]] || continue
   spec="x509-cert@${version#v}"

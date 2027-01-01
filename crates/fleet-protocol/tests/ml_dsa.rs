@@ -1,6 +1,6 @@
-//! The ML-DSA-65 test that needs both `hivevm-pki` and `fleet-core`: a renewal proof, which
-//! `fleet-core` owns, signed with ML-DSA-65. The tests of `hivevm-pki`'s requests and CA alone
-//! moved back into `hivevm-pki`, since a neutral crate must not depend on `fleet-core`
+//! The ML-DSA-65 test that needs both `hivevm-pki` and the contract: a renewal proof, which
+//! `fleet-protocol` owns, signed with ML-DSA-65. The tests of `hivevm-pki`'s requests and CA alone
+//! stay in `hivevm-pki`, since a neutral crate must not depend on this project's crates
 //! (DEV-client-server-own-repositories §8, DEV-client-server-own-repositories §9).
 
 use std::time::{Duration, SystemTime};
