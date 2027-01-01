@@ -1,0 +1,5 @@
+{"agent":"client","event":"agent.start","outcome":"ok","prev":"0000000000000000000000000000000000000000000000000000000000000000","seq":1,"time":"2027-01-01T08:19:56Z","version":"1.2.3"}
+{"agent":"collector","bytes":42,"event":"config.apply","outcome":"ok","prev":"095ee906a5aa847bd0897d5c2b6eb379d82eef2e58d98381765519afed42c5a8","seq":2,"time":"2027-01-01T08:19:56Z"}
+{"seq":3,"ti
+{"agent":"client","event":"audit.chain_broken","last_whole":"38bb0682e4834db126203f614cfda0c0397dcd133457fba4dfddfee4013498bf","outcome":"repaired","prev":"065f272fc06271a0bfcf645890c21fd0ece90e2dccf19467e14f0bb13c14885d","seq":3,"time":"2027-01-01T08:19:56Z"}
+{"agent":"client","event":"package.install","outcome":"refused","prev":"8cb927025a720dd0ca852937b105edbe1cd575e2b907e7af34bbc4444d8d9606","reason":"a fixed record","seq":4,"time":"2027-01-01T08:19:56Z"}

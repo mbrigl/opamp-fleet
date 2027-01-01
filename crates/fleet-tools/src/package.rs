@@ -788,6 +788,21 @@ mod tests {
 
     use super::archive;
 
+    /// An archive opened without its key, and one the key does not open, are said in the words
+    /// of today.
+    /// Verifies: PKG-signed-packages-and-delivery
+    #[test]
+    fn an_archive_it_cannot_open_is_said_in_the_words_of_today() {
+        assert_eq!(
+            unpack_error(archive::ArchiveError::KeyRequired),
+            "the archive is encrypted; set [packages] archive_key in supervisor.toml"
+        );
+        assert_eq!(
+            unpack_error(archive::ArchiveError::WrongKey),
+            "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged"
+        );
+    }
+
     /// [`super::run`] in the one test build, which carries ML-DSA-65
     /// (SEC-post-quantum-hybrid §6).
     fn run(command: Command) -> Result<(), String> {

@@ -136,6 +136,21 @@ mod tests {
     use super::unpack_error;
     use hivevm_archive::ArchiveError;
 
+    /// An archive opened without its key, and one the key does not open, are said in the words
+    /// of today.
+    /// Verifies: PKG-signed-packages-and-delivery
+    #[test]
+    fn an_archive_it_cannot_open_is_said_in_the_words_of_today() {
+        assert_eq!(
+            unpack_error(hivevm_archive::ArchiveError::KeyRequired),
+            "the archive is encrypted; set [packages] archive_key in supervisor.toml"
+        );
+        assert_eq!(
+            unpack_error(hivevm_archive::ArchiveError::WrongKey),
+            "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged"
+        );
+    }
+
     // The library names no setting; the Client's message names the one an operator fixes.
     #[test]
     fn a_key_fault_names_the_archive_key_setting() {

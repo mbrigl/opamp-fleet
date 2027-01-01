@@ -860,6 +860,28 @@ mod tests {
         );
     }
 
+    /// A record the Client wrote on 2027-01-01, with a line a crash cut short and the
+    /// `audit.chain_broken` entry that closes it, verifies as it did when it was written: the
+    /// link of the chain and the check of the repair are the Client's still.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_fixed_record_of_the_client_verifies() {
+        let state = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(state.path().join(DIR)).expect("dir");
+        std::fs::write(
+            state.path().join(DIR).join("audit.1.jsonl"),
+            include_str!("../../tests/fixtures/audit-record.jsonl"),
+        )
+        .expect("write");
+        assert_eq!(
+            verify(state.path()),
+            Ok(Verified {
+                files: 1,
+                entries: 4
+            })
+        );
+    }
+
     /// A last line a crash cut short is kept and closed with a newline at the start, and the
     /// entry after it records `audit.chain_broken`, chained on the torn line and naming the last
     /// whole entry; the record verifies.

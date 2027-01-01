@@ -54,6 +54,17 @@ fn key_leaves_cause(error: &KeyError) -> bool {
 mod tests {
     use super::*;
 
+    /// A `hivevm-pki` error with a cause is printed with it once, after its own message, in the
+    /// words of today.
+    #[test]
+    fn a_pki_error_shows_its_cause() {
+        let error = hivevm_pki::ml_dsa::PublicKey::from_hex("zz").expect_err("no hex");
+        assert_eq!(
+            with_causes(&error),
+            "not valid hex: Invalid character 'z' at position 0"
+        );
+    }
+
     /// A PEM that holds no key names the part and the PEM's own complaint.
     #[test]
     fn the_causes_of_the_tls_are_shown() {

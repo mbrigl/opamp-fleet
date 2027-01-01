@@ -629,6 +629,30 @@ mod tests {
         assert!(held.unlinked.is_empty(), "{:?}", held.unlinked);
     }
 
+    /// A record the Server wrote on 2027-01-01, with a line a crash cut short and the
+    /// `audit.chain_broken` entry that closes it, verifies as it did when it was written: the
+    /// link of the chain and the check of the repair are the Server's still.
+    /// Verifies: SEC-audit-records-chained
+    #[test]
+    fn a_fixed_record_of_the_server_verifies() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let audit = dir.path().join("audit");
+        std::fs::create_dir_all(&audit).expect("dir");
+        std::fs::write(
+            audit.join("audit-1.jsonl"),
+            include_str!("../../../tests/fixtures/audit-record.jsonl"),
+        )
+        .expect("write");
+        let (files, held) = verify_in(&audit).expect("read");
+        assert_eq!(files, 1);
+        let held = held.expect("the chain holds");
+        assert_eq!(
+            held.entries, 4,
+            "two entries, the broken mark and one after it"
+        );
+        assert!(held.unlinked.is_empty(), "{:?}", held.unlinked);
+    }
+
     fn record_into(root: &Path, entries: &[&str]) {
         record_with(root, crate::domain::audit::Limits::default(), entries);
     }

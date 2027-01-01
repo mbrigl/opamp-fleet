@@ -1,0 +1,5 @@
+{"event":"operator.act","outcome":"ok","prev":"0000000000000000000000000000000000000000000000000000000000000000","seq":1,"time":"2027-01-01T08:21:02.392Z","user":"operator.act"}
+{"event":"operator.act","outcome":"ok","prev":"6f2e0dab62be2a2c5c2ac0d57d89baa82f6d7c48e768cc98cdadeadc679af352","seq":2,"time":"2027-01-01T08:21:02.395Z","user":"host.approve"}
+{"seq":3,"pr
+{"event":"audit.chain_broken","last_whole":"4b3849a20b56ac6cf4e8301d5c5f3543cba3453fffda6f5f4d063187d22ab02f","outcome":"recorded","prev":"dc9c0c48177a7ef8f5652d7fa9a0191af97d84859d6b997a0efd0a629cea1b60","seq":3,"time":"2027-01-01T08:21:02.399Z"}
+{"event":"operator.act","outcome":"ok","prev":"78692db357dc7973d886d5bdb055fbd0ff09724e46d1ab0279ea3cbf4dc4d11f","seq":4,"time":"2027-01-01T08:21:02.4Z","user":"package.upload"}

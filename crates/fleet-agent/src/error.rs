@@ -58,6 +58,17 @@ fn key_leaves_cause(error: &KeyError) -> bool {
 mod tests {
     use super::*;
 
+    /// A `hivevm-pki` error with a cause is printed with it once, after its own message, in the
+    /// words of today.
+    #[test]
+    fn a_pki_error_shows_its_cause() {
+        let error = hivevm_pki::ml_dsa::PublicKey::from_hex("zz").expect_err("no hex");
+        assert_eq!(
+            with_causes(&error),
+            "not valid hex: Invalid character 'z' at position 0"
+        );
+    }
+
     /// A bootstrap file the Client cannot open is refused in the words of today, with its causes:
     /// under a wrong password, a legacy file of OpenSSL, a file past the size limit and one that is
     /// no PKCS#12 file (SEC-enrolment-bootstrap-or-token §26).
