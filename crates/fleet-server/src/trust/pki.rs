@@ -4,17 +4,31 @@
 //! Server reads the same ends and warns before one of them does. The Server makes no certificate
 //! authority, no server certificate and no bootstrap certificate: those are made by the operator
 //! tool's `pki` commands, on the operator's machine (OPS-operator-program-fleetctl). When a
-//! certificate counts as ending, and how its end is read and said, is [`fleet_core::ending`], so
-//! both programs judge alike.
+//! certificate counts as ending, and how its end is read, is `hivevm_pki::ending`'s, and how it is
+//! said `fleet_protocol::pki_status`'s, so both programs judge alike.
 
 use std::path::{Path, PathBuf};
 
-use fleet_core::ending::Standing;
+use fleet_protocol::pki_status::Ending;
+use hivevm_pki::ending::{End, Standing};
 use time::OffsetDateTime;
 
 use crate::trust::sections::Pkcs11Config;
 
-pub use fleet_core::ending::read::Ending;
+/// The end of the certificate `der`, read from `file`, which the error names.
+fn ending_of(file: &Path, der: &[u8]) -> Result<Ending, String> {
+    let end = End::read(der).map_err(|e| {
+        format!(
+            "cannot read {}: {}",
+            file.display(),
+            crate::trust::error::with_causes(&e)
+        )
+    })?;
+    Ok(Ending {
+        file: file.to_path_buf(),
+        end,
+    })
+}
 
 /// Reads the end of the first certificate of a PEM file.
 ///
@@ -25,7 +39,7 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let der = hivevm_tls::first_certificate(&pem)
         .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    Ending::read(file, der.as_ref())
+    ending_of(file, der.as_ref())
 }
 
 /// Reads the end of every certificate of a PEM file: each CA of a bundle such as
@@ -40,7 +54,7 @@ pub fn read_endings(file: &Path) -> Result<Vec<Ending>, String> {
         .map_err(|e| crate::trust::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?
         .iter()
-        .map(|der| Ending::read(file, der.as_ref()))
+        .map(|der| ending_of(file, der.as_ref()))
         .collect()
 }
 
@@ -125,7 +139,7 @@ pub fn audit_key(
 /// when something has ended.
 #[must_use]
 pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> i32 {
-    fleet_core::ending::exit_code(endings.iter().map(|ending| ending.standing(now)))
+    fleet_protocol::pki_status::exit_code(endings.iter().map(|ending| ending.standing(now)))
 }
 
 /// The running Server's look at what it depends on (OPS-operator-program-fleetctl §21): a
@@ -147,13 +161,14 @@ pub fn warn_endings(
         match endings_of(&ending.file, &loaded.bundles) {
             Ok(on_disk)
                 if !on_disk.iter().any(|on_disk| {
-                    on_disk.serial == ending.serial && on_disk.not_after == ending.not_after
+                    on_disk.end.serial == ending.end.serial
+                        && on_disk.end.not_after == ending.end.not_after
                 }) =>
             {
                 tracing::warn!(
                     file = %ending.file.display(),
-                    serving_until = %ending.not_after.date(),
-                    file_until = ?on_disk.first().map(|on_disk| on_disk.not_after.date()),
+                    serving_until = %ending.end.not_after.date(),
+                    file_until = ?on_disk.first().map(|on_disk| on_disk.end.not_after.date()),
                     "the file holds another certificate than the Server serves; restart the Server to serve it"
                 );
                 if !replaced.contains(&ending.file) {
@@ -169,9 +184,9 @@ pub fn warn_endings(
             Standing::Ending => {
                 tracing::warn!(
                     file = %ending.file.display(),
-                    subject = %ending.subject,
-                    not_after = %ending.not_after.date(),
-                    days_left = ending.days_left(now),
+                    subject = %ending.end.subject,
+                    not_after = %ending.end.not_after.date(),
+                    days_left = ending.end.days_left(now),
                     "a certificate the Server depends on ends soon; renew it"
                 );
                 ("pki.expiring", "expiring")
@@ -179,22 +194,22 @@ pub fn warn_endings(
             Standing::Ended => {
                 tracing::error!(
                     file = %ending.file.display(),
-                    subject = %ending.subject,
-                    not_after = %ending.not_after.date(),
+                    subject = %ending.end.subject,
+                    not_after = %ending.end.not_after.date(),
                     "a certificate the Server depends on has ended; renew it"
                 );
                 ("pki.expired", "expired")
             }
         };
         if let Some(audit) = audit {
-            let not_after_ms = u64::try_from(ending.not_after.unix_timestamp())
+            let not_after_ms = u64::try_from(ending.end.not_after.unix_timestamp())
                 .unwrap_or(0)
                 .saturating_mul(1000);
             let _ = audit.record(
                 crate::domain::audit::Entry::new(event, outcome)
                     .with("file", ending.file.display().to_string())
-                    .with("subject", ending.subject.clone())
-                    .with("serial", ending.serial.clone())
+                    .with("subject", ending.end.subject.clone())
+                    .with("serial", ending.end.serial.clone())
                     .with("not_after_ms", not_after_ms),
             );
         }
@@ -385,10 +400,12 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         let ending = |lived: i64, left: i64| Ending {
             file: PathBuf::from("x.pem"),
-            subject: String::new(),
-            serial: String::new(),
-            not_before: now - Duration::days(lived),
-            not_after: now + Duration::days(left),
+            end: End {
+                subject: String::new(),
+                serial: String::new(),
+                not_before: now - Duration::days(lived),
+                not_after: now + Duration::days(left),
+            },
         };
         assert_eq!(exit_code(&[ending(0, 400)], now), 0);
         assert_eq!(exit_code(&[ending(0, 400), ending(380, 20)], now), 1);

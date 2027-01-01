@@ -86,7 +86,7 @@ for m in "${members[@]}"; do
     hivevm-opamp-connect) printf '\n[features]\nclient = []\nserver = []\n\n[dependencies]\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-release) printf '\n[features]\nbuild = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
-    hivevm-pki) printf '\n[features]\nissue = []\npost-quantum = []\npkcs11 = []\npkcs12 = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
+    hivevm-pki) printf '\n[features]\nending = []\nissue = []\npost-quantum = []\npkcs11 = []\npkcs12 = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-tls) printf '\n[features]\nclient = []\npost-quantum = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
     hivevm-transport) printf '\n[features]\nresponse = []\nclient = []\nserver = []\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
@@ -245,8 +245,8 @@ whole=(
   "$PROGRAMS_QUERY"
   "nextest run --workspace --locked --retries 0"
   "test --workspace --locked --doc"
-  "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
-  "test -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --doc"
+  "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
+  "test -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --doc"
   "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
   "test -p hivevm-tls --locked --no-default-features --features client --doc"
   "nextest run -p hivevm-release --locked --features build --retries 0"
@@ -259,7 +259,7 @@ whole=(
 for f in "" client server; do
   whole+=("clippy -p hivevm-opamp-connect --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
-for f in "" issue post-quantum issue,post-quantum pkcs11 pkcs12; do
+for f in "" ending issue post-quantum issue,post-quantum pkcs11 pkcs12; do
   whole+=("clippy -p hivevm-pki --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
 for f in "" client post-quantum client,post-quantum; do
@@ -513,7 +513,7 @@ branch crates/fleet-tools/src/lib.rs
 rust
 name="the whole run"
 check "$name: no second pass with the feature" test "$(second_pass)" -eq 0
-ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
+ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 # The programs' default build is the plain build of the selection, which takes no development
 # dependency (SEC-post-quantum-hybrid §6): no check of the programs of their own.
@@ -653,7 +653,7 @@ for crate in fleet-core hivevm-opamp hivevm-transport hivevm-opamp-connect; do
   check "$name: the feature of $crate is named nowhere" \
     test "$(grep -c "$crate/post-quantum" <<< "$CALLS")" -eq 0
 done
-not_ran "a change to fleet-core" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
+not_ran "a change to fleet-core" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
 
 # A document alone: none of them.
 branch docs/a.md
@@ -669,17 +669,17 @@ not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir tar
 branch crates/hivevm-pki/src/lib.rs
 rust --changed
 name="a change to hivevm-pki"
-for f in "" issue post-quantum issue,post-quantum pkcs11 pkcs12; do
+for f in "" ending issue post-quantum issue,post-quantum pkcs11 pkcs12; do
   ran "$name" "clippy -p hivevm-pki --all-targets --locked --no-default-features --features $f -- -D warnings"
 done
 # Its tests and doctests without the feature, which every test build of the workspace turns on
 # (SEC-post-quantum-hybrid §6); a change to fleet-tools alone runs neither.
-ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
-ran "$name" "test -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --doc"
+ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
+ran "$name" "test -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --doc"
 branch crates/fleet-tools/src/lib.rs
 rust --changed
-not_ran "a change to fleet-tools" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
-not_ran "a change to fleet-tools" "test -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --doc"
+not_ran "a change to fleet-tools" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
+not_ran "a change to fleet-tools" "test -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --doc"
 not_ran "a change to fleet-tools" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 not_ran "a change to fleet-tools" "test -p hivevm-tls --locked --no-default-features --features client --doc"
 check "a change to fleet-tools: no hivevm-pki feature lint" \
@@ -700,7 +700,7 @@ done
 # workspace turns on (SEC-post-quantum-hybrid §6); hivevm-pki's run is not its own.
 ran "$name" "nextest run -p hivevm-tls --locked --no-default-features --features client --retries 0"
 ran "$name" "test -p hivevm-tls --locked --no-default-features --features client --doc"
-not_ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0"
+not_ran "$name" "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0"
 check "$name: no hivevm-pki feature lint" \
   test "$(grep -c '^clippy -p hivevm-pki --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
 ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
@@ -1148,6 +1148,7 @@ cp "$ROOT/rust-toolchain.toml" "$real/"
 crate "$real/crates/hivevm-pki" hivevm-pki <<TOML
 [features]
 issue = []
+ending = []
 pkcs11 = []
 pkcs12 = []
 post-quantum = ["dep:ml-dsa", "dep:x509-cert"]
@@ -1318,7 +1319,7 @@ check "$name: the check passes" test "$RC" -eq 0
 ((RC == 0)) || tail -n 20 <<< "$OUT" | sed 's/^/    /' >&2
 check "$name: it runs the graph with the programs' feature" grep -qxF -- "$PQ_QUERY" <<< "$CALLS"
 check "$name: it runs hivevm-pki's tests without the feature" \
-  grep -qxF "nextest run -p hivevm-pki --locked --no-default-features --features issue,pkcs11,pkcs12 --retries 0" <<< "$CALLS"
+  grep -qxF "nextest run -p hivevm-pki --locked --no-default-features --features ending,issue,pkcs11,pkcs12 --retries 0" <<< "$CALLS"
 check "$name: it runs the programs' graph" grep -qxF -- "$PROGRAMS_QUERY" <<< "$CALLS"
 check "$name: it runs hivevm-release's tests with build" \
   grep -qxF "nextest run -p hivevm-release --locked --features build --retries 0" <<< "$CALLS"

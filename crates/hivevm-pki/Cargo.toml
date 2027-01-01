@@ -23,6 +23,10 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # with `post-quantum` the ML-DSA-65 `Authority` and `Leaf`. The Server and the operator tool turn
 # it on; the Client must not, outside its tests.
 issue = ["dep:time"]
+# When a certificate counts as ending, by the days ahead the caller hands in, and the reading of
+# its end (DEV-client-server-own-repositories §4, OPS-operator-program-fleetctl §21). The Server,
+# the operator tool and the contract's `pki_status` turn it on.
+ending = ["dep:time"]
 # A password-protected PKCS#12 file of one key and its certificate, sealed and opened over bytes,
 # and one PEM block written from DER in a buffer wiped on drop
 # (DEV-client-server-own-repositories §4,
@@ -47,7 +51,8 @@ sha2.workspace = true
 hex.workspace = true
 # A signature verified, and a serial drawn from the system's secure random source.
 ring.workspace = true
-# The date type rcgen speaks, which the clock skew of an issued certificate is given in.
+# The date type rcgen speaks, which the clock skew of an issued certificate and a certificate's
+# end are given in.
 time = { workspace = true, optional = true }
 # Every PEM or DER copy of a private key is wiped on drop (SEC-client-secrets-kept-close).
 zeroize.workspace = true

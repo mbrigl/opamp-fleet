@@ -92,6 +92,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("", Core),
             // The strict decode of a request and the URIs it asks for, with `x509-parser`.
             ("csr", Adapter),
+            // When a certificate counts as ending, and its end read with `x509-parser` and `time`,
+            // behind `ending` (OPS-operator-program-fleetctl §21).
+            ("ending", Adapter),
             // The crate's error, which carries the errors of `x509-parser`, `rcgen` and `hex`
             // (DEV-client-server-own-repositories §11).
             ("error", Adapter),
@@ -249,6 +252,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             (concat!("identity", "::pkcs12"), Adapter),
             // What a certificate is called.
             ("naming", Core),
+            // What `pki status` says of a certificate's end, which `hivevm_pki::ending` reads and
+            // `time` dates.
+            ("pki_status", Adapter),
             // Test-only: how the tests read a fixed certificate and a request's proof.
             ("test_support", Adapter),
             // The host a certificate names, read with `x509-parser`. Spelled in two pieces, so that
@@ -279,12 +285,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("archive", Core),
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
-            ("ending", Core),
             // A library's error with the causes it leaves to `source()`, as the programs print it,
             // which names `hivevm-pki`'s error types.
             ("error", Adapter),
-            // A certificate's end read with `x509-parser` and `time`.
-            ("ending::read", Adapter),
             ("version", Core),
         ],
     ),

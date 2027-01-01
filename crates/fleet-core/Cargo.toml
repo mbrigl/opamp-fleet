@@ -19,16 +19,9 @@ hivevm-release = { workspace = true, features = ["build"] }
 # (DEV-client-server-own-repositories §7). With `pkcs12`, so `error` tells its codec's errors
 # apart.
 hivevm-pki = { workspace = true, features = ["pkcs12"] }
-# `rcgen` and `x509-parser` read a certificate's end for `pki status` and the running Server
-# (`ending::read`).
-rcgen.workspace = true
-x509-parser = { workspace = true, features = ["verify"] }
 # The link of an audit record's hash chain: the SHA-256 of a line, in hex (`audit_chain`).
 sha2.workspace = true
 hex.workspace = true
-# `time`, the date type rcgen speaks, which `ending::read` gives a certificate's end in — already
-# linked by both ends.
-time.workspace = true
 
 [dev-dependencies]
 # The workspace a structural test writes to read it back.

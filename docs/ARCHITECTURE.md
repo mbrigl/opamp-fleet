@@ -253,7 +253,11 @@ Fourteen crates in one workspace
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
   within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
-  drop. Behind the feature `pkcs11`, which only the Server and the operator tool turn on, the
+  drop. Behind the feature `ending`, which the Server, the operator tool and the contract turn on,
+  the adapter `ending` says when a certificate counts as ending, within the days ahead the caller
+  hands in or the last third of a shorter life, and reads a certificate's end with `x509-parser`;
+  one that does not parse is refused in the parser's words. Behind the feature `pkcs11`, which only
+  the Server and the operator tool turn on, the
   adapter `pkcs11` reaches a key on a PKCS#11 token with `cryptoki`: the module's one context per
   process, the slot of a token by its label, the login, the curve P-256, a key's point and the DER
   of a token's signature, each failure a `TokenError` whose message is one line and which each
@@ -354,8 +358,13 @@ Fourteen crates in one workspace
   adapter `pkcs12::file` (SEC-enrolment-bootstrap-or-token), a bootstrap identity as PEM
   (`identity`), opened from such a file by the adapter `identity::pkcs12`, which the Client's
   install and the operator tool call, and what a certificate is called (`naming`), which the Server
-  and the operator tool check. The Client states its Agent type and the prefix `supervisor.` itself,
-  held to these by a Client test, and the Server fills the Agent type and the attribute by which an
+  and the operator tool check. It holds what `pki status` says of a certificate's end
+  (`pki_status`): the days ahead an end is announced, the line each certificate is listed in and
+  the exit code, over the end `hivevm-pki`'s `ending` reads and a time the program hands in, which
+  the Server's and the operator tool's `pki status` and the running Server share
+  ([OPS-operator-program-fleetctl](adr/OPS-operator-program-fleetctl.md)).
+  The Client states its Agent type and the prefix `supervisor.` itself, held to these by a Client
+  test, and the Server fills the Agent type and the attribute by which an
   Agent asks for both signatures into the page of the bundled UI as it serves it. Each has a
   fixed example under `crates/fleet-protocol/examples/`, which the crate's writer meets byte for
   byte and the ends read, and
@@ -364,9 +373,7 @@ Fourteen crates in one workspace
   proof, a proof's statement, the revocation list's path, a signing file's format, a signature
   statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  version this build reports (`version`), when a certificate counts as ending, with its end read
-  and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the
-  running Server, the hash and the genesis of the Server's and the Client's
+  version this build reports (`version`), the hash and the genesis of the Server's and the Client's
   audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
   verify commands call (`audit_chain`), a library's error printed with the causes it leaves to

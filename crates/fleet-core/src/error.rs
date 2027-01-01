@@ -34,7 +34,7 @@ pub fn pki_leaves_cause(error: &(dyn Error + 'static)) -> bool {
     use hivevm_pki::Error as Pki;
     error
         .downcast_ref::<Pki>()
-        .is_some_and(|e| !matches!(e, Pki::CaUnparsed(_) | Pki::Name(_)))
+        .is_some_and(|e| !matches!(e, Pki::CaUnparsed(_) | Pki::EndUnparsed(_) | Pki::Name(_)))
         || error.is::<OpenError>()
 }
 

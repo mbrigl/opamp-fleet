@@ -967,10 +967,7 @@ dependencies = [
  "hex",
  "hivevm-pki",
  "hivevm-release",
- "rcgen",
  "sha2",
- "time",
- "x509-parser",
 ]
 
 [[package]]
@@ -1008,6 +1005,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror 2.0.24",
+ "time",
  "x509-parser",
  "zeroize",
 ]

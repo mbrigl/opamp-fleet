@@ -10,9 +10,10 @@
 //! build whether the build carries ML-DSA-65, and reads and verifies with an ML-DSA-65 public key;
 //! only in a build with `post-quantum` does it read ML-DSA-65 requests and build ML-DSA-65
 //! certificates with `x509-cert`. `pkcs12`, only in a build with the feature `pkcs12`, seals a
-//! certificate and its key in a PKCS#12 file and opens one. `pkcs11`, only in a build with the
-//! feature `pkcs11`, reaches a key on a PKCS#11 token and fails with its own `TokenError`. Every
-//! other failure is an [`Error`].
+//! certificate and its key in a PKCS#12 file and opens one. `ending`, only in a build with the
+//! feature `ending`, says when a certificate counts as ending and reads its end. `pkcs11`, only in
+//! a build with the feature `pkcs11`, reaches a key on a PKCS#11 token and fails with its own
+//! `TokenError`. Every other failure is an [`Error`].
 
 // DEV-client-server-own-repositories §7, DEV-client-server-own-repositories §9;
 // SEC-admission-bootstrap-ca-optional,
@@ -22,6 +23,8 @@
 #![forbid(unsafe_code)]
 
 pub mod csr;
+#[cfg(feature = "ending")]
+pub mod ending;
 mod error;
 #[cfg(feature = "issue")]
 pub mod issue;

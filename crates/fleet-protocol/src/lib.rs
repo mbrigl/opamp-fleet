@@ -18,6 +18,8 @@
 //!   `pkcs12::file`; `identity` — the bootstrap identity as PEM, opened from a file by
 //!   `identity::pkcs12`.
 //! - `naming` — what a certificate is called: the bounds of its names and a leaf's common name.
+//! - `pki_status` — what `pki status` says of a certificate's end: the days of the warning, the
+//!   line and the exit code.
 //!
 //! Each body and file comes with a fixed example under `examples/`, the bytes an end sends or
 //! writes, which a program in another language can read.
@@ -38,6 +40,7 @@ pub mod identity;
 pub mod naming;
 pub mod package;
 pub mod pkcs12;
+pub mod pki_status;
 pub mod renewal;
 pub mod revocation_list;
 pub mod signing_file;

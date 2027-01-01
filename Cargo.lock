@@ -1211,14 +1211,11 @@ dependencies = [
  "ml-dsa",
  "proc-macro2",
  "quote",
- "rcgen",
  "ring",
  "sha2",
  "syn 3.0.10",
  "tempfile",
- "time",
  "toml",
- "x509-parser",
 ]
 
 [[package]]
@@ -1238,6 +1235,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror 2.0.24",
+ "time",
  "x509-parser",
  "zeroize",
 ]

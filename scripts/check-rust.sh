@@ -10,12 +10,11 @@
 # that it stands alone (DEV-communication-libraries-count-senders §2); hivevm-opamp has no feature,
 # and
 # the workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
-# `post-quantum`, with both, with `pkcs11` and with `pkcs12`, hivevm-tls, with no feature, with
-# `client`, with `post-quantum` and with both, and hivevm-transport, with no feature, with
-# `response`, with `client` and with `server` (DEV-communication-libraries-count-senders §2), and
-# hivevm-archive, with no
-# feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
-# (SEC-post-quantum-hybrid §2).
+# `post-quantum`, with both, with `ending`, with `pkcs11` and with `pkcs12`, hivevm-tls, with no
+# feature, with `client`, with `post-quantum` and with both, and hivevm-transport, with no feature,
+# with `response`, with `client` and with `server` (DEV-communication-libraries-count-senders §2),
+# and hivevm-archive, with no feature and with `pack`. hivevm-opamp-connect and hivevm-transport
+# have no `post-quantum` feature (SEC-post-quantum-hybrid §2).
 #
 # The Client links no issuing code (DEV-client-server-own-repositories §7): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
@@ -481,9 +480,9 @@ fi
 # on (SEC-post-quantum-hybrid §6).
 if in_scope hivevm-pki; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features \
-    --features issue,pkcs11,pkcs12 --retries 0
+    --features ending,issue,pkcs11,pkcs12 --retries 0
   env "${unnamed[@]}" cargo test -p hivevm-pki --locked --no-default-features \
-    --features issue,pkcs11,pkcs12 --doc
+    --features ending,issue,pkcs11,pkcs12 --doc
 fi
 if in_scope hivevm-tls; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-tls --locked --no-default-features --features client \
@@ -517,7 +516,7 @@ if in_scope hivevm-opamp-connect; then
   done
 fi
 if in_scope hivevm-pki; then
-  for feature in "" issue post-quantum issue,post-quantum pkcs11 pkcs12; do
+  for feature in "" ending issue post-quantum issue,post-quantum pkcs11 pkcs12; do
     cargo clippy -p hivevm-pki --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi

@@ -43,8 +43,9 @@ uuid.workspace = true
 fleet-core.workspace = true
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue`
 # (DEV-client-server-own-repositories §7), and the key on a PKCS#11 token is reached through its
-# `pkcs11` (SEC-admission-bootstrap-ca-optional).
-hivevm-pki = { workspace = true, features = ["issue", "pkcs11"] }
+# `pkcs11` (SEC-admission-bootstrap-ca-optional), and when a certificate ends is read through its
+# `ending` (OPS-operator-program-fleetctl §21).
+hivevm-pki = { workspace = true, features = ["ending", "issue", "pkcs11"] }
 # The private directories of the file store (DEV-client-server-own-repositories §4).
 hivevm-nofollow.workspace = true
 # The version grammar and its ordering, and the platform tokens

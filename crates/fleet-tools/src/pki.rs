@@ -13,7 +13,7 @@
 //! (SEC-admission-bootstrap-ca-optional), nor a bootstrap certificate, which the Server issues
 //! (OPS-operator-program-fleetctl). The Server binary makes no CA and no server certificate; it
 //! reads its own certificates' ends with its own `pki status`, by the same rule,
-//! [`fleet_core::ending`].
+//! `hivevm_pki::ending`, in the same words, `fleet_protocol::pki_status`.
 
 use std::path::{Path, PathBuf};
 
@@ -1373,9 +1373,9 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
         "{}: bootstrap.pem and bootstrap-key.pem — {}, serial {}, ending {}; the key is \
          unencrypted, keep the directory to yourself",
         out.display(),
-        ending.subject,
-        ending.serial,
-        ending.not_after.date()
+        ending.end.subject,
+        ending.end.serial,
+        ending.end.not_after.date()
     )])
 }
 
@@ -1383,7 +1383,22 @@ pub fn p12_extract(file: &Path, password: &str, out: &Path) -> Result<Vec<String
 // When they end
 // ---------------------------------------------------------------------------------------------
 
-pub use fleet_core::ending::read::Ending;
+use fleet_protocol::pki_status::Ending;
+
+/// The end of the certificate `der`, read from `file`, which the error names.
+pub(crate) fn ending_of(file: &Path, der: &[u8]) -> Result<Ending, String> {
+    let end = hivevm_pki::ending::End::read(der).map_err(|e| {
+        format!(
+            "cannot read {}: {}",
+            file.display(),
+            crate::error::with_causes(&e)
+        )
+    })?;
+    Ok(Ending {
+        file: file.to_path_buf(),
+        end,
+    })
+}
 
 /// Reads the end of the first certificate of a PEM file.
 ///
@@ -1394,7 +1409,7 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let der = hivevm_tls::first_certificate(&pem)
         .map_err(|e| crate::error::with_causes(&e))
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    Ending::read(file, der.as_ref())
+    ending_of(file, der.as_ref())
 }
 
 /// `pki status` (OPS-operator-program-fleetctl §22): every server CA in the offline directory, with
@@ -1425,7 +1440,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         for der in certificates {
             if !seen.contains(&der) {
-                endings.push(Ending::read(&file, der.as_ref())?);
+                endings.push(ending_of(&file, der.as_ref())?);
                 seen.push(der);
             }
         }
@@ -1437,7 +1452,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
 /// something has ended.
 #[must_use]
 pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> u8 {
-    match fleet_core::ending::exit_code(endings.iter().map(|ending| ending.standing(now))) {
+    match fleet_protocol::pki_status::exit_code(endings.iter().map(|ending| ending.standing(now))) {
         0 => 0,
         1 => 1,
         _ => 2,
@@ -1609,7 +1624,7 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let (common_name, organization) = subject_of(&cert_file, der.as_ref())?;
     Ok(Authority {
         issuer,
-        end: ending.not_after,
+        end: ending.end.not_after,
         common_name,
         organization,
     })
@@ -2247,7 +2262,7 @@ mod tests {
             ),
         ] {
             let ending = read_ending(&root.path().join(file)).expect("read");
-            assert_eq!(ending.subject, subject, "{file}");
+            assert_eq!(ending.end.subject, subject, "{file}");
         }
     }
 
@@ -2285,7 +2300,7 @@ mod tests {
             )
             .expect("server-cert");
             let ending = read_ending(&root.path().join(out).join("server.pem")).expect("read");
-            assert_eq!(ending.subject, subject, "{out}");
+            assert_eq!(ending.end.subject, subject, "{out}");
         }
     }
 
@@ -2394,7 +2409,7 @@ mod tests {
         init(&o).expect("init");
         let ca = read_ending(&root.path().join("offline/server-ca.pem")).expect("ca");
         let server = read_ending(&root.path().join("server/server.pem")).expect("server");
-        assert_eq!(server.not_after, ca.not_after);
+        assert_eq!(server.end.not_after, ca.end.not_after);
         let lines = server_cert(
             &root.path().join("offline"),
             &["fleet.example.com".to_string()],
@@ -2439,8 +2454,11 @@ mod tests {
         bootstrap_ca("Acme Fleet", &acme(), BOOTSTRAP_CA_DAYS, &out).expect("bootstrap-ca");
         assert_eq!(files(&out), ["bootstrap-ca-key.pem", "bootstrap-ca.pem"]);
         let ca = read_ending(&out.join("bootstrap-ca.pem")).expect("read");
-        assert_eq!(ca.subject, "O=Acme AG, OU=IT, CN=Acme Fleet Bootstrap CA");
-        assert_eq!((ca.not_after - ca.not_before).whole_days(), 365);
+        assert_eq!(
+            ca.end.subject,
+            "O=Acme AG, OU=IT, CN=Acme Fleet Bootstrap CA"
+        );
+        assert_eq!((ca.end.not_after - ca.end.not_before).whole_days(), 365);
         // The Server starts on it and signs with it.
         let enrolment = fleet_server::config::EnrolmentConfig {
             bootstrap_ca_file: Some(out.join("bootstrap-ca.pem")),
@@ -2530,7 +2548,7 @@ mod tests {
         assert_eq!(names, ["server-ca.pem"]);
         let now = OffsetDateTime::now_utc();
         assert_eq!(exit_code(&endings, now), 0);
-        let serial = &endings[0].serial;
+        let serial = &endings[0].end.serial;
         assert!(endings[0].line(now).contains(&format!("serial {serial}")));
         // A directory `init` did not write is refused, not listed as empty.
         assert!(status(root.path()).is_err());
@@ -2549,7 +2567,7 @@ mod tests {
             ("server/bootstrap-ca.pem", 365),
         ] {
             let ca = read_ending(&root.path().join(file)).expect("read");
-            let life = ca.not_after - ca.not_before;
+            let life = ca.end.not_after - ca.end.not_before;
             assert!(
                 life >= Duration::days(days) && life <= Duration::days(days) + Duration::minutes(6),
                 "{file} lives {life}"
@@ -3521,7 +3539,7 @@ mod tests {
         let endings = status(&root.path().join("offline")).expect("status");
         let subjects: Vec<&str> = endings
             .iter()
-            .map(|ending| ending.subject.as_str())
+            .map(|ending| ending.end.subject.as_str())
             .collect();
         assert_eq!(
             subjects,
@@ -3533,7 +3551,7 @@ mod tests {
         let now = OffsetDateTime::now_utc();
         assert!(endings
             .iter()
-            .all(|ending| ending.line(now).contains(&ending.serial)));
+            .all(|ending| ending.line(now).contains(&ending.end.serial)));
     }
 
     /// `add-ml-dsa`, `token-init --ml-dsa` and `server-cert --ml-dsa` refuse a file they would
@@ -3613,10 +3631,10 @@ mod tests {
         init_with(&o, true).expect("38 characters");
         let server = read_ending(&root.path().join("server/server-ml-dsa.pem")).expect("read");
         assert_eq!(
-            server.subject.len(),
+            server.end.subject.len(),
             "CN=".len() + naming::MAX_COMMON_NAME,
             "{}",
-            server.subject
+            server.end.subject
         );
     }
 

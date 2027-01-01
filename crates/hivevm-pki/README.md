@@ -25,8 +25,11 @@ Without features it reads and verifies:
   `post-quantum` the answer is "absent", reading a key or making one from its seed fails saying
   the build carries no ML-DSA-65, and nothing verifies.
 
-Four features add to it, and none is on by default:
+Five features add to it, and none is on by default:
 
+- `ending` — `hivevm_pki::ending`: when a certificate counts as ending, within the days ahead the
+  caller names or the last third of a shorter life, and the reading of its end: subject, serial and
+  validity.
 - `issue` — `hivevm_pki::issue`: a random positive serial of 16 bytes, a life that starts five
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
   certificate and a key the program read. A program that only reads certificates leaves it off

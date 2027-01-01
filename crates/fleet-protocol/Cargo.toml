@@ -32,7 +32,11 @@ zeroize.workspace = true
 # (DEV-client-server-own-repositories §8): the proofs a request carries. With `pkcs12`, its codec
 # seals and opens the bootstrap certificate's PKCS#12 file under this crate's rules
 # (SEC-enrolment-bootstrap-or-token).
-hivevm-pki = { workspace = true, features = ["pkcs12"] }
+# With `ending`, the rule of a certificate's end and its reading, which `pki_status` words
+# (DEV-client-server-own-repositories §12).
+hivevm-pki = { workspace = true, features = ["ending", "pkcs12"] }
+# The date type a certificate's end and the time the program hands in are given in (`pki_status`).
+time.workspace = true
 # The host a certificate names, read from its SAN URIs (`host::read`).
 x509-parser.workspace = true
 # The host a certificate that names none is taken for: the SHA-256 of its issuer and serial.
