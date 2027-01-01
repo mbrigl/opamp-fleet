@@ -23,8 +23,10 @@ TABLE="$ROOT/scripts/fixtures/check-libraries-package.txt"
 
 # The fixtures name no crate of a registry; cargo reads no index for them.
 export CARGO_NET_OFFLINE=true
-# One target directory for every fixture, so a crate built once is not built again.
-export CARGO_TARGET_DIR="$work/target"
+# One target directory for every fixture, so a crate built once is not built again, and a cargo
+# home of its own: the fixtures need nothing of the shared one, and its lock on the package cache
+# would hold up the checks that run beside this self-test in nuc gate.
+export CARGO_TARGET_DIR="$work/target" CARGO_HOME="$work/cargo-home"
 
 # The package lines '%full' stands for.
 full='publish = true
