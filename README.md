@@ -116,6 +116,12 @@ whole workspace and builds all programs on every pull request
   `chromium` on `PATH`, or the executable `CHROME` names, and fail without it
   ([DEV-tests-nextest-sensor-chromium](docs/adr/DEV-tests-nextest-sensor-chromium.md)).
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
+- **Package the libraries:** `scripts/check-libraries-package.sh` packages every crate whose
+  manifest sets `publish = true` in one `cargo package --locked` run, builds each from its
+  package, and checks the metadata a registry asks for. CI runs it as the `libraries-package` job
+  of [`ci.yml`](.github/workflows/ci.yml); `nuc gate` runs only its self-test, since cargo reads
+  the registry's index for it
+  ([DEV-libraries-packaged-before-published](docs/adr/DEV-libraries-packaged-before-published.md)).
 - **Before a commit:** `scripts/check-staged.sh` reads what is staged, in seconds: the manual and
   the role of a new module. `nuc gate` does not run it, since it reads the index and not the
   commits a push sends; the gate runs each of those checks whole.

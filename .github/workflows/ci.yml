@@ -10,8 +10,9 @@ name: CI
 # checks job of checks.yml skips it, and the Rust check and the release builds without --changed
 # (DEV-local-gate-scopes-affected-crates). nuc.toml names this workflow under not_gates, so its
 # jobs run their own commands. The jobs rust, client-windows, client-macos, s3-store,
-# postgres-store and actions are required checks. The commands MUST match README.md → "Build,
-# Test & Run", the single source of truth.
+# postgres-store and actions are required checks. The job libraries-package packages the libraries
+# as a registry receives them. The commands MUST match README.md → "Build, Test & Run", the single
+# source of truth.
 
 on:
   pull_request:
@@ -121,6 +122,21 @@ jobs:
           persist-credentials: false
       - name: Check that the release tag of each pinned action still points to its commit
         run: bash .github/scripts/check-action-refs.sh --resolve
+
+  # Part 3a of DEV-libraries-packaged-before-published §17: every library packages in one run
+  # and builds from its package, and carries the metadata of its clause 1. It runs here alone,
+  # since cargo reads the registry's index for it; nuc gate runs its self-test.
+  libraries-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup honours rust-toolchain.toml on first use.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Package every library and build it from its package
+        run: bash scripts/check-libraries-package.sh --package
 
   rust:
     runs-on: ubuntu-latest

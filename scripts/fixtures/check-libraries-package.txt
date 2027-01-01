@@ -1,0 +1,31 @@
+# Cases of scripts/check-libraries-package.sh, read by scripts/test-check-libraries-package.sh,
+# which runs the check with --package on each.
+#
+# One case per line, four fields separated by ' | ', the fields of
+# scripts/fixtures/check-named-tests.txt:
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# The tree is a list of steps separated by ' ;; ', applied in order to a git repository that holds
+# a workspace of the crates under crates/, whose [workspace.package] sets a description, a
+# licence and a repository, and nothing else. The workspace is locked and committed before the
+# check runs; no crate names one outside it, so cargo packages them offline.
+#
+#   lib <name> <lines>     crates/<name>/Cargo.toml, a [package] table with the name, version
+#                          0.1.0, edition 2021 and the lines, and crates/<name>/src/lib.rs with one
+#                          function; '%full' in the lines reads as 'publish = true' and a
+#                          description, a licence and a repository of the crate's own
+#   dep <name> <line>      the line, under [dependencies] of crates/<name>/Cargo.toml
+#   text <file> <lines>    the file, holding the lines, its directories made
+#
+# In the lines, ' ⏎ ' separates two.
+
+pass | - | two libraries, one naming the other, package together; a crate not published is not read | lib lib-a %full ;; lib lib-b %full ;; dep lib-b lib-a = { path = "../lib-a", version = "0.1" } ;; lib tool publish = false
+pass | - | metadata from the workspace, a licence file and a readme count | lib lib-a publish = true ⏎ description.workspace = true ⏎ license-file = "LICENSE" ⏎ repository.workspace = true ⏎ readme = "README.md" ;; text crates/lib-a/LICENSE Licence ;; text crates/lib-a/README.md # lib-a
+fail | libraries/package:failed @ lib-a | a library that builds in the checkout and not from its package | lib lib-a %full ⏎ include = ["src/lib.rs"] ;; text crates/lib-a/src/lib.rs mod more; ⏎ pub fn one() -> u8 { more::ONE } ;; text crates/lib-a/src/more.rs pub const ONE: u8 = 1;
+fail | libraries/metadata:missing @ crates/lib-a/Cargo.toml @ lib-a | a library without a description | lib lib-a publish = true ⏎ license = "MIT" ⏎ repository = "https://example.invalid/a"
+fail | libraries/metadata:missing @ crates/lib-a/Cargo.toml @ lib-a | a library without a licence | lib lib-a publish = true ⏎ description = "A" ⏎ repository = "https://example.invalid/a"
+fail | libraries/metadata:missing @ crates/lib-a/Cargo.toml @ lib-a | a library without a repository | lib lib-a publish = true ⏎ description = "A" ⏎ license = "MIT"
+fail | libraries/metadata:missing @ crates/lib-a/Cargo.toml @ lib-a @ README.md | a library with a README.md its manifest does not name | lib lib-a %full ;; text crates/lib-a/README.md # lib-a
+fail | libraries/metadata:none | a commented 'publish = true' makes no library | lib lib-a # publish = true ⏎ description = "A"
+fail | !libraries/package:failed | a library whose metadata lacks is not packaged | lib lib-a publish = true ⏎ description = "A" ⏎ license = "MIT" ⏎ include = ["src/lib.rs"] ;; text crates/lib-a/src/lib.rs mod more;
