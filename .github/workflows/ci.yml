@@ -124,8 +124,9 @@ jobs:
         run: bash .github/scripts/check-action-refs.sh --resolve
 
   # Part 3a of DEV-libraries-packaged-before-published §17: every library packages in one run
-  # and builds from its package, and carries the metadata of its clause 1. It runs here alone,
-  # since cargo reads the registry's index for it; nuc gate runs its self-test.
+  # and builds from its package, and carries the metadata of its clause 1. It packages here alone,
+  # since cargo reads the registry's index for it; nuc gate runs its self-test and the metadata
+  # part.
   libraries-package:
     runs-on: ubuntu-latest
     timeout-minutes: 30

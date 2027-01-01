@@ -119,8 +119,8 @@ whole workspace and builds all programs on every pull request
 - **Package the libraries:** `scripts/check-libraries-package.sh` packages every crate whose
   manifest sets `publish = true` in one `cargo package --locked` run, builds each from its
   package, and checks the metadata a registry asks for. CI runs it as the `libraries-package` job
-  of [`ci.yml`](.github/workflows/ci.yml); `nuc gate` runs only its self-test, since cargo reads
-  the registry's index for it
+  of [`ci.yml`](.github/workflows/ci.yml). `nuc gate` runs its self-test and the check without
+  `--package`, the metadata alone, since cargo reads the registry's index for the packaging
   ([DEV-libraries-packaged-before-published](docs/adr/DEV-libraries-packaged-before-published.md)).
 - **Before a commit:** `scripts/check-staged.sh` reads what is staged, in seconds: the manual and
   the role of a new module. `nuc gate` does not run it, since it reads the index and not the

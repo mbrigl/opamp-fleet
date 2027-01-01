@@ -42,9 +42,10 @@ package=0
 if [[ "${1:-}" == --package ]]; then package=1; shift; fi
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "$@"
 
-# package_table <manifest> — the lines of its [package] table, comments dropped.
+# package_table <manifest> — the lines of its [package] table, comments dropped first, so a
+# header with a comment after it opens the table too.
 package_table() {
-  sed -n '/^\[package\][[:space:]]*$/,/^\[/{/^\[/!p}' "$1" | sed 's/[[:space:]]*#.*$//'
+  sed 's/[[:space:]]*#.*$//' "$1" | sed -n '/^\[package\][[:space:]]*$/,/^\[/{/^\[/!p}'
 }
 
 # has_key <table> <key>... — whether the table sets one of the keys, or takes it from the
@@ -70,7 +71,7 @@ for manifest in crates/*/Cargo.toml; do
   has_key "$table" license license-file || add_error "$manifest: '$name' has no licence [libraries/metadata:missing]"
   has_key "$table" repository || add_error "$manifest: '$name' has no repository [libraries/metadata:missing]"
   if [[ -f "$(dirname "$manifest")/README.md" ]] && ! has_key "$table" readme; then
-    add_error "$manifest: '$name' has a README.md its manifest names as no 'readme' [libraries/metadata:missing]"
+    add_error "$manifest: '$name' has a README.md, and its manifest sets no 'readme' [libraries/metadata:missing]"
   fi
 done
 
