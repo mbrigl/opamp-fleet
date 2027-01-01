@@ -424,7 +424,7 @@ fn a_label_two_tokens_carry_fails_startup() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    let context = fleet_core::pkcs11::context(&test.config.module).expect("module");
+    let context = hivevm_pki::pkcs11::context(&test.config.module).expect("module");
     let free = context
         .get_all_slots()
         .expect("slots")
@@ -635,9 +635,8 @@ fn half_made_tokens_of_other_processes_abort_no_test() {
     let Some(test) = TestToken::named() else {
         return;
     };
-    let context = fleet_core::pkcs11::context(&test.config.module).expect("module");
-    fleet_core::pkcs11::slot_of(&context, &test.config.token_label, "token_label")
-        .expect("the test's token");
+    let context = hivevm_pki::pkcs11::context(&test.config.module).expect("module");
+    hivevm_pki::pkcs11::slot_of(&context, &test.config.token_label).expect("the test's token");
     drop(half_made);
 }
 

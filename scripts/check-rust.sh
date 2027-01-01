@@ -10,10 +10,10 @@
 # that it stands alone (DEV-communication-libraries-count-senders §2); hivevm-opamp has no feature,
 # and
 # the workspace's lint is its lint. So is hivevm-pki, with no feature, with `issue`, with
-# `post-quantum`, with both and with `pkcs12`, hivevm-tls, with no feature, with `client`, with
-# `post-quantum` and with both, and hivevm-transport, with no feature, with `response`, with
-# `client` and with `server` (DEV-communication-libraries-count-senders §2), and hivevm-archive,
-# with no
+# `post-quantum`, with both, with `pkcs11` and with `pkcs12`, hivevm-tls, with no feature, with
+# `client`, with `post-quantum` and with both, and hivevm-transport, with no feature, with
+# `response`, with `client` and with `server` (DEV-communication-libraries-count-senders §2), and
+# hivevm-archive, with no
 # feature and with `pack`. hivevm-opamp-connect and hivevm-transport have no `post-quantum` feature
 # (SEC-post-quantum-hybrid §2).
 #
@@ -22,7 +22,9 @@
 # `issue` of hivevm-pki. A build of several packages unifies their features, and the Client's tests
 # turn `issue` on, so only the graph of the one package shows what its release build links. Nor
 # does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
-# operator tool turns on (DEV-client-server-own-repositories §4). The checks run in every scope.
+# operator tool turns on (DEV-client-server-own-repositories §4), nor `pkcs11` of hivevm-pki and
+# the `cryptoki` it brings, which only the Server and the operator tool turn on
+# (DEV-client-server-own-repositories §7). The checks run in every scope.
 #
 # hivevm-opamp-connect links no certificate code (DEV-communication-libraries-count-senders §10,
 # DEV-client-server-own-repositories §8): the normal dependency graph of hivevm-opamp-connect, read
@@ -355,6 +357,14 @@ if grep -qE '\[([^]]*,)?pack(,[^]]*)?\]' <<< "$client_archive"; then
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-archive' shows the path" >&2
   exit 1
 fi
+if grep -qE '\[([^]]*,)?pkcs11(,[^]]*)?\]' <<< "$client_pki" ||
+  grep -qE '^cryptoki ' <<< "$client_graph"; then
+  echo "the Client links a PKCS#11 module loader: the normal dependency graph of fleet-agent" \
+    "turns on 'pkcs11' of hivevm-pki or names cryptoki, which only the Server and the operator" \
+    "tool may (DEV-client-server-own-repositories §7);" \
+    "'cargo tree -p fleet-agent -e normal,features -i cryptoki' shows the path" >&2
+  exit 1
+fi
 # The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
 # 'client-proxy-system' of hyper-util it turns on, stay off
 # (CLT-proxy-tunnel-in-fleet-transport §8).
@@ -471,9 +481,9 @@ fi
 # on (SEC-post-quantum-hybrid §6).
 if in_scope hivevm-pki; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-pki --locked --no-default-features \
-    --features issue,pkcs12 --retries 0
+    --features issue,pkcs11,pkcs12 --retries 0
   env "${unnamed[@]}" cargo test -p hivevm-pki --locked --no-default-features \
-    --features issue,pkcs12 --doc
+    --features issue,pkcs11,pkcs12 --doc
 fi
 if in_scope hivevm-tls; then
   env "${unnamed[@]}" cargo nextest run -p hivevm-tls --locked --no-default-features --features client \
@@ -507,7 +517,7 @@ if in_scope hivevm-opamp-connect; then
   done
 fi
 if in_scope hivevm-pki; then
-  for feature in "" issue post-quantum issue,post-quantum pkcs12; do
+  for feature in "" issue post-quantum issue,post-quantum pkcs11 pkcs12; do
     cargo clippy -p hivevm-pki --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi

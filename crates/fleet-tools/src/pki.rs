@@ -2822,7 +2822,7 @@ mod tests {
         let turn = TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let context = fleet_core::pkcs11::context(std::path::Path::new(&module)).expect("module");
+        let context = hivevm_pki::pkcs11::context(std::path::Path::new(&module)).expect("module");
         let random = |n: usize| hex::encode(&nonce().expect("random")[..n]);
         let label = format!("fleetctl-{}", random(6));
         let (so_pin, user_pin) = (AuthPin::from(random(8).as_str()), random(8));
@@ -2839,8 +2839,7 @@ mod tests {
         context
             .init_token(free, &so_pin, &label)
             .expect("init token");
-        let slot =
-            fleet_core::pkcs11::slot_of(&context, &label, "--token-label").expect("the token");
+        let slot = hivevm_pki::pkcs11::slot_of(&context, &label).expect("the token");
         let session = context.open_rw_session(slot).expect("session");
         session.login(UserType::So, Some(&so_pin)).expect("SO");
         session

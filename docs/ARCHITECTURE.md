@@ -253,7 +253,13 @@ Fourteen crates in one workspace
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
   within a bound the caller names, with `p12-keystore`, and frames DER as a PEM block wiped on
-  drop. In every build, the
+  drop. Behind the feature `pkcs11`, which only the Server and the operator tool turn on, the
+  adapter `pkcs11` reaches a key on a PKCS#11 token with `cryptoki`: the module's one context per
+  process, the slot of a token by its label, the login, the curve P-256, a key's point and the DER
+  of a token's signature, each failure a `TokenError` whose message is one line and which each
+  program prefixes with the setting it read
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). In every
+  build, the
   adapter `ml_dsa` answers whether the build carries ML-DSA-65, reads an ML-DSA-65 public key and
   verifies with it, makes a signing key fresh or from its 32-byte seed, reads and builds an
   ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
@@ -367,12 +373,7 @@ Fourteen crates in one workspace
   `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
   operator tool each calls with the libraries' error types it knows, and what the Client and the
   operator tool say of an archive they cannot open (`archive`); the first
-  certificate of a CA file is read by `hivevm_tls::first_certificate` — and,
-  behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
-  on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
-  the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
-  token's signature
-  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  certificate of a CA file is read by `hivevm_tls::first_certificate`.
   It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the

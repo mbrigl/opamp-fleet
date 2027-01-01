@@ -9,7 +9,7 @@
 //!
 //! PKCS#11 initialises a module once per process, so every token opened on one module shares one
 //! context: instances that share a process, as the tests run them, share it too. The context, the
-//! slot lookup, the login, the curve and the signature's DER are `fleet_core::pkcs11`'s, which the
+//! slot lookup, the login, the curve and the signature's DER are `hivevm_pki::pkcs11`'s, which the
 //! operator program uses for the same token.
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -21,7 +21,7 @@ use cryptoki::object::{Attribute, AttributeType, ObjectClass, ObjectHandle};
 use cryptoki::session::Session;
 use cryptoki::slot::Slot;
 use cryptoki::types::AuthPin;
-use fleet_core::pkcs11::{der_signature, ec_point, log_in, slot_of, text, P256_PARAMS};
+use hivevm_pki::pkcs11::{der_signature, ec_point, log_in, slot_of, text, P256_PARAMS};
 
 use crate::domain::audit::{Audit, Entry, Permit};
 use crate::trust::sections::Pkcs11Config;
@@ -90,14 +90,15 @@ impl Token {
                  have the Server load code of its own with the token's session at hand"
             );
         }
-        let context = fleet_core::pkcs11::context(&config.module)
-            .map_err(|e| format!("[pkcs11] module {}: {}", config.module.display(), text(&e)))?;
+        let context = hivevm_pki::pkcs11::context(&config.module)
+            .map_err(|e| format!("[pkcs11] module {}: {e}", config.module.display()))?;
         let software = context
             .get_library_info()
             .map_err(|e| format!("[pkcs11] module {}: {}", config.module.display(), text(&e)))?
             .manufacturer_id()
             .contains(SOFTWARE_MANUFACTURER);
-        let slot = slot_of(&context, &config.token_label, "[pkcs11] token_label")?;
+        let slot = slot_of(&context, &config.token_label)
+            .map_err(|e| format!("[pkcs11] token_label {:?}: {e}", config.token_label))?;
         let login = context.open_ro_session(slot).map_err(|e| {
             format!(
                 "[pkcs11] token_label {:?}: cannot open a session: {}",
@@ -107,10 +108,9 @@ impl Token {
         })?;
         log_in(&login, &pin).map_err(|e| {
             format!(
-                "[pkcs11] pin_file {}: the token {:?} refuses the PIN: {}",
+                "[pkcs11] pin_file {}: the token {:?} refuses the PIN: {e}",
                 config.pin_file.display(),
                 config.token_label,
-                text(&e)
             )
         })?;
         Ok(Arc::new(Token {
@@ -210,11 +210,7 @@ impl Token {
                         )
                     })?;
                     log_in(&session, &self.pin).map_err(|e| {
-                        format!(
-                            "[pkcs11] token {:?} refuses the PIN: {}",
-                            self.label,
-                            text(&e)
-                        )
+                        format!("[pkcs11] token {:?} refuses the PIN: {e}", self.label)
                     })?;
                     pool.open += 1;
                     break session;
@@ -317,7 +313,7 @@ impl Token {
                 if params != P256_PARAMS {
                     return Err(missing("the key is not on the curve P-256"));
                 }
-                let point = ec_point(&point).map_err(|e| missing(&e))?;
+                let point = ec_point(&point).map_err(|e| missing(&e.to_string()))?;
                 Ok(TokenKey {
                     token: self.clone(),
                     label: label.to_string(),
@@ -350,7 +346,7 @@ impl Token {
                 ))?;
             session.sign(&Mechanism::Ecdsa, handle, digest)
         })?;
-        der_signature(&raw)
+        der_signature(&raw).map_err(|e| e.to_string())
     }
 }
 

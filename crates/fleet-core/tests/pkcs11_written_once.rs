@@ -1,8 +1,8 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
-//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, until step 2 of
-//! DEV-client-server-own-repositories §17 moves them to `hivevm_pki::pkcs11` (clause 4), and
-//! clause 5 has a measurement that finds one written twice move it under clause 3.
+//! The PKCS#11 primitives are written once, in `hivevm_pki::pkcs11`
+//! (DEV-client-server-own-repositories §4), and DEV-client-server-own-repositories §5 has a
+//! measurement that finds one written twice move it under DEV-client-server-own-repositories §3.
 //! The Server's token adapter, the operator program's, and the operator program's test token all
 //! use it, and none restates the curve, the error text, the module's context and its
 //! initialisation, the slot lookup, the user's login, the point or the signature's DER. The test
@@ -18,7 +18,7 @@ const USERS: &[&str] = &[
     "fleet-tools/src/pki.rs",
 ];
 
-/// What `fleet_core::pkcs11` defines or does and a user of a token must not write again.
+/// What `hivevm_pki::pkcs11` defines or does and a user of a token must not write again.
 const RESTATED: &[&str] = &[
     "P256_PARAMS: &[u8]",
     "fn text(",
@@ -55,13 +55,13 @@ fn every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none() {
     for user in USERS {
         let source = code(&fs::read_to_string(crates.join(user)).expect(user));
         assert!(
-            source.contains("fleet_core::pkcs11::"),
-            "{user} does not call fleet_core::pkcs11"
+            source.contains("hivevm_pki::pkcs11::"),
+            "{user} does not call hivevm_pki::pkcs11"
         );
         for restated in RESTATED {
             assert!(
                 !source.contains(restated),
-                "{user} restates {restated:?}, which fleet_core::pkcs11 holds"
+                "{user} restates {restated:?}, which hivevm_pki::pkcs11 holds"
             );
         }
     }

@@ -1205,7 +1205,6 @@ dependencies = [
 name = "fleet-core"
 version = "0.8.19"
 dependencies = [
- "cryptoki",
  "hex",
  "hivevm-pki",
  "hivevm-release",
@@ -1762,6 +1761,7 @@ name = "hivevm-pki"
 version = "0.8.19"
 dependencies = [
  "base64 0.23.1",
+ "cryptoki",
  "der 0.8.3",
  "hex",
  "ml-dsa",

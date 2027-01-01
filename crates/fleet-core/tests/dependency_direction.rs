@@ -102,6 +102,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
             // build; with `post-quantum`, `ml-dsa` (SEC-post-quantum-hybrid §4).
             ("ml_dsa", Adapter),
+            // A key on a PKCS#11 token, with `cryptoki`, only with `pkcs11`
+            // (SEC-admission-bootstrap-ca-optional).
+            ("pkcs11", Adapter),
             // A certificate and its key sealed in and opened from a PKCS#12 file, and DER framed as
             // PEM, with `p12-keystore`, only with `pkcs12`.
             ("pkcs12", Adapter),
@@ -282,9 +285,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("error", Adapter),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
-            // What the Server and the operator program do alike on a PKCS#11 token, with
-            // `cryptoki` (SEC-admission-bootstrap-ca-optional).
-            ("pkcs11", Adapter),
             ("version", Core),
         ],
     ),

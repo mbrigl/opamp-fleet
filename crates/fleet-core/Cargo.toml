@@ -29,13 +29,6 @@ hex.workspace = true
 # `time`, the date type rcgen speaks, which `ending::read` gives a certificate's end in — already
 # linked by both ends.
 time.workspace = true
-# What the Server and the operator program do alike on a PKCS#11 token
-# (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5), behind the `pkcs11`
-# feature: only those two turn it on, so the Client does not build it.
-cryptoki = { workspace = true, optional = true }
-
-[features]
-pkcs11 = ["dep:cryptoki"]
 
 [dev-dependencies]
 # The workspace a structural test writes to read it back.

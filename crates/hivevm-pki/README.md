@@ -25,12 +25,18 @@ Without features it reads and verifies:
   `post-quantum` the answer is "absent", reading a key or making one from its seed fails saying
   the build carries no ML-DSA-65, and nothing verifies.
 
-Three features add to it, and none is on by default:
+Four features add to it, and none is on by default:
 
 - `issue` — `hivevm_pki::issue`: a random positive serial of 16 bytes, a life that starts five
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
   certificate and a key the program read. A program that only reads certificates leaves it off
   and links no issuing code.
+- `pkcs11` — `hivevm_pki::pkcs11`: a PKCS#11 token through
+  [cryptoki](https://crates.io/crates/cryptoki): the module loaded and initialised once per
+  process, the slot of the one token carrying a label, the user logged in, the DER of the curve
+  P-256, a key's point read wrapped or bare, and the `r || s` a token signs written as DER. Each
+  failure is a `TokenError`, whose message is a line: a call of the module is named by its
+  function and return value.
 - `pkcs12` — `hivevm_pki::pkcs12`: a password-protected PKCS#12 file of one private key and its
   certificate, sealed with PBES2 (PBKDF2-HMAC-SHA-256, AES-256-CBC) and an HMAC-SHA-256 MAC at the
   iterations the caller names, and opened over bytes within the caller's bound; and `pem_block`,

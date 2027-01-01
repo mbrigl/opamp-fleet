@@ -513,6 +513,14 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
     ]);
 }
 
+/// What the Server and the operator tool do on a PKCS#11 token moved to `hivevm-pki`: `fleet-core`
+/// declares no module `pkcs11` and re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_pkcs11_token_is_gone_from_the_core() {
+    gone_from_the_core(&["pkcs11"]);
+}
+
 /// The token buckets moved to `hivevm-transport` and the password file to `hivevm-nofollow`:
 /// `fleet-core` declares no module `rate` or `password`, and re-exports neither.
 /// Verifies: DEV-client-server-own-repositories, DEV-communication-libraries-count-senders
@@ -530,7 +538,7 @@ fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
 }
 
 /// `fleet-core` holds what step 2 has still to take out, and no more: `audit_chain`, `ending`,
-/// `error`, `pkcs11`, `version` with `current` alone, and `archive`, the words
+/// `error`, `version` with `current` alone, and `archive`, the words
 /// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
 /// module, or a further public function, constant, static or module of `version`, fails here
 /// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
@@ -552,14 +560,7 @@ fn the_core_holds_what_step_two_takes_and_no_more() {
         .collect();
     assert_eq!(
         modules,
-        [
-            "archive",
-            "audit_chain",
-            "ending",
-            "error",
-            "pkcs11",
-            "version"
-        ]
+        ["archive", "audit_chain", "ending", "error", "version"]
     );
     let public: Vec<String> = parse("version.rs")
         .items
