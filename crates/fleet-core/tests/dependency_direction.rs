@@ -288,7 +288,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // A library's error with the causes it leaves to `source()`, as the programs print it,
             // which names `hivevm-pki`'s error types.
             ("error", Adapter),
-            ("version", Core),
         ],
     ),
     (
@@ -423,6 +422,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             ("bin::stub_agent", Root),
             ("bin::stub_crasher", Root),
             ("supervisor", Root),
@@ -524,6 +526,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         &[
             ("", Root),
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             // Every store the configuration can name, opened for `fleet_server::program`.
             ("shared", Root),
             // The lease of an instance, and what it takes up from the others.
@@ -569,6 +574,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // One command-line program and no library (OPS-operator-program-fleetctl): nothing here
             // is core, and a module added to the crate has to be given a role like anywhere else.
             ("main", Root),
+            // The version the program's build script baked in (OPS-each-program-stamps-its-version
+            // §5).
+            ("version", Core),
             ("fetch", Adapter),
             // A library's error with the causes it leaves to `source()`, as the program prints it.
             ("error", Adapter),
@@ -2797,28 +2805,22 @@ fn the_neutral_crates_name_nothing_of_this_project() {
     );
 }
 
-/// The version grammar and the platform names have left `fleet-core` for `hivevm-release`: its
-/// shipped `version` holds the baked version alone, it has no `platform`, and its root re-exports
-/// neither (DEV-client-server-own-repositories §10, §17).
-/// Verifies: DEV-client-server-own-repositories
+/// The version grammar and the platform names have left `fleet-core` for `hivevm-release`, and the
+/// baked version for each program: it has no `version` and no `platform`, no build script stamps
+/// it, and its root re-exports neither (DEV-client-server-own-repositories §10, §17;
+/// OPS-each-program-stamps-its-version §15).
+/// Verifies: DEV-client-server-own-repositories, OPS-each-program-stamps-its-version
 #[test]
-fn fleet_core_keeps_the_baked_version_alone() {
-    let src = crates_dir().join("fleet-core").join("src");
+fn fleet_core_keeps_no_version_and_no_build_script() {
+    let dir = crates_dir().join("fleet-core");
+    let src = dir.join("src");
+    for gone in ["platform.rs", "platform", "version.rs", "version"] {
+        assert!(!src.join(gone).exists(), "fleet-core still has {gone}");
+    }
     assert!(
-        !src.join("platform.rs").exists() && !src.join("platform").exists(),
-        "fleet-core still has a platform module"
+        !dir.join("build.rs").exists(),
+        "fleet-core still has a build script"
     );
-    let version = source::shipped(&fs::read_to_string(src.join("version.rs")).unwrap())
-        .expect("the source parses");
-    let items: Vec<String> = version
-        .items
-        .iter()
-        .map(|item| match item {
-            syn::Item::Fn(function) => format!("fn {}", function.sig.ident),
-            other => other.to_token_stream().to_string(),
-        })
-        .collect();
-    assert_eq!(items, ["fn current"], "fleet_core::version holds more");
     let root = fs::read_to_string(src.join("lib.rs")).unwrap();
     assert!(
         !root.contains("hivevm_release") && !root.contains("mod platform"),

@@ -321,7 +321,12 @@ Fourteen crates in one workspace
   its feature `build`, which only a build script's table turns on, the stamp (`build::stamp`) reads
   the repository through git2 and names the build by its tag, its commit and an override, so no
   program links git2
-  ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)).
+  ([OPS-each-program-stamps-its-version §4](adr/OPS-each-program-stamps-its-version.md)). Each
+  program's build script calls it, the Client's, the Server's, the highly available Server's and
+  the operator tool's alike, and each program reads what it baked in through one function of its
+  own, `version::current` or, for `server`, `version` in its `main`; the Server's library bakes
+  none and takes the value in its `Program`
+  ([OPS-each-program-stamps-its-version §5](adr/OPS-each-program-stamps-its-version.md)).
 - **`fleet-protocol`** — the contract of this project beside OpAMP, what two of the Client, a
   Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
   ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
@@ -373,7 +378,7 @@ Fourteen crates in one workspace
   proof, a proof's statement, the revocation list's path, a signing file's format, a signature
   statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  version this build reports (`version`), the hash and the genesis of the Server's and the Client's
+  hash and the genesis of the Server's and the Client's
   audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
   verify commands call (`audit_chain`), a library's error printed with the causes it leaves to

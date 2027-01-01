@@ -16,6 +16,7 @@ mod package;
 mod pki;
 mod signing;
 mod token;
+mod version;
 
 use std::process::ExitCode;
 
@@ -27,7 +28,7 @@ use clap::{Parser, Subcommand};
     about = "The OpAMP Fleet operator tool: package artifacts and the fleet's certificates",
     // The git-derived version baked in at build time (OPS-each-program-stamps-its-version) — never
     // clap's default, which would report the static crate version.
-    version = fleet_core::version::current()
+    version = crate::version::current()
 )]
 struct Cli {
     #[command(subcommand)]
@@ -149,7 +150,7 @@ mod tests {
             .err()
             .expect("--version ends parsing");
         assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
-        assert!(err.to_string().contains(fleet_core::version::current()));
+        assert!(err.to_string().contains(crate::version::current()));
     }
 
     /// `keygen --ml-dsa` writes the seed to its own default file, and both forms of `sign` take

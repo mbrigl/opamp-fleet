@@ -30,6 +30,12 @@ default = []
 # (SEC-post-quantum-hybrid §13, SEC-post-quantum-hybrid §32).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
+[build-dependencies]
+# The version stamped from the repository's tags, by the one function every program's build script
+# calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is linked into
+# no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
+
 [dependencies]
 clap.workspace = true
 # The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint: the

@@ -885,7 +885,7 @@ CREATE INDEX agents_derived_missing ON agents (instance_uid) WHERE derived_from 
 /// development build understands the schema of the release it is heading for.
 #[must_use]
 pub fn server_version() -> &'static str {
-    let current = fleet_core::version::current();
+    let current = crate::version::current();
     hivevm_release::version::parse(current).map_or(current, |version| version.base)
 }
 

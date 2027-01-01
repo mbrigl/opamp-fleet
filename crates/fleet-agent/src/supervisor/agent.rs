@@ -1335,7 +1335,7 @@ mod tests {
         let this = make_agent(&dir.path().join("self"));
         assert_eq!(
             version_of(&this).as_deref(),
-            Some(fleet_core::version::current())
+            Some(crate::version::current())
         );
 
         // A Supervisor-backed Agent reports no version until its Managed Process states one.
@@ -2027,7 +2027,7 @@ mod tests {
             .expect("the package this Client consents to is named from the first report");
         assert_eq!(
             Some(reported.agent_has_version.as_str()),
-            hivevm_release::version::identity(fleet_core::version::current()),
+            hivevm_release::version::identity(crate::version::current()),
             "a version this Client does not run must not be reported as installed"
         );
         assert!(
@@ -2063,7 +2063,7 @@ mod tests {
                 name: "opamp-client".to_string(),
                 // What the Server was told to offer: the release, without the build metadata this
                 // binary carries (OPS-each-program-stamps-its-version).
-                version: hivevm_release::version::parse(fleet_core::version::current())
+                version: hivevm_release::version::parse(crate::version::current())
                     .expect("this build's version parses")
                     .identity()
                     .to_string(),
@@ -2088,8 +2088,8 @@ mod tests {
         assert!(dir.path().join("installed-package.json").exists());
 
         // Offered the version it runs, this Client is in sync and downloads nothing.
-        let running = hivevm_release::version::identity(fleet_core::version::current())
-            .expect("this version");
+        let running =
+            hivevm_release::version::identity(crate::version::current()).expect("this version");
         let handled = agent.handle(&ServerToAgent {
             packages_available: Some(package_offer("opamp-client", running, b"pkg-hash")),
             ..Default::default()
@@ -2114,7 +2114,7 @@ mod tests {
         storage
             .store_package(&InstalledPackage {
                 name: "opamp-client".to_string(),
-                version: hivevm_release::version::identity(fleet_core::version::current())
+                version: hivevm_release::version::identity(crate::version::current())
                     .expect("this version")
                     .to_string(),
                 hash_hex: hex::encode(b"pkg-hash"),

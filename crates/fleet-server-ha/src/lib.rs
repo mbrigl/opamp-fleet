@@ -10,6 +10,7 @@
 pub mod instance;
 pub mod shared;
 pub mod stores;
+pub mod version;
 
 #[cfg(test)]
 mod fleet_tests;

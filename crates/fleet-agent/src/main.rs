@@ -111,7 +111,7 @@ fn main() {
             println!(
                 "{}{}",
                 update::SELF_CHECK_TOKEN,
-                fleet_core::version::current()
+                fleet_agent::version::current()
             );
             Ok(())
         }

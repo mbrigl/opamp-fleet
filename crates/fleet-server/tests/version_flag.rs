@@ -20,8 +20,8 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
     let printed = String::from_utf8(out.stdout).expect("utf-8 output");
     assert_eq!(
         printed.trim(),
-        format!("server {}", fleet_core::version::current()),
-        "the flag must read the one helper every surface reads, not a second source"
+        format!("server {}", env!("OPAMP_PRODUCT_RELEASE")),
+        "the flag must print the program's stamp, not a second source"
     );
 }
 
@@ -32,7 +32,7 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
 /// Verifies: OPS-each-program-stamps-its-version
 #[test]
 fn the_baked_version_says_more_than_the_manifest_does() {
-    let baked = fleet_core::version::current();
+    let baked = env!("OPAMP_PRODUCT_RELEASE");
     let parsed = hivevm_release::version::parse(baked)
         .unwrap_or_else(|| panic!("{baked:?} is not a version"));
     assert_eq!(

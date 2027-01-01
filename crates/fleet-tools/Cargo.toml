@@ -24,6 +24,12 @@ path = "src/main.rs"
 # §47).
 post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 
+[build-dependencies]
+# The version stamped from the repository's tags, by the one function every program's build script
+# calls (OPS-each-program-stamps-its-version §4). A build dependency only, so `git2` is linked into
+# no artifact.
+hivevm-release = { workspace = true, features = ["build"] }
+
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup, and every HTTPS client the tool builds

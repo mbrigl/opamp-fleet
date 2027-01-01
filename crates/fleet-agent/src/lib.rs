@@ -29,6 +29,7 @@ pub mod shutdown;
 pub mod supervisor;
 #[cfg(test)]
 mod test_support;
+pub mod version;
 // The recording proxy the tests of every crate share (CLT-proxy-tunnel-in-fleet-transport).
 #[cfg(test)]
 #[path = "../../hivevm-transport/src/client/connect_proxy.rs"]

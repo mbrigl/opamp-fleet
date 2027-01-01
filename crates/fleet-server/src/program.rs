@@ -16,6 +16,9 @@ use crate::fleet::AppState;
 pub struct Program {
     /// The name the usage and `--version` print.
     pub name: &'static str,
+    /// The version `--version` prints: the one the program's own build script baked in, since this
+    /// library bakes none (OPS-each-program-stamps-its-version §5).
+    pub version: &'static str,
     /// The clock that counts a suspend of the host, where the host has one that reads.
     pub since_boot: fn() -> Option<crate::clock::Elapsed>,
     /// Switches the echo of a terminal on standard input off, until what it answers is dropped.
@@ -541,9 +544,9 @@ fn parse_args(program: &Program) -> Option<PathBuf> {
             },
             "--version" => {
                 // The baked version, not `CARGO_PKG_VERSION` (OPS-each-program-stamps-its-version):
-                // the number in the file is the release this build is *heading for*, and only
-                // `fleet_core::version::current` knows whether this is it.
-                println!("{} {}", program.name, fleet_core::version::current());
+                // the number in the file is the release this build is *heading for*, and only the
+                // program's stamp knows whether this is it.
+                println!("{} {}", program.name, program.version);
                 std::process::exit(0);
             }
             name => match program.commands.iter().find(|command| command.name == name) {

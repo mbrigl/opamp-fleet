@@ -14,6 +14,6 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
     let printed = String::from_utf8(out.stdout).expect("utf-8 output");
     assert_eq!(
         printed.trim(),
-        format!("server-ha {}", fleet_core::version::current())
+        format!("server-ha {}", fleet_server_ha::version::current())
     );
 }

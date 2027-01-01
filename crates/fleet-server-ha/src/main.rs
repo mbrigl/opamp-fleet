@@ -14,6 +14,7 @@ fn main() {
     os::cap_malloc_arenas();
     run(&Program {
         name: "server-ha",
+        version: fleet_server_ha::version::current(),
         since_boot: os::since_boot,
         echo_off: os::echo_off,
         open: shared::open,

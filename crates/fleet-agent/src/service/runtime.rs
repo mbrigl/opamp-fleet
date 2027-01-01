@@ -257,7 +257,7 @@ fn announce(config: &ClientConfig, config_path: &std::path::Path) {
         );
     }
     tracing::info!(
-        version = fleet_core::version::current(),
+        version = crate::version::current(),
         config = %config_path.display(),
         state_dir = %config.state_dir.display(),
         endpoint = %config.endpoint,
@@ -571,7 +571,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // ends before it reports anything.
     if let Some(note) = take_up_last_panic(
         &config.state_dir,
-        fleet_core::version::current(),
+        crate::version::current(),
         crate::observability::telemetry::count_panic,
     ) {
         engine.report_last_panic(note);
@@ -1349,7 +1349,7 @@ mod tests {
     #[test]
     fn a_found_panic_is_on_the_audit_record() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let version = fleet_core::version::current();
+        let version = crate::version::current();
         recorded_panic(version).write(dir.path()).expect("record");
 
         take_up_last_panic(dir.path(), version, || {});
@@ -1369,7 +1369,7 @@ mod tests {
     #[test]
     fn a_recorded_panic_is_counted_once() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let version = fleet_core::version::current();
+        let version = crate::version::current();
         recorded_panic(version).write(dir.path()).expect("record");
         let mut counted = 0;
         take_up_last_panic(dir.path(), version, || counted += 1);
@@ -1397,7 +1397,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let state = dir.path().join("state");
         std::fs::create_dir_all(&state).expect("state");
-        let version = fleet_core::version::current();
+        let version = crate::version::current();
         recorded_panic(version).write(&state).expect("record");
         let client_agent = || {
             supervisor::agent::AgentState::new(

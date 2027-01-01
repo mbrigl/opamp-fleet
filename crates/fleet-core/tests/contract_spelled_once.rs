@@ -545,20 +545,17 @@ fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
 }
 
-/// `fleet-core` holds what step 2 has still to take out, and no more: `audit_chain`, `error`,
-/// `version` with `current` alone, and `archive`, the words
-/// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
-/// module, or a further public function, constant, static or module of `version`, fails here
-/// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
-/// not see.
+/// `fleet-core` holds what step 2 has still to take out, and no more: `audit_chain`, `error`, and
+/// `archive`, the words the Client and the operator tool share, which the human kept here on
+/// 2026-12-31. A further module fails here (DEV-client-server-own-repositories §4 and §12).
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_core_holds_what_step_two_takes_and_no_more() {
     let src = crates_dir().join("fleet-core").join("src");
-    let parse = |file: &str| -> syn::File {
-        syn::parse_str(&std::fs::read_to_string(src.join(file)).expect(file)).expect(file)
-    };
-    let modules: Vec<String> = parse("lib.rs")
+    let lib: syn::File =
+        syn::parse_str(&std::fs::read_to_string(src.join("lib.rs")).expect("lib.rs"))
+            .expect("lib.rs");
+    let modules: Vec<String> = lib
         .items
         .iter()
         .filter_map(|item| match item {
@@ -566,27 +563,7 @@ fn the_core_holds_what_step_two_takes_and_no_more() {
             _ => None,
         })
         .collect();
-    assert_eq!(modules, ["archive", "audit_chain", "error", "version"]);
-    let public: Vec<String> = parse("version.rs")
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Fn(f) if matches!(f.vis, syn::Visibility::Public(_)) => {
-                Some(f.sig.ident.to_string())
-            }
-            syn::Item::Const(c) if matches!(c.vis, syn::Visibility::Public(_)) => {
-                Some(c.ident.to_string())
-            }
-            syn::Item::Static(s) if matches!(s.vis, syn::Visibility::Public(_)) => {
-                Some(s.ident.to_string())
-            }
-            syn::Item::Mod(m) if matches!(m.vis, syn::Visibility::Public(_)) => {
-                Some(m.ident.to_string())
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(public, ["current"]);
+    assert_eq!(modules, ["archive", "audit_chain", "error"]);
 }
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:
