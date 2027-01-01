@@ -4,7 +4,7 @@
 # release.
 # comments/width, off until named, holds the convention "A comment wraps at 100 columns" of
 # docs/CONVENTIONS.md. 0.13.0 is the first nuc that reads not_gates.
-minimum = "0.16.13"
+minimum = "0.16.14"
 rules = [
   "boundary/core",
   "budget/list",
