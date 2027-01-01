@@ -50,12 +50,13 @@ Open, from the revision of 2027-01-01 that closes `fleet-core-goes`:
   `scripts/report-changelog.sh`, is superseded by DEV-libraries-packaged-before-published (#407),
   which took up the backlog entry on the libraries that open a file too.
 - A check to drop, the proposal of this revision
-  ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the eight `*_gone_from_the_core`
-  tests and `the_core_holds_what_step_two_takes_and_no_more` in
-  `crates/fleet-protocol/tests/contract_spelled_once.rs`, and
-  `fleet_core_keeps_no_version_and_no_build_script` in `dependency_direction.rs`, decide nothing
-  that `no_manifest_and_no_source_names_the_shared_crate` does not. No ADR names them. Evidence:
-  review of #401, round 1, a lesser finding left to the maintainer.
+  ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the tests of
+  `crates/fleet-protocol/tests/contract_spelled_once.rs` and `dependency_direction.rs` that hold
+  the shared crate gone decide nothing that `no_manifest_and_no_source_names_the_shared_crate`
+  does not. Evidence: review of #401, round 1, a lesser finding left to the maintainer. The
+  maintainer dropped the five no ADR names on 2027-01-01. The five whose names end in
+  `_are_gone_from_the_core` stay: the *Enforcement* of DEV-libraries-packaged-before-published
+  names them for step 2, so a successor drops them, such as the record of step 4 or 5.
 - A test: `unique_pipe` in `crates/fleet-agent/src/supervisor/channel/windows.rs` names a pipe by
   the process id and the clock's nanoseconds. Two tests of one test binary that call it at once
   can get one name, and the second `bind` is then refused, as a first pipe instance must be.

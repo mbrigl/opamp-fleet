@@ -2800,16 +2800,6 @@ fn the_neutral_crates_name_nothing_of_this_project() {
     );
 }
 
-/// The version grammar and the platform names have left the shared crate for `hivevm-release`,
-/// and the baked version for each program; the crate is gone, and with it its build script
-/// (DEV-libraries-packaged-before-published §10, §17; OPS-each-program-stamps-its-version §15).
-/// Verifies: DEV-libraries-packaged-before-published, OPS-each-program-stamps-its-version
-#[test]
-fn fleet_core_keeps_no_version_and_no_build_script() {
-    let dir = crates_dir().join("fleet-core");
-    assert!(!dir.exists(), "crates/fleet-core is still there");
-}
-
 /// The neutrality check finds this project's URI in a literal, its name in a doc comment, and a
 /// path into a workspace crate, and passes a crate the caller may name, the protocol's own name and
 /// test code.
