@@ -108,11 +108,12 @@ and [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) desc
 Clause 1 says who runs the first publish, clause 9 names the four libraries that open a file in
 one list, and clause 17 records steps 1 and 2 as done and cuts step 3 in two. Clause 10 keeps its
 map as the record of where the items of `fleet-core` went.
-[DEV-client-server-own-repositories](DEV-client-server-own-repositories.md) restated the clauses 1
-to 11 of [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md), with `fleet-core` gone and the
-new crates in. Two judgements turned then. The rule of an ending certificate became generic and
-went to `hivevm-pki`, while what `pki status` prints and exits with stayed this project's. The
-version grammar and the platform table became generic too and went to `hivevm-release`.
+[DEV-client-server-own-repositories](DEV-client-server-own-repositories.md) restated the cut of the
+workspace by concern that [DEV-crates-cut-by-concern](DEV-crates-cut-by-concern.md) decided, with
+`fleet-core` gone and the new crates in. Two judgements turned then. The rule of an ending
+certificate became generic and went to `hivevm-pki`, while what `pki status` prints and exits with
+stayed this project's. The version grammar and the platform table became generic too and went to
+`hivevm-release`.
 
 ## Decision
 
