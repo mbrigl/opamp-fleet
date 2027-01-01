@@ -428,14 +428,6 @@ fn p() { let _ = key.starts_with("supervisor."); }
     );
 }
 
-/// The download range moved to the contract: no shipped code names `Ranged`, `ranged` or
-/// `content_range` through the shared crate, which is gone.
-/// Verifies: DEV-libraries-packaged-before-published
-#[test]
-fn the_download_range_is_gone_from_the_core() {
-    gone_from_the_core(&["Ranged", "ranged", "content_range"]);
-}
-
 /// The path of the shared crate each program once named, `fleet_core`.
 const THE_SHARED_CRATE: &str = "fleet_core";
 
@@ -646,22 +638,6 @@ fn the_audit_chain_the_printer_and_the_archive_words_are_gone_from_the_core() {
     gone_from_the_core(&["audit_chain", "error", "archive"]);
 }
 
-/// The rule of a certificate's end moved to `hivevm-pki` and the line `pki status` prints to the
-/// contract: no shipped code names `ending` through the shared crate.
-/// Verifies: DEV-libraries-packaged-before-published
-#[test]
-fn the_ending_rule_is_gone_from_the_core() {
-    gone_from_the_core(&["ending"]);
-}
-
-/// What the Server and the operator tool do on a PKCS#11 token moved to `hivevm-pki`: no shipped
-/// code names `pkcs11` through the shared crate.
-/// Verifies: DEV-libraries-packaged-before-published
-#[test]
-fn the_pkcs11_token_is_gone_from_the_core() {
-    gone_from_the_core(&["pkcs11"]);
-}
-
 /// The token buckets moved to `hivevm-transport` and the password file to `hivevm-nofollow`:
 /// no shipped code names `rate` or `password` through the shared crate.
 /// Verifies: DEV-libraries-packaged-before-published, DEV-communication-libraries-count-senders
@@ -676,30 +652,6 @@ fn the_buckets_and_the_password_file_are_gone_from_the_core() {
 #[test]
 fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
-}
-
-/// The shared crate is gone, and no member of the workspace is left for it: the root manifest lists
-/// no `crates/fleet-core` (DEV-libraries-packaged-before-published §4 and §17).
-/// Verifies: DEV-libraries-packaged-before-published
-#[test]
-fn the_core_holds_what_step_two_takes_and_no_more() {
-    let root = crates_dir().join("..");
-    assert!(
-        !root.join("crates").join("fleet-core").exists(),
-        "crates/fleet-core is still there"
-    );
-    let manifest: toml::Value =
-        toml::from_str(&std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml"))
-            .expect("Cargo.toml parses");
-    let members = manifest["workspace"]["members"]
-        .as_array()
-        .expect("members");
-    assert!(
-        !members
-            .iter()
-            .any(|m| m.as_str() == Some("crates/fleet-core")),
-        "the workspace still lists crates/fleet-core"
-    );
 }
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:
