@@ -548,7 +548,8 @@ pub fn entry_roles(config_dir: &std::path::Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The password the file at `path` holds, as [`fleet_core::password::read_password_file`] reads
+/// The password the file at `path` holds, as [`hivevm_nofollow::password::read_password_file`]
+/// reads
 /// it: the file is the administrator's path, read through no link with `roots` as the service's
 /// account's (CLT-service-accounts-sysusers-network §11). `flag` names the option for the error.
 ///
@@ -559,7 +560,7 @@ pub fn read_password_file(
     flag: &str,
     roots: &[&Path],
 ) -> Result<zeroize::Zeroizing<String>, String> {
-    fleet_core::password::read_password_file(path, flag, |path, limit| {
+    hivevm_nofollow::password::read_password_file(path, flag, |path, limit| {
         hivevm_nofollow::read_privileged(
             path,
             roots,
@@ -568,6 +569,7 @@ pub fn read_password_file(
             limit,
         )
     })
+    .map_err(|e| crate::error::with_causes(&e))
 }
 
 /// Creates `dir` and its missing parents owner-only, and on Unix narrows `dir` to `0700` where it

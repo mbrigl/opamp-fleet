@@ -33,15 +33,12 @@ time.workspace = true
 # (SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5), behind the `pkcs11`
 # feature: only those two turn it on, so the Client does not build it.
 cryptoki = { workspace = true, optional = true }
-# A password read from a file and a bootstrap identity's key are held in buffers wiped on drop
-# (SEC-client-secrets-kept-close).
-zeroize.workspace = true
 
 [features]
 pkcs11 = ["dep:cryptoki"]
 
 [dev-dependencies]
-# The password file a test reads.
+# The workspace a structural test writes to read it back.
 tempfile = "3"
 # The baked version's test reads it with the version grammar
 # (DEV-client-server-own-repositories §4).

@@ -1,9 +1,13 @@
-//! The token buckets a sender's messages are counted in, on the Server and on a Gateway alike
-//! (SEC-tls13-transports-bounded §41 and §47, CLT-modes-and-gateway-bounds).
+//! The token buckets a sender's messages are counted in, so that every end that serves counts a
+//! sender alike.
 //!
 //! A bucket holds `burst` tokens and gains `rate` of them a second, continuously, and a new one
 //! starts full. A table of them is bounded, and a full one forgets the bucket used least recently,
-//! which can only grant tokens, never withhold them.
+//! which can only grant tokens, never withhold them. The caller hands in the time, so nothing here
+//! reads a clock.
+
+// SEC-tls13-transports-bounded §41 and §47, CLT-modes-and-gateway-bounds,
+// DEV-communication-libraries-count-senders §11.
 
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;

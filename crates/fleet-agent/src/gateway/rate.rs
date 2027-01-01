@@ -15,8 +15,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use fleet_core::rate::{peer_key, Table};
 use hivevm_opamp::proto::ServerToAgent;
+use hivevm_transport::rate::{peer_key, Table};
 use tracing::warn;
 
 use crate::config::GatewayRateLimitConfig;

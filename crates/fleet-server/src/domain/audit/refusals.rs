@@ -131,7 +131,7 @@ pub fn refusal_key(entry: &Entry) -> RefusalKey {
         match entry.fields.get("peer") {
             Some(Field::Text(peer)) => Some(peer.parse::<std::net::IpAddr>().map_or_else(
                 |_| peer.clone(),
-                |ip| fleet_core::rate::peer_key(ip).to_string(),
+                |ip| hivevm_transport::rate::peer_key(ip).to_string(),
             )),
             _ => None,
         },

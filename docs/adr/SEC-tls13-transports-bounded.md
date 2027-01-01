@@ -1919,7 +1919,8 @@ The rate limit (clauses 41 to 48):
   - `a_bucket_starts_full_and_refills_at_the_configured_rate` (clause 41);
   - `a_full_table_evicts_the_bucket_used_least_recently` and `both_tables_are_bounded`
     (clause 47).
-- `crates/fleet-core/src/rate.rs`, the buckets and tables the Server and the Gateway share, each
+- `crates/hivevm-transport/src/rate.rs`, the buckets and tables the Server and the Gateway share,
+  each
   also verifying `CLT-modes-and-gateway-bounds`:
   `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst` (clause 41),
   `a_full_table_forgets_the_bucket_used_least_recently` and

@@ -184,7 +184,7 @@ impl Admission {
             return true;
         };
         let key = (
-            crate::trust::throttle::peer_key(peer),
+            hivevm_transport::rate::peer_key(peer),
             serial.map(str::to_string),
         );
         self.admitted
@@ -210,7 +210,7 @@ impl Admission {
         }
         admitted.insert(
             (
-                crate::trust::throttle::peer_key(peer),
+                hivevm_transport::rate::peer_key(peer),
                 serial.map(str::to_string),
             ),
             Instant::now(),

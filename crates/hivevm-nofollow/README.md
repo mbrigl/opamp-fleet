@@ -15,6 +15,10 @@ lands wherever the link points. It names no product and reads no configuration f
   component at a time against the directories the other account owns.
 - `create_private_dir` — a directory and its missing parents, each created so that only its owner
   may enter, and an existing one narrowed only where the caller asks (`Existing`).
+- `password` — the password a password file holds: its first line without its line ending or a
+  leading UTF-8 byte order mark, read within 4 KiB through the reader the caller hands in, into a
+  buffer wiped when it is dropped. A file it cannot take is a `PasswordError`, naming the option
+  that named the file.
 - `at` — on Unix, the `*at` system calls (`openat`, `mkdirat`, `renameat`, `unlinkat`, `fstatat`)
   wrapped once, for a caller that walks by directory handle itself.
 

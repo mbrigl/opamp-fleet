@@ -20,6 +20,7 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_tls::PemError>()
         || error.is::<hivevm_transport::server::listen::ServerTlsError>()
         || error.is::<hivevm_nofollow::PrivateDirError>()
+        || error.is::<hivevm_nofollow::password::PasswordError>()
         || error.is::<OpenError>()
         || error.is::<IdentityOpenError>()
         || error

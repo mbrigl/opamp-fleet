@@ -1,47 +1,70 @@
-//! The password a password file holds, read the way the Client's own setup reads one; the operator
-//! tool reads the operator's password files with it too. The program hands in how the file is
-//! read, so this module opens no file itself: the Client and the tool read it through no link
-//! (CLT-service-accounts-sysusers-network §11).
+//! The password a password file holds: its first line, read within a bound through the reader the
+//! program hands in, into a buffer wiped when it is dropped. The program hands in how the file is
+//! read, so it reads the file through no link at the directories it names.
 
-use std::path::Path;
+// CLT-service-accounts-sysusers-network §11, SEC-enrolment-bootstrap-or-token §29,
+// SEC-client-secrets-kept-close, DEV-client-server-own-repositories §10 and §11.
 
-/// The most bytes a password file may hold: a file of more is refused
-/// (CLT-service-accounts-sysusers-network §11).
+use std::path::{Path, PathBuf};
+
+/// The most bytes a password file may hold: a file of more is refused.
 pub const MAX_FILE_BYTES: u64 = 4096;
 
+/// Why a password file gives no password. Each names the option that named the file, as `flag`.
+#[derive(Debug, thiserror::Error)]
+pub enum PasswordError {
+    /// The reader could not read the file; its error is the source.
+    #[error("{flag}")]
+    Read {
+        flag: String,
+        #[source]
+        source: crate::Error,
+    },
+    /// The file holds more than [`MAX_FILE_BYTES`].
+    #[error("{flag} {}: larger than {MAX_FILE_BYTES} bytes", path.display())]
+    TooLarge { flag: String, path: PathBuf },
+    /// The file is not UTF-8 text.
+    #[error("{flag} {}: not UTF-8 text", path.display())]
+    NotUtf8 { flag: String, path: PathBuf },
+    /// The file's first line is empty.
+    #[error("{flag} {}: its first line is empty", path.display())]
+    Empty { flag: String, path: PathBuf },
+}
+
 /// The password a password file holds: its first line, without its `\n` or `\r\n` and without a
-/// leading UTF-8 byte order mark (SEC-enrolment-bootstrap-or-token §29).
+/// leading UTF-8 byte order mark.
 /// The file is read once, by `read`, with [`MAX_FILE_BYTES`] as its bound, and left as it is; a
-/// file of more is refused here too. `flag` is the option that named it, such as the Client's
-/// `--bootstrap-password-file`, for the error. The password is held in a buffer wiped when it is
-/// dropped (SEC-client-secrets-kept-close).
+/// file of more is refused here too. `flag` is the option that named it, for the error. The
+/// password is held in a buffer wiped when it is dropped.
 ///
 /// # Errors
 /// Returns an error naming the flag when `read` fails, the file is too large, or its first line
 /// is empty or not UTF-8.
-pub fn read_password_file<E: std::fmt::Display>(
+pub fn read_password_file(
     path: &Path,
     flag: &str,
-    read: impl FnOnce(&Path, u64) -> Result<zeroize::Zeroizing<Vec<u8>>, E>,
-) -> Result<zeroize::Zeroizing<String>, String> {
-    let bytes = read(path, MAX_FILE_BYTES).map_err(|e| format!("{flag}: {e}"))?;
+    read: impl FnOnce(&Path, u64) -> Result<zeroize::Zeroizing<Vec<u8>>, crate::Error>,
+) -> Result<zeroize::Zeroizing<String>, PasswordError> {
+    let bytes = read(path, MAX_FILE_BYTES).map_err(|source| PasswordError::Read {
+        flag: flag.to_string(),
+        source,
+    })?;
+    let named = || (flag.to_string(), path.to_path_buf());
     if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(format!(
-            "{flag} {}: larger than {MAX_FILE_BYTES} bytes",
-            path.display()
-        ));
+        let (flag, path) = named();
+        return Err(PasswordError::TooLarge { flag, path });
     }
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| format!("{flag} {}: not UTF-8 text", path.display()))?;
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        let (flag, path) = named();
+        return Err(PasswordError::NotUtf8 { flag, path });
+    };
     // A byte order mark an editor wrote is no part of the password.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').next().unwrap_or_default();
     let line = line.strip_suffix('\r').unwrap_or(line);
     if line.is_empty() {
-        return Err(format!(
-            "{flag} {}: its first line is empty",
-            path.display()
-        ));
+        let (flag, path) = named();
+        return Err(PasswordError::Empty { flag, path });
     }
     Ok(zeroize::Zeroizing::new(line.to_string()))
 }
@@ -51,13 +74,13 @@ mod tests {
     use super::*;
 
     /// The file at `path`, read whole, as a test reads it.
-    fn read(path: &Path, _limit: u64) -> std::io::Result<zeroize::Zeroizing<Vec<u8>>> {
-        std::fs::read(path).map(zeroize::Zeroizing::new)
+    fn read(path: &Path, limit: u64) -> Result<zeroize::Zeroizing<Vec<u8>>, crate::Error> {
+        crate::read(path, limit)
     }
 
     /// [`read_password_file`] with the test's reader.
     fn read_password(path: &Path, flag: &str) -> Result<zeroize::Zeroizing<String>, String> {
-        read_password_file(path, flag, read)
+        read_password_file(path, flag, read).map_err(|e| e.to_string())
     }
 
     /// The password is the file's first line without its line ending; an empty first line, a

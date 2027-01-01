@@ -20,6 +20,7 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_tls::PemError>()
         || error.is::<hivevm_tls::client::ClientTlsError>()
         || error.is::<hivevm_nofollow::PrivateDirError>()
+        || error.is::<hivevm_nofollow::password::PasswordError>()
         || error.is::<hivevm_archive::ArchiveError>()
         || error.is::<hivevm_archive::pack::PackError>()
         || error.is::<hivevm_transport::response::ReadError>()

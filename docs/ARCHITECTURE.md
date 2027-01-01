@@ -133,7 +133,10 @@ Fourteen crates in one workspace
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
   `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
   `https://` anywhere and `ws://` and `http://` only to those literals, and a host name is never
-  loopback. A build without a feature is this rule and has no dependency. The Server's
+  loopback. In every build too it holds `rate`, the token buckets the Server and a Gateway count a
+  sender in, on the standard library alone and with the time handed in
+  ([DEV-communication-libraries-count-senders §11](adr/DEV-communication-libraries-count-senders.md)).
+  A build without a feature is these two and has no dependency. The Server's
   configuration, the Client's configuration and every endpoint offered to it, the crate's own
   listener and the connection description of `hivevm-opamp-connect` all check through it. Behind
   `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's two
@@ -278,7 +281,10 @@ Fourteen crates in one workspace
   by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
   rename, the reads of an administrator's file (`read_privileged` with `Named`), and
   `create_private_dir`, the one creation of an owner-only directory, which narrows an existing one
-  only where the caller asks (`Existing`). The Server's file store, the Client's storage and the
+  only where the caller asks (`Existing`), and the first line of a password file, read through a
+  reader the caller hands in, whose refusal is its `PasswordError` (`password`), which the Client
+  and the operator tool read their password files with. The Server's file store, the Client's
+  storage and the
   operator tool create their private directories through it. The Unix `*at` system calls are
   wrapped once in `hivevm_nofollow::at`, which the Client's work by directory handle calls too.
   The calls only the Client makes stay in its `platform::storage::handle`, and a test decides that
@@ -354,15 +360,13 @@ Fourteen crates in one workspace
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version this build reports (`version`), when a certificate counts as ending, with its end read
   and put in the line `pki status` prints by the adapter `ending::read`, for both programs and the
-  running Server, the token buckets the Server and a
-  Gateway count a sender in (`rate`), the hash and the genesis of the Server's and the Client's
+  running Server, the hash and the genesis of the Server's and the Client's
   audit chains, the read once more of a record that breaks while
   a running program writes it, and the check of the entry that closes a torn end, which both
   verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
   `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
-  operator tool each calls with the libraries' error types it knows, the reading of a password
-  file by a reader the program hands in (`password`) and what both say of an archive they cannot
-  open (`archive`) — the last two shared by the Client and the operator tool alone; the first
+  operator tool each calls with the libraries' error types it knows, and what the Client and the
+  operator tool say of an archive they cannot open (`archive`); the first
   certificate of a CA file is read by `hivevm_tls::first_certificate` — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
@@ -409,8 +413,7 @@ Fourteen crates in one workspace
   depends on neither end: what it shares with the Client — the packers and the unpackers it reads
   each `.7z` back with, and the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`) —
   it takes from `hivevm-archive` with `pack`, the PKCS#12 reader (`identity::pkcs12::open`) from
-  `fleet-protocol`, the reading of a password file (`password::read_password_file`) from
-  `fleet-core`, and the
+  `fleet-protocol`, and the reading of a password file (`password::read_password_file`), the
   reads of an administrator's file (`read_privileged` with `Named`) and its private directories
   from `hivevm-nofollow`.
 
@@ -669,7 +672,8 @@ role nowhere and the test does not exempt it.
   ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md),
   [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)). `agent_rate` holds the
   token buckets that bound how often an admitted host, an Agent behind a marked Gateway, and the
-  Gateway as a whole are heard, in the bounded tables of `fleet_core::rate`; `agent_cases` takes a
+  Gateway as a whole are heard, in the bounded tables of `hivevm_transport::rate`; `agent_cases`
+  takes a
   token for each message before anything else is done with it and for each download in its guard
   ([SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through; `audit_log`
@@ -903,7 +907,8 @@ role nowhere and the test does not exempt it.
   Gateway tells an enrolling peer from a member and relays its one plain-HTTP enrolment request
   without a binding ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)).
   `gateway::rate` holds a token bucket per downstream host, or per enrolling peer's address, in a
-  table of `fleet_core::rate`; the downstream endpoint and the download route take a token before
+  table of `hivevm_transport::rate`; the downstream endpoint and the download route take a token
+  before
   they do anything else ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)). The
   downstream listener holds at most `[gateway] max_connections`. Past the cap it answers through
   `hivevm_transport::server::listen` and counts the refusal. `registry` hands a Server message to a

@@ -27,6 +27,7 @@ fn leaves_cause(error: &(dyn Error + 'static)) -> bool {
         || error.is::<hivevm_transport::client::https::HttpsError>()
         || error.is::<hivevm_transport::response::ReadError>()
         || error.is::<hivevm_nofollow::PrivateDirError>()
+        || error.is::<hivevm_nofollow::password::PasswordError>()
         || error.is::<hivevm_archive::ArchiveError>()
         || error.is::<ConnectionError>()
         || error.is::<OpenError>()

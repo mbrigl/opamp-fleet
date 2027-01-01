@@ -1298,15 +1298,20 @@ fn p12_password(
     file: &Path,
 ) -> Result<Zeroizing<String>, String> {
     if let Some(path) = password_file {
-        return fleet_core::password::read_password_file(path, "--password-file", |path, limit| {
-            hivevm_nofollow::read_privileged(
-                path,
-                &[],
-                None,
-                hivevm_nofollow::Named::ByAdministrator,
-                limit,
-            )
-        });
+        return hivevm_nofollow::password::read_password_file(
+            path,
+            "--password-file",
+            |path, limit| {
+                hivevm_nofollow::read_privileged(
+                    path,
+                    &[],
+                    None,
+                    hivevm_nofollow::Named::ByAdministrator,
+                    limit,
+                )
+            },
+        )
+        .map_err(|e| crate::error::with_causes(&e));
     }
     if !terminal {
         return Err(

@@ -138,6 +138,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "hivevm-transport",
         &[
             ("", Root),
+            // The token buckets a sender is counted in, on the standard library alone
+            // (DEV-communication-libraries-count-senders §11).
+            ("rate", Core),
             // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
             // one, with `tokio` and `tungstenite`, behind `client`
             // (DEV-communication-libraries-count-senders §11).
@@ -186,6 +189,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The file operations that follow no link, with `libc` on Unix and the standard
             // library's Windows extensions (CLT-service-accounts-sysusers-network).
             ("", Adapter),
+            // The first line of a password file, read by a reader the program hands in, which
+            // fails with the crate's `Error`.
+            ("password", Adapter),
         ],
     ),
     (
@@ -279,9 +285,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // What the Server and the operator program do alike on a PKCS#11 token, with
             // `cryptoki` (SEC-admission-bootstrap-ca-optional).
             ("pkcs11", Adapter),
-            // The first line of a password file, read by a reader the program hands in.
-            ("password", Core),
-            ("rate", Core),
             ("version", Core),
         ],
     ),

@@ -1220,7 +1220,6 @@ dependencies = [
  "time",
  "toml",
  "x509-parser",
- "zeroize",
 ]
 
 [[package]]

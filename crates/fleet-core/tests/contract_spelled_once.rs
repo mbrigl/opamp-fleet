@@ -445,11 +445,7 @@ fn the_download_range_is_gone_from_the_core() {
     for (_, code) in source::production_files(&crates_dir().join("fleet-core").join("src")) {
         idents(code.to_token_stream(), &mut found);
     }
-    assert!(
-        found.len() > 1000,
-        "the core is read: {} names",
-        found.len()
-    );
+    assert!(found.len() > 500, "the core is read: {} names", found.len());
     let moved: Vec<_> = found
         .iter()
         .filter(|name| {
@@ -517,6 +513,14 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
     ]);
 }
 
+/// The token buckets moved to `hivevm-transport` and the password file to `hivevm-nofollow`:
+/// `fleet-core` declares no module `rate` or `password`, and re-exports neither.
+/// Verifies: DEV-client-server-own-repositories, DEV-communication-libraries-count-senders
+#[test]
+fn the_buckets_and_the_password_file_are_gone_from_the_core() {
+    gone_from_the_core(&["rate", "password"]);
+}
+
 /// The bootstrap file, the bootstrap identity and the names moved to the contract: `fleet-core`
 /// declares no module `pkcs12`, `identity` or `naming`, and re-exports none.
 /// Verifies: DEV-client-server-own-repositories
@@ -525,8 +529,8 @@ fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
 }
 
-/// After step 1, `fleet-core` holds what step 2 takes out, and no more: `audit_chain`, `ending`,
-/// `error`, `password`, `pkcs11`, `rate`, `version` with `current` alone, and `archive`, the words
+/// `fleet-core` holds what step 2 has still to take out, and no more: `audit_chain`, `ending`,
+/// `error`, `pkcs11`, `version` with `current` alone, and `archive`, the words
 /// the Client and the operator tool share, which the human kept here on 2026-12-31. A further
 /// module, or a further public function, constant, static or module of `version`, fails here
 /// (DEV-client-server-own-repositories §4 and §12). A public type or `use` of `version` it does
@@ -553,9 +557,7 @@ fn the_core_holds_what_step_two_takes_and_no_more() {
             "audit_chain",
             "ending",
             "error",
-            "password",
             "pkcs11",
-            "rate",
             "version"
         ]
     );
