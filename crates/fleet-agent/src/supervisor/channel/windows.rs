@@ -729,9 +729,7 @@ mod tests {
     }
 
     /// A pipe name no other call of this test run returns: the process id, and a count of the
-    /// calls in this process. The Client's tests run in threads of one process, and the clock
-    /// ticks in steps of 100 ns, so two tests that read it at once got one name, and the second
-    /// `bind` was refused as a first instance must be.
+    /// calls in this process, since the Client's tests run in threads of one process.
     fn unique_pipe() -> PathBuf {
         static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         PathBuf::from(format!(
