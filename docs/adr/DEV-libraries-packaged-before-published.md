@@ -528,6 +528,7 @@ optional contract crate `fleet-protocol` alone.
            packaged against that library's package of the same run.
          - The check builds each library from its package, outside the checkout.
          - The check fails on a library that does not package or does not build from its package.
+         - CI runs the check, and the local gate does not: it needs the registry's index.
        - **3b, the first `cargo publish`.** The maintainer runs it for each library by hand, from a
          local checkout.
          - The maintainer runs it only at a commit at which the probe passed.
@@ -580,7 +581,7 @@ optional contract crate `fleet-protocol` alone.
   feature: no ADR.
 - Whether `fleet-server-ha-core` and `fleet-server-ha` later become one crate: no ADR.
 - The order of the items within a step: no ADR.
-- Where the check of part 3a of clause 17 lives, and whether the local gate runs it too: no ADR.
+- Where the check of part 3a of clause 17 lives: no ADR.
 
 ## Alternatives considered
 
