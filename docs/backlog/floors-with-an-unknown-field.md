@@ -1,17 +1,18 @@
-# Two records say what a Client does with floors it cannot read, and the code does something else
+# A record says what a Client does with floors it cannot read, and the code does something else
 
-**Kind:** defect in two accepted ADRs, for the next record that supersedes or restates them.
+**Kind:** defect in an accepted ADR, for the next record that supersedes or restates it.
 
-**Observed.** The *Context* of
-[DEV-client-server-own-repositories](../adr/DEV-client-server-own-repositories.md) and the
-*Alternatives* of [SEC-post-quantum-hybrid](../adr/SEC-post-quantum-hybrid.md) say that a Client
-which meets an unknown field in the served floors refuses every package offer. It does not.
+**Observed.** The *Alternatives* of [SEC-post-quantum-hybrid](../adr/SEC-post-quantum-hybrid.md)
+say that a Client which meets an unknown field in the served floors refuses every package offer.
+It did not, before step 1 of the split moved the served floors to `fleet_protocol::floors`:
 
-- `FloorFile::update` in `crates/fleet-agent/src/packages/floors.rs` logs a warning and decides the
-  offers by the floors it holds, as
+- `FloorFile::update` in `crates/fleet-agent/src/packages/floors.rs` logged a warning and decided
+  the offers by the floors it held, as
   [PKG-versions-high-water-mark-floor §17](../adr/PKG-versions-high-water-mark-floor.md) asks for a
-  failed fetch.
-- Only a kept file that cannot be read refuses every offer.
+  failed fetch. Only a kept file that could not be read refused every offer.
+- Since step 1, `fleet_protocol::floors` ignores an unknown field of the served floors, so a
+  Client of that release or later reads the floors it knows.
 
-So a raised floor silently fails to reach such a Client. The decisions of both records stand, since
-this is a reason for them too.
+So a raised floor silently failed to reach a Client from before step 1. The decision of the
+record stands, since this is a reason for it too; its *Alternatives* name a behaviour no Client
+had.
