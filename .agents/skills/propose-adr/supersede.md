@@ -41,8 +41,9 @@ moves the citations to the successor:
    line `<old>§n <successor>§m` of its own.
 2. **The move.** Check the map with `nuc remap --check <map>`, then apply it without
    `--check`. Rewrite by hand what it lists as left. `nuc remap` drops an old identifier
-   from a marker that already names the successor. It reads no file under `docs/adr/`, and an
-   accepted ADR keeps its citations
+   from a marker that already names the successor. Under `docs/adr/`, it moves an ADR identifier
+   only where it is a `NUC-` one, in an accepted project ADR or its row of the index. So an
+   accepted ADR keeps its citations of the old ADR
    ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
    In every other file, but a pinned one or one with a NUL byte, it moves each old identifier
    that stands as a word, as `--check` prints. Two kinds of move are undone by hand after the

@@ -45,7 +45,7 @@ the setup removes the form from a derived project; a finding names the template 
 
 Clause 5 made the open findings an input of the template's own design revision. It binds only the
 template's own repository. Template release v0.19.0 removed it, and its number stays unused. It
-lives on in `OPS-template-findings-are-read` of hivevm/nuc-tools, which governs the template. A
+lives on in `OPS-template-findings-get-answered` of hivevm/nuc-tools, which governs the template. A
 project still sends its findings to `hivevm/nuc`.
 
 ## Decision
