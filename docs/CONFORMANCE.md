@@ -361,7 +361,7 @@ resolving one by inventing semantics of this project's own.
 The base control loop is implemented on both ends and on both transports
 ([API-protocol-held-by-two-oracles](adr/API-protocol-held-by-two-oracles.md),
 [SEC-tls13-transports-bounded](adr/SEC-tls13-transports-bounded.md),
-[DEV-shared-communication-libraries](adr/DEV-shared-communication-libraries.md)):
+[DEV-communication-libraries-count-senders](adr/DEV-communication-libraries-count-senders.md)):
 status reporting, remote configuration gated
 by the config hash, effective-configuration
 and health reporting, identity handling (UUID v7, reassignment, server-generated identity), state

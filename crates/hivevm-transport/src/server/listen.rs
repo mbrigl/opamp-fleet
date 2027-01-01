@@ -13,7 +13,7 @@
 //! package download is as large as its artifact; a request timeout would break exactly those and
 //! leave the slow peer untouched.
 
-// DEV-shared-communication-libraries.
+// DEV-communication-libraries-count-senders.
 
 use std::future::Future;
 use std::io;
@@ -81,7 +81,7 @@ pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 /// It is `axum_server`'s handle plus what that one cannot reach: the WebSocket sessions, which
 /// outlive the HTTP connection they were upgraded from and so are not counted by its drain. A
 /// shutdown tells them at once, and the same deadline bounds them.
-// DEV-shared-communication-libraries §5; SEC-tls13-transports-bounded §23.
+// DEV-communication-libraries-count-senders §5; SEC-tls13-transports-bounded §23.
 #[derive(Clone, Debug)]
 pub struct Handle {
     server: axum_server::Handle<SocketAddr>,

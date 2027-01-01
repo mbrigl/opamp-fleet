@@ -15,7 +15,7 @@
 //! `v0.21.0`, which [`BASELINE`] states.
 
 // API-protocol-held-by-two-oracles, DEV-client-server-own-repositories;
-// DEV-shared-communication-libraries §12.
+// DEV-communication-libraries-count-senders §12.
 
 #![forbid(unsafe_code)]
 

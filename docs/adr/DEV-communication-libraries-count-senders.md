@@ -1,6 +1,6 @@
 # DEV-communication-libraries-count-senders: Both ends communicate through shared libraries: the OpAMP protocol without input or output in `hivevm-opamp`, its drivers in `hivevm-opamp-connect`, the listener, the connect and the token buckets a sender is counted in in `hivevm-transport`, and the TLS in `hivevm-tls`
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-31
 - **Deciders:** Markus Brigl
 - **Supersedes:** [DEV-shared-communication-libraries](DEV-shared-communication-libraries.md)

@@ -17,17 +17,17 @@ categories = ["network-programming", "encoding"]
 include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
 # No feature and no input or output: the wire layer and the protocol logic of both sides, on
-# prost, uuid and flate2 alone (DEV-shared-communication-libraries §1,
-# DEV-shared-communication-libraries §12). The drivers, which connect and serve, are
+# prost, uuid and flate2 alone (DEV-communication-libraries-count-senders §1,
+# DEV-communication-libraries-count-senders §12). The drivers, which connect and serve, are
 # `hivevm-opamp-connect`'s.
 [dependencies]
 prost.workspace = true
 uuid.workspace = true
-# DEV-shared-communication-libraries: the endpoint's gzip MUST, written once for both ends.
+# DEV-communication-libraries-count-senders: the endpoint's gzip MUST, written once for both ends.
 flate2.workspace = true
 
 # docs.rs builds the crate with all features, of which it has none
-# (DEV-shared-communication-libraries §2).
+# (DEV-communication-libraries-count-senders §2).
 [package.metadata.docs.rs]
 all-features = true
 

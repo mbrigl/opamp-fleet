@@ -33,17 +33,17 @@ post-quantum = ["hivevm-pki/post-quantum", "hivevm-tls/post-quantum"]
 [dependencies]
 clap.workspace = true
 # The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint: the
-# protocol, and its drivers of both sides (DEV-shared-communication-libraries §12).
+# protocol, and its drivers of both sides (DEV-communication-libraries-count-senders §12).
 hivevm-opamp.workspace = true
 hivevm-opamp-connect = { workspace = true, features = ["client", "server"] }
 # The TLS of every connection and every HTTPS client of the Client and the Gateway
-# (DEV-shared-communication-libraries §10).
+# (DEV-communication-libraries-count-senders §10).
 hivevm-tls = { workspace = true, features = ["client"] }
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and
 # every offered endpoint are checked, the listener the Gateway's downstream endpoint and the
 # Supervisor Endpoint serve on, the backoff of the restarts and the downloads, the reading of a
 # `Retry-After`, and the bounds of the Gateway's silent upstream connections
-# (DEV-shared-communication-libraries §5, DEV-shared-communication-libraries §11).
+# (DEV-communication-libraries-count-senders §5, DEV-communication-libraries-count-senders §11).
 hivevm-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
@@ -106,7 +106,8 @@ async-trait.workspace = true
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway-bounds) is
 # `hivevm_opamp_connect::server`'s, an axum router; its WebSocket upgrade is
-# `hivevm-opamp-connect`'s own (DEV-shared-communication-libraries). The HTTP engine under it —
+# `hivevm-opamp-connect`'s own (DEV-communication-libraries-count-senders). The HTTP engine under it
+# —
 # hyper, tower, http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-client-secrets-kept-close: the Client's keys, the password and bytes of a

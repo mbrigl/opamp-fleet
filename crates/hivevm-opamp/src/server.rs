@@ -3,6 +3,6 @@
 //! program keeps. The endpoint that serves both transports around a handler is
 //! `hivevm_opamp_connect::server`.
 
-// DEV-shared-communication-libraries §1, DEV-shared-communication-libraries §12.
+// DEV-communication-libraries-count-senders §1, DEV-communication-libraries-count-senders §12.
 
 pub mod protocol;

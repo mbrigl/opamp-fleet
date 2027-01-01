@@ -1014,7 +1014,8 @@ a test dependency updated. **What to do:** nothing.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)). The
+  ([DEV-communication-libraries-count-senders](docs/adr/DEV-communication-libraries-count-senders.md)).
+  The
   key the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer.
   The Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed,
   as the other secrets already were. Nothing is configured.
@@ -3734,7 +3735,8 @@ a test dependency updated. **What to do:** nothing.
 - **The Gateway's downstream endpoint and the Supervisor Endpoint bound connection setup** as the
   Server's two planes do: a peer has 30 seconds to send its request headers, and on a TLS Gateway
   10 seconds to complete the handshake
-  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)). A
+  ([DEV-communication-libraries-count-senders](docs/adr/DEV-communication-libraries-count-senders.md)).
+  A
   plaintext Gateway now drains for at most 35 seconds on shutdown, as a TLS one already did.
   **What to do:** nothing.
 
@@ -5147,7 +5149,7 @@ a test dependency updated. **What to do:** nothing.
   running to completion first.
 
   Both endpoints now read one implementation of the rule
-  ([DEV-shared-communication-libraries](docs/adr/DEV-shared-communication-libraries.md)).
+  ([DEV-communication-libraries-count-senders](docs/adr/DEV-communication-libraries-count-senders.md)).
   Nothing to change on any host — an affected Agent works through a Gateway as soon as it runs this
   version.
 

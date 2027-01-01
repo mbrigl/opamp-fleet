@@ -268,7 +268,7 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
 /// it is `reqwest`, which it names itself, and `thiserror`, which derives the error of the read
 /// (DEV-client-server-own-repositories §11): no WebSocket and no server stack, neither `axum` nor
 /// `tokio-tungstenite` (DEV-client-server-own-repositories §6,
-/// DEV-shared-communication-libraries §11).
+/// DEV-communication-libraries-count-senders §11).
 /// Read from the tool's own resolved graph, as `cargo build -p fleet-tools` resolves it, on the
 /// host's platform.
 /// Verifies: DEV-client-server-own-repositories

@@ -77,8 +77,9 @@ Fourteen crates in one workspace
 ([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
-  ([DEV-shared-communication-libraries §1](adr/DEV-shared-communication-libraries.md),
-  [DEV-shared-communication-libraries §12](adr/DEV-shared-communication-libraries.md)). It has
+  ([DEV-communication-libraries-count-senders §1](adr/DEV-communication-libraries-count-senders.md),
+  [DEV-communication-libraries-count-senders §12](adr/DEV-communication-libraries-count-senders.md)).
+  It has
   no feature and depends on `prost`, `uuid` and `flate2` alone: the generated types (`proto`), the
   framing of a WebSocket message behind its varint header (`frame`), and the endpoint's body rules.
   `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use. `client::protocol`
@@ -93,7 +94,7 @@ Fourteen crates in one workspace
   Server, the Gateway and the Supervisor Endpoint call it. The crate reads no clock, sets no
   timer, opens no socket and names neither `tokio` nor `tracing`.
 - **`hivevm-opamp-connect`** — the drivers of the protocol, publishable on its own
-  ([DEV-shared-communication-libraries §12](adr/DEV-shared-communication-libraries.md)).
+  ([DEV-communication-libraries-count-senders §12](adr/DEV-communication-libraries-count-senders.md)).
   Behind `client`, the two transports — `client::http`, one POST per exchange, and `client::ws`, one
   connection for every Agent of the session — and `client::connection`, which builds a connection
   and its headers from a `Connection` the application fills in, with its TLS and its HTTP client
@@ -127,7 +128,8 @@ Fourteen crates in one workspace
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
   `hivevm-tls` ([DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md),
-  [DEV-shared-communication-libraries §11](adr/DEV-shared-communication-libraries.md)). In
+  [DEV-communication-libraries-count-senders §11](adr/DEV-communication-libraries-count-senders.md)).
+  In
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
   `127.0.0.1` and `::1` alone: `hivevm_transport::loopback::check_url` accepts `wss://` and
   `https://` anywhere and `ws://` and `http://` only to those literals, and a host name is never
@@ -136,7 +138,8 @@ Fourteen crates in one workspace
   listener and the connection description of `hivevm-opamp-connect` all check through it. Behind
   `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's two
   planes, the Gateway's downstream endpoint and the Supervisor Endpoint
-  ([DEV-shared-communication-libraries §5](adr/DEV-shared-communication-libraries.md)), with
+  ([DEV-communication-libraries-count-senders §5](adr/DEV-communication-libraries-count-senders.md)),
+  with
   its TLS from `hivevm-tls` and its bounds — among them a cap on the connections it holds and the
   new ones it takes a second, a deadline on the TLS handshake, one timeout on the time to a
   connection's first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and
@@ -203,7 +206,7 @@ Fourteen crates in one workspace
 - **`hivevm-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
-  ([DEV-shared-communication-libraries §10](adr/DEV-shared-communication-libraries.md),
+  ([DEV-communication-libraries-count-senders §10](adr/DEV-communication-libraries-count-senders.md),
   [DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md)). Its root
   reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
@@ -881,7 +884,8 @@ role nowhere and the test does not exempt it.
   (`gateway::pool`) and its downstream listener, and the Supervisor Endpoint
   (`supervisor::endpoint`) use the same `hivevm-opamp`, `hivevm-opamp-connect`, `hivevm-transport`
   and `hivevm-tls` building blocks
-  ([DEV-shared-communication-libraries](adr/DEV-shared-communication-libraries.md)). The
+  ([DEV-communication-libraries-count-senders](adr/DEV-communication-libraries-count-senders.md)).
+  The
   Gateway's `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway-bounds](adr/CLT-modes-and-gateway-bounds.md)), and its `floors` fetches
   both floors routes and hands the hosts behind it, on each, what it last fetched from that route,
