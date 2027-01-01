@@ -2,7 +2,7 @@
 //!
 //! What only the contract's crate may spell: a part of the contract stands once, in
 //! `fleet-protocol`, and every other crate names it from there
-//! (DEV-client-server-own-repositories §12). The table [`SPELLED_BY_THE_CONTRACT`] holds each
+//! (DEV-libraries-packaged-before-published §12). The table [`SPELLED_BY_THE_CONTRACT`] holds each
 //! spelling, and each step that moves a part of the contract adds its rows.
 //!
 //! What it decides: the shipped code of a crate, as `lib.rs` and `main.rs` reach it, without its
@@ -28,7 +28,8 @@
 //!
 //! What it passes as no part: a name that begins with a spelling of the table and is no key, which
 //! [`NOT_KEYS`] holds, as the Client's configuration file `supervisor.toml`; and the one second
-//! statement of a part in Rust that DEV-client-server-own-repositories §12 allows, the Client's own
+//! statement of a part in Rust that DEV-libraries-packaged-before-published §12 allows, the
+//! Client's own
 //! prefix `supervisor.`, which [`SECOND_STATEMENTS`] holds by its file and which the Client's test
 //! `the_client_states_its_agent_type_and_prefix_as_the_contract_does` holds to the contract's.
 
@@ -125,7 +126,8 @@ const SHOWS_THE_FORM: &[(&str, &str)] = &[
     ),
 ];
 
-/// The second statements DEV-client-server-own-repositories §12 allows in Rust, by the file under
+/// The second statements DEV-libraries-packaged-before-published §12 allows in Rust, by the file
+/// under
 /// `crates/` and the literal: the Client states the prefix `supervisor.` itself, which its test
 /// `the_client_states_its_agent_type_and_prefix_as_the_contract_does` holds to the contract's.
 const SECOND_STATEMENTS: &[(&str, &str)] =
@@ -256,9 +258,9 @@ fn spelled(tokens: TokenStream) -> Vec<Spelled> {
 }
 
 /// No crate but `fleet-protocol` spells a part of the contract in its shipped code: each names it
-/// from there (DEV-client-server-own-repositories §12).
+/// from there (DEV-libraries-packaged-before-published §12).
 /// A text of [`SHOWS_THE_FORM`] and a statement of [`SECOND_STATEMENTS`] are passed.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn only_the_contract_spells_its_parts() {
     let crates = crates_dir();
@@ -297,7 +299,7 @@ fn only_the_contract_spells_its_parts() {
 
 /// The contract's crate spells each part of the table, so a row stands for a spelling that is
 /// there to be moved.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_contract_spells_each_part_of_the_table() {
     let mut spelled_there = Vec::new();
@@ -319,7 +321,7 @@ fn the_contract_spells_each_part_of_the_table() {
 
 /// Each name of [`NOT_KEYS`] stands in the shipped code of a crate but the contract's, so the list
 /// passes nothing that is gone.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn each_name_that_is_no_key_is_still_there() {
     let crates = crates_dir();
@@ -353,7 +355,7 @@ fn each_name_that_is_no_key_is_still_there() {
 
 /// Each text of [`SHOWS_THE_FORM`] and each statement of [`SECOND_STATEMENTS`] stands in the
 /// shipped code of its file and spells a part, so the lists pass nothing that is gone.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn each_text_that_shows_the_form_is_still_there() {
     let crates = crates_dir();
@@ -428,7 +430,7 @@ fn p() { let _ = key.starts_with("supervisor."); }
 
 /// The download range moved to the contract: no shipped code names `Ranged`, `ranged` or
 /// `content_range` through the shared crate, which is gone.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_download_range_is_gone_from_the_core() {
     gone_from_the_core(&["Ranged", "ranged", "content_range"]);
@@ -573,8 +575,9 @@ fn names_of_the_shared_crate(root: &Path) -> Vec<String> {
 }
 
 /// No manifest of the workspace, the fuzz workspace's among them, and no Rust file under `crates/`
-/// or `fuzz/` names the shared crate: step 2 deleted it (DEV-client-server-own-repositories §17).
-/// Verifies: DEV-client-server-own-repositories
+/// or `fuzz/` names the shared crate: step 2 deleted it
+/// (DEV-libraries-packaged-before-published §17).
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn no_manifest_and_no_source_names_the_shared_crate() {
     let root = crates_dir().join("..");
@@ -622,7 +625,7 @@ fn a_crate_that_names_the_shared_crate_again_is_found() {
 
 /// The proofs, the host and the revocation list moved to the contract: no shipped code names
 /// `host`, `csr`, `renewal`, `bootstrap_proof` or `revocation_list` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
     gone_from_the_core(&[
@@ -637,7 +640,7 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
 /// The audit chain's link went to the Client and to the Server, the error printer and the archive's
 /// words to each program: no shipped code names `audit_chain`, `error` or `archive`
 /// through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_audit_chain_the_printer_and_the_archive_words_are_gone_from_the_core() {
     gone_from_the_core(&["audit_chain", "error", "archive"]);
@@ -645,7 +648,7 @@ fn the_audit_chain_the_printer_and_the_archive_words_are_gone_from_the_core() {
 
 /// The rule of a certificate's end moved to `hivevm-pki` and the line `pki status` prints to the
 /// contract: no shipped code names `ending` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_ending_rule_is_gone_from_the_core() {
     gone_from_the_core(&["ending"]);
@@ -653,7 +656,7 @@ fn the_ending_rule_is_gone_from_the_core() {
 
 /// What the Server and the operator tool do on a PKCS#11 token moved to `hivevm-pki`: no shipped
 /// code names `pkcs11` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_pkcs11_token_is_gone_from_the_core() {
     gone_from_the_core(&["pkcs11"]);
@@ -661,7 +664,7 @@ fn the_pkcs11_token_is_gone_from_the_core() {
 
 /// The token buckets moved to `hivevm-transport` and the password file to `hivevm-nofollow`:
 /// no shipped code names `rate` or `password` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories, DEV-communication-libraries-count-senders
+/// Verifies: DEV-libraries-packaged-before-published, DEV-communication-libraries-count-senders
 #[test]
 fn the_buckets_and_the_password_file_are_gone_from_the_core() {
     gone_from_the_core(&["rate", "password"]);
@@ -669,15 +672,15 @@ fn the_buckets_and_the_password_file_are_gone_from_the_core() {
 
 /// The bootstrap file, the bootstrap identity and the names moved to the contract: no shipped
 /// code names `pkcs12`, `identity` or `naming` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
 }
 
 /// The shared crate is gone, and no member of the workspace is left for it: the root manifest lists
-/// no `crates/fleet-core` (DEV-client-server-own-repositories §4 and §17).
-/// Verifies: DEV-client-server-own-repositories
+/// no `crates/fleet-core` (DEV-libraries-packaged-before-published §4 and §17).
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_core_holds_what_step_two_takes_and_no_more() {
     let root = crates_dir().join("..");
@@ -701,7 +704,7 @@ fn the_core_holds_what_step_two_takes_and_no_more() {
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:
 /// no shipped code names `package` or `attributes` through the shared crate.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_statements_and_the_attributes_are_gone_from_the_core() {
     gone_from_the_core(&["package", "attributes"]);

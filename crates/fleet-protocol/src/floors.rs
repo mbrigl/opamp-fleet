@@ -8,7 +8,7 @@
 
 // PKG-versions-high-water-mark-floor §15 and §16, SEC-post-quantum-hybrid §24 and §27; the
 // served body is no file an end keeps, so the Client's kept floors stay a type of its own
-// (DEV-client-server-own-repositories §15).
+// (DEV-libraries-packaged-before-published §15).
 
 use std::collections::BTreeMap;
 
@@ -109,7 +109,7 @@ mod tests {
 
     /// The example of [`PATH`] reads as its floors, and those floors write the example byte for
     /// byte.
-    /// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-versions-high-water-mark-floor
     #[test]
     fn the_floors_read_and_write_their_example() {
         assert_eq!(read(FLOORS).expect("the example reads"), floors());
@@ -118,7 +118,7 @@ mod tests {
 
     /// The example of [`PATH_ML_DSA`] reads as its floors, and those floors write the example byte
     /// for byte.
-    /// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-post-quantum-hybrid
     #[test]
     fn the_floor_pairs_read_and_write_their_example() {
         let pairs: FloorPairs = [(
@@ -136,7 +136,7 @@ mod tests {
 
     /// The floors of a later release, with a field this one does not know, read as the floors
     /// they name, on both paths.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_field_of_a_later_release_is_ignored() {
         assert_eq!(read(LATER).expect("the later floors read"), floors());
@@ -145,7 +145,7 @@ mod tests {
     }
 
     /// A floor with a field missing, or of another type, is no body of floors.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_field_missing_or_of_another_type_is_refused() {
         for body in [

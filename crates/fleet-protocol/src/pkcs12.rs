@@ -35,7 +35,7 @@ pub const ITERATIONS: u32 = 600_000;
 /// The friendly name and local key id the key and its certificate share inside the file.
 pub const ALIAS: &str = "bootstrap";
 
-/// Why a password is not one the Server takes (DEV-client-server-own-repositories §11).
+/// Why a password is not one the Server takes (DEV-libraries-packaged-before-published §11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PasswordError {
     /// Fewer than [`MIN_PASSWORD_CHARS`] or more than [`MAX_PASSWORD_CHARS`] characters.

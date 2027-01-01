@@ -2134,8 +2134,8 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
 
 /// The Packages tab states the formats of the signing file and their fields as `fleet-protocol`
 /// does, so the page writes and reads the file `opamp-fleetctl` signs; a format or a field on
-/// either side alone breaks here (DEV-client-server-own-repositories §12).
-/// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+/// either side alone breaks here (DEV-libraries-packaged-before-published §12).
+/// Verifies: DEV-libraries-packaged-before-published, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_ui_states_the_signing_file_as_the_contract_does() {
     use fleet_protocol::signing_file::{ENTRY_FIELDS, FIELDS, FORMAT_V1, FORMAT_V2};
@@ -2164,8 +2164,8 @@ async fn the_ui_states_the_signing_file_as_the_contract_does() {
 /// The page the Server serves holds the Client's own Agent type and the attribute, with its value,
 /// by which an Agent asks for both package signatures, as `fleet-protocol` states them; the page as
 /// it is embedded states none of them, so the Server's answer is where the UI takes them from
-/// (DEV-client-server-own-repositories §12).
-/// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+/// (DEV-libraries-packaged-before-published §12).
+/// Verifies: DEV-libraries-packaged-before-published, SEC-post-quantum-hybrid
 #[tokio::test]
 async fn the_ui_takes_the_agent_type_and_the_signature_attribute_from_the_server() {
     let server = spawn().await;

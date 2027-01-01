@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 
 use hivevm_pki::pkcs12::pem_block;
 
-/// Why a bootstrap file does not open as an identity (DEV-client-server-own-repositories §11).
+/// Why a bootstrap file does not open as an identity (DEV-libraries-packaged-before-published §11).
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
     /// The MAC does not verify under the password: the password is wrong, or the file was changed.
@@ -57,7 +57,7 @@ mod tests {
     use super::*;
 
     /// The fixed bootstrap file opens under its password to the example's certificate and to the
-    /// key that certificate names (DEV-client-server-own-repositories §16).
+    /// key that certificate names (DEV-libraries-packaged-before-published §16).
     /// Verifies: SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_fixed_bootstrap_file_opens_to_the_examples_certificate_and_its_key() {

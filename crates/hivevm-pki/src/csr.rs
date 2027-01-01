@@ -6,7 +6,7 @@
 //! different blocks out of one input, and a proof read through one would then cover a key the
 //! other hands on to be signed.
 
-// DEV-client-server-own-repositories §7.
+// DEV-libraries-packaged-before-published §7.
 
 use crate::error::REQUEST_LABEL as LABEL;
 use crate::Error;

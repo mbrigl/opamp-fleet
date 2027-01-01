@@ -4,7 +4,7 @@
 //!
 //! Built only with the feature `ending`.
 
-// OPS-operator-program-fleetctl §21, DEV-client-server-own-repositories §4.
+// OPS-operator-program-fleetctl §21, DEV-libraries-packaged-before-published §4.
 
 use time::OffsetDateTime;
 use x509_parser::prelude::{FromDer as _, X509Certificate};

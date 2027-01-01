@@ -1902,7 +1902,7 @@ mod tests {
     /// An offline CA whose key file is missing or holds no key, or whose certificate cannot serve
     /// as a CA, is refused naming its file: the tool reads the key itself and hands it to
     /// `hivevm-pki`, whose errors name no file.
-    /// Verifies: OPS-operator-program-fleetctl, DEV-client-server-own-repositories
+    /// Verifies: OPS-operator-program-fleetctl, DEV-libraries-packaged-before-published
     #[test]
     fn an_offline_ca_is_refused_naming_its_file() {
         let dir = tempfile::tempdir().expect("tempdir");

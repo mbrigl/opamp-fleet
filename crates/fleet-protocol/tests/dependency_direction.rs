@@ -11,7 +11,8 @@
 //! The test reads source text, not the compiled crate, so every `cfg` branch is checked whatever
 //! the host — the Windows and macOS paths included. Code under `#[cfg(test)]` is not checked.
 //!
-//! The crate edges of DEV-client-server-own-repositories §8, DEV-client-server-own-repositories §9:
+//! The crate edges of DEV-libraries-packaged-before-published §8,
+//! DEV-libraries-packaged-before-published §9:
 //! a crate below the
 //! ends names in its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports
 //! an item of a neutral crate, and the shipped code of a neutral crate names no URI, no name and no
@@ -96,7 +97,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // behind `ending` (OPS-operator-program-fleetctl §21).
             ("ending", Adapter),
             // The crate's error, which carries the errors of `x509-parser`, `rcgen` and `hex`
-            // (DEV-client-server-own-repositories §11).
+            // (DEV-libraries-packaged-before-published §11).
             ("error", Adapter),
             // What every issued certificate gets, with `ring`, `rcgen` and `time`, behind `issue`.
             ("issue", Adapter),
@@ -586,7 +587,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 
 /// The external crates the core may name: data formats, codecs, the logging facade, the buffer a
 /// secret is wiped from on drop (SEC-client-secrets-kept-close), and the derive of a
-/// library's error types (DEV-client-server-own-repositories §11) — none of them reaches a file, a
+/// library's error types (DEV-libraries-packaged-before-published §11) — none of them reaches a
+/// file, a
 /// socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
     "prost",
@@ -1280,7 +1282,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
 
 /// What the contract must not name beyond a core's rule: a runtime or a web framework, a file or
 /// a socket, which the core rule lets pass as `tokio::sync` or as an address
-/// (DEV-client-server-own-repositories §12).
+/// (DEV-libraries-packaged-before-published §12).
 const CONTRACT_TECHNOLOGY: &[&[&str]] = &[
     &["tokio"],
     &["axum"],
@@ -1311,8 +1313,8 @@ fn contract_breaks(krate: &'static str, module: &str, tokens: &[(Token, usize)])
 
 /// `fleet-protocol` names no runtime, no web framework, no file and no socket, in its shipped code
 /// and its tests: it opens no file and no connection and spawns no task
-/// (DEV-client-server-own-repositories §12).
-/// Verifies: DEV-client-server-own-repositories
+/// (DEV-libraries-packaged-before-published §12).
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_contract_names_no_runtime_file_or_socket() {
     let src = crates_dir().join("fleet-protocol/src");
@@ -1754,7 +1756,8 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 }
 
 /// The workspace crates each crate below the ends names, in any dependency table of its manifest
-/// (DEV-client-server-own-repositories §8). The Server, the Client and the operator tool are not
+/// (DEV-libraries-packaged-before-published §8). The Server, the Client and the operator tool are
+/// not
 /// held
 /// here; `depends_on_neither_end.rs` holds what the operator tool may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
@@ -1773,8 +1776,8 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
 ];
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
-/// their shipped code names nothing of this project (DEV-client-server-own-repositories §8,
-/// DEV-client-server-own-repositories §9).
+/// their shipped code names nothing of this project (DEV-libraries-packaged-before-published §8,
+/// DEV-libraries-packaged-before-published §9).
 const NEUTRAL_CRATES: &[(&str, &str)] = &[
     ("hivevm_pki", "hivevm-pki"),
     ("hivevm_tls", "hivevm-tls"),
@@ -1785,7 +1788,7 @@ const NEUTRAL_CRATES: &[(&str, &str)] = &[
 ];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
-/// its URIs and its name (DEV-client-server-own-repositories §9).
+/// its URIs and its name (DEV-libraries-packaged-before-published §9).
 const PROJECT_NAMES: &[&str] = &[
     "urn:opamp-fleet:",
     "opamp-fleet",
@@ -1892,8 +1895,8 @@ fn neutral_reexports(src: &str) -> Vec<String> {
 }
 
 /// Each crate names in any dependency table only the workspace crates below it, and no crate
-/// re-exports an item of a neutral crate (DEV-client-server-own-repositories §8).
-/// Verifies: DEV-client-server-own-repositories, Q-8
+/// re-exports an item of a neutral crate (DEV-libraries-packaged-before-published §8).
+/// Verifies: DEV-libraries-packaged-before-published, Q-8
 #[test]
 fn each_crate_names_only_the_workspace_crates_below_it() {
     let workspace = workspace_packages();
@@ -1927,7 +1930,7 @@ fn each_crate_names_only_the_workspace_crates_below_it() {
     }
     assert!(
         broken.is_empty(),
-        "a crate names a workspace crate DEV-client-server-own-repositories §8 does not allow it, \
+        "a crate names a workspace crate DEV-libraries-packaged-before-published §8 does not allow it, \
          or re-exports an item of a neutral crate: {broken:#?}"
     );
 }
@@ -2316,8 +2319,8 @@ fn breaks_the_stamp(path: &str, krate: &str, manifest: &toml::Table) -> Vec<Stri
 /// The reader of the repository stays in build scripts: `build` of `hivevm-release` is turned on
 /// only under `[build-dependencies]`, and no crate but `hivevm-release` names `git2`, so `git2`
 /// reaches no shipped binary (OPS-each-program-stamps-its-version §4,
-/// DEV-client-server-own-repositories §9).
-/// Verifies: OPS-each-program-stamps-its-version, DEV-client-server-own-repositories
+/// DEV-libraries-packaged-before-published §9).
+/// Verifies: OPS-each-program-stamps-its-version, DEV-libraries-packaged-before-published
 #[test]
 fn the_stamp_reaches_only_build_scripts() {
     let root = read_manifest(crates_dir().join("../Cargo.toml"));
@@ -2622,7 +2625,8 @@ fn the_chromiumoxide_rule_finds_another_crate_default_features_and_fetcher() {
 
 /// The rules take `hivevm-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
 /// is a re-export, and its code may name `hivevm-pki` and no other workspace crate
-/// (DEV-communication-libraries-count-senders §10, DEV-client-server-own-repositories §8). A path
+/// (DEV-communication-libraries-count-senders §10, DEV-libraries-packaged-before-published §8). A
+/// path
 /// into its
 /// root
 /// leaves the core, since that root is an adapter: the `provider` case alone decides that rule, as
@@ -2652,8 +2656,10 @@ fn hivevm_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     assert!(!leaves_the_core("hivevm-pki", &path("name_hash")));
 }
 
-/// The rules take `hivevm-transport` as a neutral crate (DEV-client-server-own-repositories §8,
-/// DEV-client-server-own-repositories §9): a `pub use` or a `pub type` of one of its items is a
+/// The rules take `hivevm-transport` as a neutral crate
+/// (DEV-libraries-packaged-before-published §8,
+/// DEV-libraries-packaged-before-published §9): a `pub use` or a `pub type` of one of its items is
+/// a
 /// re-export;
 /// its manifest may name `hivevm-tls` and no other workspace crate, `hivevm-opamp` the two and no
 /// other; and its shipped code may name no workspace crate but the other neutral ones, so a path
@@ -2759,8 +2765,8 @@ fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
 }
 
 /// The shipped code of the neutral crates names no URI of this project, not its name and no
-/// workspace crate but each other (DEV-client-server-own-repositories §9).
-/// Verifies: DEV-client-server-own-repositories, Q-8
+/// workspace crate but each other (DEV-libraries-packaged-before-published §9).
+/// Verifies: DEV-libraries-packaged-before-published, Q-8
 #[test]
 fn the_neutral_crates_name_nothing_of_this_project() {
     let mut found = Vec::new();
@@ -2796,8 +2802,8 @@ fn the_neutral_crates_name_nothing_of_this_project() {
 
 /// The version grammar and the platform names have left the shared crate for `hivevm-release`,
 /// and the baked version for each program; the crate is gone, and with it its build script
-/// (DEV-client-server-own-repositories §10, §17; OPS-each-program-stamps-its-version §15).
-/// Verifies: DEV-client-server-own-repositories, OPS-each-program-stamps-its-version
+/// (DEV-libraries-packaged-before-published §10, §17; OPS-each-program-stamps-its-version §15).
+/// Verifies: DEV-libraries-packaged-before-published, OPS-each-program-stamps-its-version
 #[test]
 fn fleet_core_keeps_no_version_and_no_build_script() {
     let dir = crates_dir().join("fleet-core");
@@ -2849,7 +2855,8 @@ fn members() -> Vec<(String, toml::Table)> {
 }
 
 /// The libraries held to the neutral surface, by crate directory: every `hivevm-` crate of the
-/// workspace (DEV-client-server-own-repositories §8, DEV-client-server-own-repositories §9).
+/// workspace (DEV-libraries-packaged-before-published §8,
+/// DEV-libraries-packaged-before-published §9).
 fn libraries() -> Vec<String> {
     let libraries: Vec<String> = members()
         .into_iter()
@@ -2861,21 +2868,22 @@ fn libraries() -> Vec<String> {
 }
 
 /// The libraries of this project, which publish and have a version of their own
-/// (DEV-client-server-own-repositories §1). They may name this project, and clause 11 binds them
+/// (DEV-libraries-packaged-before-published §1). They may name this project, and clause 11 binds
+/// them
 /// as it binds the `hivevm-` crates.
 const PROJECT_LIBRARIES: &[&str] = &["fleet-protocol"];
 
 /// The libraries held to the error types and the re-exports, by crate directory: the `hivevm-`
-/// crates and [`PROJECT_LIBRARIES`] (DEV-client-server-own-repositories §8,
-/// DEV-client-server-own-repositories §11).
+/// crates and [`PROJECT_LIBRARIES`] (DEV-libraries-packaged-before-published §8,
+/// DEV-libraries-packaged-before-published §11).
 fn typed_libraries() -> Vec<String> {
     let mut libraries = libraries();
     libraries.extend(PROJECT_LIBRARIES.iter().map(|name| (*name).to_owned()));
     libraries
 }
 
-/// The programs, which publish nothing (DEV-client-server-own-repositories §1,
-/// DEV-client-server-own-repositories §3).
+/// The programs, which publish nothing (DEV-libraries-packaged-before-published §1,
+/// DEV-libraries-packaged-before-published §3).
 const APPLICATION_CRATES: &[&str] = &[
     "fleet-server",
     "fleet-server-ha",
@@ -2883,7 +2891,8 @@ const APPLICATION_CRATES: &[&str] = &[
     "fleet-tools",
 ];
 
-/// The library that keeps its own version, the Baseline's (DEV-client-server-own-repositories §1).
+/// The library that keeps its own version, the Baseline's
+/// (DEV-libraries-packaged-before-published §1).
 const OWN_VERSION: &str = "hivevm-opamp";
 
 /// What breaks the list of libraries and their versions among `members`, by crate: a crate that
@@ -2943,9 +2952,9 @@ fn crate_list_faults(members: &[(String, toml::Table)], workspace_publish: bool)
 /// Every crate of the workspace is a library named `hivevm-*` that publishes, `fleet-protocol`,
 /// which publishes with a version of its own, or one of `fleet-server`, `fleet-server-ha`,
 /// `fleet-agent` and `fleet-tools`, which publish nothing; and every `hivevm-` library but
-/// `hivevm-opamp` takes the workspace's version (DEV-client-server-own-repositories §1,
-/// DEV-client-server-own-repositories §2, DEV-client-server-own-repositories §3).
-/// Verifies: DEV-client-server-own-repositories, Q-8
+/// `hivevm-opamp` takes the workspace's version (DEV-libraries-packaged-before-published §1,
+/// DEV-libraries-packaged-before-published §2, DEV-libraries-packaged-before-published §3).
+/// Verifies: DEV-libraries-packaged-before-published, Q-8
 #[test]
 fn every_crate_is_a_library_or_an_application_crate() {
     let root = read_manifest(crates_dir().join("../Cargo.toml"));
@@ -2960,7 +2969,7 @@ fn every_crate_is_a_library_or_an_application_crate() {
 /// The check of the list finds a crate of no kind, a library that does not publish or has a
 /// version of its own, this project's library that takes the workspace's, and an application
 /// crate that publishes; it passes `hivevm-opamp`'s own version and `fleet-protocol`'s.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_crate_list_check_finds_each_fault() {
     let manifest = |text: &str| -> (String, toml::Table) {
@@ -2993,7 +3002,7 @@ fn the_crate_list_check_finds_each_fault() {
 }
 
 /// The categories of the record's identifiers, as the names of the files in `docs/adr/` spell
-/// them: `DEV` of `DEV-client-server-own-repositories.md`.
+/// them: `DEV` of `DEV-libraries-packaged-before-published.md`.
 fn adr_categories() -> BTreeSet<String> {
     let dir = crates_dir().join("../docs/adr");
     fs::read_dir(&dir)
@@ -3256,8 +3265,8 @@ fn library_files(krate: &str) -> (Vec<PathBuf>, PathBuf) {
 /// of its shipped code and no line of its `README.md` names an identifier of the record, a link
 /// into `docs/`, this project's name, `server.toml` or `supervisor.toml`, or a role of this
 /// project, "the Server" or "the Client". Why the library chose
-/// something stays in a `//` comment beside the item (DEV-client-server-own-repositories §9).
-/// Verifies: DEV-client-server-own-repositories, Q-8
+/// something stays in a `//` comment beside the item (DEV-libraries-packaged-before-published §9).
+/// Verifies: DEV-libraries-packaged-before-published, Q-8
 #[test]
 fn a_library_documents_itself_without_this_project() {
     let categories = adr_categories();
@@ -3291,8 +3300,9 @@ fn a_library_documents_itself_without_this_project() {
 }
 
 /// No `pub fn` of a library returns a `String` or a `Box<dyn …>` as its error: each returns an
-/// error type of its own crate, which a caller can match (DEV-client-server-own-repositories §11).
-/// Verifies: DEV-client-server-own-repositories, Q-8
+/// error type of its own crate, which a caller can match
+/// (DEV-libraries-packaged-before-published §11).
+/// Verifies: DEV-libraries-packaged-before-published, Q-8
 #[test]
 fn a_library_returns_errors_of_its_own_types() {
     let mut found = Vec::new();
@@ -3427,7 +3437,7 @@ fn printed_sources(src: &str) -> Vec<String> {
 /// No message of a library's error prints the cause it carries as its source: the cause stands
 /// once in the chain, where `source()` gives it, and a caller that prints the chain shows it once.
 /// A variant with no words of its own is `#[error(transparent)]`.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn a_library_error_leaves_its_cause_to_the_source() {
     let mut found = Vec::new();
@@ -3455,7 +3465,7 @@ fn a_library_error_leaves_its_cause_to_the_source() {
 /// The check of the messages finds a source printed by position, by name, with a format spec and
 /// as an argument, on a variant and on a struct; it passes a message that leaves the source out,
 /// a transparent one, a field that is no source, and an escaped brace.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_message_check_finds_a_printed_source() {
     let src = r#"#[derive(Debug, thiserror::Error)]
@@ -3492,7 +3502,7 @@ pub struct S(#[source] std::num::ParseIntError);
 
 /// The crates that print a library's error with its causes, each with the file of its
 /// `leaves_cause`: the programs, each with its own list of `hivevm-pki`'s errors
-/// (DEV-client-server-own-repositories §11).
+/// (DEV-libraries-packaged-before-published §11).
 const CAUSE_PRINTERS: &[(&str, &str)] = &[
     ("fleet-agent", "fleet-agent/src/error.rs"),
     ("fleet-server", "fleet-server/src/trust/error.rs"),
@@ -3914,7 +3924,7 @@ fn unclaimed_errors(
 /// Every public error of a library that leaves its cause to `source()` and is compiled into a
 /// crate that prints library errors is claimed by that crate's `leaves_cause`, or the crate
 /// would print the message without the cause.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn a_crate_claims_every_library_error_that_leaves_a_cause() {
     let mut found = Vec::new();
@@ -3957,7 +3967,7 @@ fn a_crate_claims_every_library_error_that_leaves_a_cause() {
 /// without a source, and one or a module a feature that is off leaves out, but not one a platform
 /// leaves out; it reads a claim from a `use`, a renamed `use` and a path in a `leaves_cause`, and
 /// none from another function.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_claim_check_finds_an_unclaimed_library_error() {
     let library = r#"#[derive(Debug, thiserror::Error)]
@@ -4139,8 +4149,8 @@ fn dependency_names(krate: &str) -> BTreeSet<String> {
 /// No library re-exports a dependency's crate: a dependency's type in a signature is part of the
 /// interface, but a `pub use` of it would move the library's surface with each release of that
 /// dependency. A re-export of the library's own module stands
-/// (DEV-client-server-own-repositories §8).
-/// Verifies: DEV-client-server-own-repositories
+/// (DEV-libraries-packaged-before-published §8).
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn a_library_reexports_no_dependency() {
     let locked = locked_crates();
@@ -4170,7 +4180,7 @@ fn a_library_reexports_no_dependency() {
 
 /// The check of re-exports finds a `pub use` of a dependency, alone, in a group and with a leading
 /// `::`, and passes a re-export of the file's own module, a private `use` and test code.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_reexport_check_finds_a_dependency() {
     let dependencies: BTreeSet<String> = ["zeroize", "tokio_tungstenite", "backoff"]
@@ -4201,11 +4211,11 @@ mod tests { pub use zeroize::Zeroizing; }
 /// `Result` alias; they pass a citation in a `//` comment, the protocol's name, a link of rustdoc,
 /// a role's word in lower case, in code or in a quotation, also one over two lines, a restricted
 /// `fn`, a private trait, an error type of the crate and test code.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn the_surface_checks_find_a_citation_and_a_foreign_error() {
     let categories: BTreeSet<String> = ["DEV", "SEC"].map(str::to_owned).into();
-    let src = r#"//! Reads OpAMP frames (DEV-client-server-own-repositories §9).
+    let src = r#"//! Reads OpAMP frames (DEV-libraries-packaged-before-published §9).
 // SEC-tls13-transports-bounded §4: why the bound is what it is.
 /// See [the record](../../docs/adr/README.md) and `server.toml`.
 pub fn f() -> Result<(), String> { Ok(()) }
@@ -4220,7 +4230,7 @@ impl S {
 }
 #[cfg(test)]
 mod tests {
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     pub fn t() -> Result<(), String> { Ok(()) }
 }
 pub trait T { fn m(&self) -> Result<(), String>; }
@@ -4232,7 +4242,7 @@ pub fn w() {}
     assert_eq!(
         record_in_docs(src, &categories),
         [
-            "1: names DEV-client-server-own-repositories",
+            "1: names DEV-libraries-packaged-before-published",
             "3: names server.toml",
             "22: names the role \"the Client\"",
         ]

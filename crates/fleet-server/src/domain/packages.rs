@@ -3399,8 +3399,8 @@ mod tests {
     }
 
     /// A platform token that cannot be canonical is refused with the words the Server answered
-    /// before the token moved to `hivevm_release` (DEV-client-server-own-repositories §11).
-    /// Verifies: DEV-client-server-own-repositories
+    /// before the token moved to `hivevm_release` (DEV-libraries-packaged-before-published §11).
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_refused_platform_token_keeps_its_message() {
         assert_eq!(
@@ -3460,8 +3460,8 @@ mod tests {
     }
 
     /// The offered download URL is the fixed example of the contract's download path
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    /// (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-signed-packages-and-delivery
     #[test]
     fn the_offered_url_is_the_fixed_example() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -1,8 +1,10 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
 //! The PKCS#11 primitives are written once, in `hivevm_pki::pkcs11`
-//! (DEV-client-server-own-repositories §4), and DEV-client-server-own-repositories §5 has a
-//! measurement that finds one written twice move it under DEV-client-server-own-repositories §3.
+//! (DEV-libraries-packaged-before-published §4), and DEV-libraries-packaged-before-published §5 has
+//! a
+//! measurement that finds one written twice move it under
+//! DEV-libraries-packaged-before-published §3.
 //! The Server's token adapter, the operator program's, and the operator program's test token all
 //! use it, and none restates the curve, the error text, the module's context and its
 //! initialisation, the slot lookup, the user's login, the point or the signature's DER. The test
@@ -45,10 +47,11 @@ fn code(source: &str) -> String {
         .join("\n")
 }
 
-/// DEV-client-server-own-repositories §3, DEV-client-server-own-repositories §5: one PKCS#11
+/// DEV-libraries-packaged-before-published §3, DEV-libraries-packaged-before-published §5: one
+/// PKCS#11
 /// adapter, which every
 /// token user calls.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

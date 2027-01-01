@@ -6,7 +6,8 @@
 //! check alike: a Client takes a token with an empty part, and the Server goes on to check the
 //! lengths of the id and the secret it issued.
 
-// SEC-enrolment-bootstrap-or-token §10 and §11 (DEV-client-server-own-repositories §12). A token
+// SEC-enrolment-bootstrap-or-token §10 and §11 (DEV-libraries-packaged-before-published §12). A
+// token
 // is a secret, so the one written stands in a buffer wiped when it is dropped
 // (SEC-client-secrets-kept-close).
 
@@ -41,7 +42,7 @@ mod tests {
     const SECRET: &str = "YSBzZWNyZXQgbWFkZSBmb3IgdGhlIGV4YW1wbGUuLi4";
 
     /// A token writes its example, and the example reads as its id and its secret.
-    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-enrolment-bootstrap-or-token
     #[test]
     fn a_token_writes_and_reads_its_example() {
         assert_eq!(write(ID, SECRET).as_str(), EXAMPLE);

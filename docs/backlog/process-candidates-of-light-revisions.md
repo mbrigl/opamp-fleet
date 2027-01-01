@@ -27,8 +27,8 @@ Open, from the revision of 2026-12-31 that closes `fleet-protocol-and-release`:
   error added in `fleet-protocol` takes three edits. The review of #395 found the Client mapping
   one by hand, and #396 added the same claims in three files. Since #401 `with_causes`,
   `causes_while`, `pki_leaves_cause` and the test `the_causes_end_at_the_first_dependency` stand
-  in each program's `error.rs` too, as DEV-client-server-own-repositories §10 maps them; round 1
-  of the review of #401 found that test lost in the move.
+  in each program's `error.rs` too, as DEV-libraries-packaged-before-published §10 maps them;
+  round 1 of the review of #401 found that test lost in the move.
 - A check: the static claim check keeps an arm for `hivevm_pki::pkcs12::OpenError`, in each
   program's `error.rs` since #401, that no program meets at run time (review of #396, round 1).
 - A check: the PEM guard in `fleet-server`'s `trust::ca` reads the tests of `fleet-protocol/src`
@@ -42,15 +42,13 @@ Open, from the revision of 2026-12-31 that closes `fleet-protocol-and-release`:
 
 Open, from the revision of 2027-01-01 that closes `fleet-core-goes`:
 
-- The record: the *Applies to* of five accepted ADRs names paths that are gone.
-  DEV-client-server-own-repositories names `crates/fleet-core/` and the items that leave it,
-  `crates/fleet-core/src/error.rs`, and `scripts/report-changelog.sh`, which the template take-up
-  of #405 deleted. OPS-each-program-stamps-its-version names `crates/fleet-core/build.rs` and
+- The record: the *Applies to* of four accepted ADRs names paths that are gone.
+  OPS-each-program-stamps-its-version names `crates/fleet-core/build.rs` and
   `crates/fleet-core/src/version.rs`. SEC-client-secrets-kept-close, SEC-post-quantum-hybrid and
-  OPS-operator-program-fleetctl name `crates/fleet-core/`. Evidence: hand-off of #401, *Doubts*,
-  and hand-off of #405. Only a successor changes them; one that restates
-  DEV-client-server-own-repositories can take the entries `libraries-that-open-a-file.md` and
-  `floors-with-an-unknown-field.md` with it.
+  OPS-operator-program-fleetctl name `crates/fleet-core/`. Evidence: hand-off of #401, *Doubts*.
+  Only a successor changes them. The fifth, with `crates/fleet-core/` and
+  `scripts/report-changelog.sh`, is superseded by DEV-libraries-packaged-before-published (#407),
+  which took up two entries of the backlog too.
 - A check to drop, the proposal of this revision
   ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the eight `*_gone_from_the_core`
   tests and `the_core_holds_what_step_two_takes_and_no_more` in

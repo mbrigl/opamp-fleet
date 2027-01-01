@@ -6,7 +6,7 @@
 //! [`content_range`] writes and [`read_content_range`] reads.
 
 // PKG-signed-packages-and-delivery, PKG-resume-bound-counts-waits §2 and §5
-// (DEV-client-server-own-repositories §12).
+// (DEV-libraries-packaged-before-published §12).
 
 /// The download route, as a router names it: an Agent type, a version, and the platform in the
 /// query.
@@ -115,7 +115,7 @@ mod tests {
 
     /// The path of an artifact writes its example, and is a path on the route; an absolute URL, a
     /// path on another route and the route's prefix alone are none.
-    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-signed-packages-and-delivery
     #[test]
     fn the_path_writes_its_example_and_is_read_as_the_route() {
         let example = include_str!("../examples/download-path.txt");
@@ -134,7 +134,7 @@ mod tests {
 
     /// The range of a resumed download writes its example, and the route reads that example as
     /// the bytes from its offset on, past the end as such, and any other form as the whole.
-    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-resume-bound-counts-waits
     #[test]
     fn the_range_writes_its_example_and_reads_as_the_bytes_from_its_offset() {
         assert_eq!(range(100), RANGE);
@@ -157,7 +157,7 @@ mod tests {
 
     /// The `Content-Range` of a `206` and of a `416` write their examples, and the first reads
     /// back as the range it names; one that does not hold together reads as none.
-    /// Verifies: DEV-client-server-own-repositories, PKG-resume-bound-counts-waits
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-resume-bound-counts-waits
     #[test]
     fn the_content_range_writes_and_reads_its_example() {
         assert_eq!(content_range(Some(100), 1000), CONTENT_RANGE);

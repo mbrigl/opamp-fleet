@@ -1,6 +1,6 @@
 //! The host a certificate names, read with `x509-parser` from a certificate `hivevm_pki::read`
 //! took: the adapter the Server's admission and a Gateway's downstream admission read it through,
-//! beside the rule in [`super`] (DEV-client-server-own-repositories §9).
+//! beside the rule in [`super`] (DEV-libraries-packaged-before-published §9).
 
 use x509_parser::prelude::X509Certificate;
 
@@ -27,7 +27,7 @@ mod tests {
     use super::*;
 
     /// The fixed certificate names its host, and the fixed hostless one names none
-    /// (DEV-client-server-own-repositories §16).
+    /// (DEV-libraries-packaged-before-published §16).
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_certificate_names_the_examples_host() {

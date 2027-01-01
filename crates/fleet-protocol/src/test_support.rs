@@ -1,5 +1,6 @@
 //! What the tests of several modules read the fixed examples with
-//! (DEV-client-server-own-repositories §16): a certificate's DER, and the proof a request carries.
+//! (DEV-libraries-packaged-before-published §16): a certificate's DER, and the proof a request
+//! carries.
 
 /// The DER of the one certificate in the PEM `pem`: the base64 between its armour lines, decoded
 /// here, so no PEM reader but `hivevm-pki`'s reads a request in this crate.

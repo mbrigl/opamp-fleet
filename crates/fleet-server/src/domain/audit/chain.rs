@@ -2,7 +2,7 @@
 //! of the line before it as written and the first entry of a chain names 64 zeros; the read once
 //! more of a record a running program may be writing; and the check of the entry that closes a
 //! torn end (§3 and §21). The Client holds its own, which reads a record of the same shape
-//! (DEV-client-server-own-repositories §10).
+//! (DEV-libraries-packaged-before-published §10).
 
 use std::time::Duration;
 

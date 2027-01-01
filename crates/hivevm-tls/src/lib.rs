@@ -15,7 +15,7 @@
 //!   [`offers_x25519mlkem768`] answers whether the provider offers it.
 
 // DEV-communication-libraries-count-senders §3, DEV-communication-libraries-count-senders §10,
-// DEV-client-server-own-repositories §9; SEC-post-quantum-hybrid; SEC-post-quantum-hybrid;
+// DEV-libraries-packaged-before-published §9; SEC-post-quantum-hybrid; SEC-post-quantum-hybrid;
 // SEC-post-quantum-hybrid §4.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]

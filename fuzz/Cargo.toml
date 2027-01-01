@@ -21,18 +21,20 @@ hivevm-tls = { path = "../crates/hivevm-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
 # The renewal proof of `renewal_proof` and `ml_dsa_renewal_proof`, the host URI of
-# `ml_dsa_certificate`, and the bootstrap file `pkcs12` opens (DEV-client-server-own-repositories
+# `ml_dsa_certificate`, and the bootstrap file `pkcs12` opens
+# (DEV-libraries-packaged-before-published
 # §12).
 fleet-protocol = { path = "../crates/fleet-protocol" }
 # With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
 # ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
 # `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
-# against (SEC-post-quantum-hybrid §32, DEV-client-server-own-repositories §7). `fleet-protocol`
+# against (SEC-post-quantum-hybrid §32, DEV-libraries-packaged-before-published §7).
+# `fleet-protocol`
 # reads the renewal proofs through this crate and has no `post-quantum` feature of its own
 # (SEC-post-quantum-hybrid §2).
 hivevm-pki = { path = "../crates/hivevm-pki", features = ["issue", "post-quantum"] }
 hivevm-archive = { path = "../crates/hivevm-archive" }
-# The platform tokens a release listing is read by (DEV-client-server-own-repositories §4).
+# The platform tokens a release listing is read by (DEV-libraries-packaged-before-published §4).
 hivevm-release = { path = "../crates/hivevm-release" }
 # With `client`, the `Connect` error of the reader of a proxy's answer to `CONNECT`, whose source
 # `connect_answer` includes by `#[path]`; that source names `tokio`, `tokio-tungstenite` and

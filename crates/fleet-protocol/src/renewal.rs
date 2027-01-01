@@ -57,7 +57,7 @@ mod tests {
 
     /// Each fixed renewal request rests on its certificate, and its key signed the request's new
     /// key: the Ed25519-or-ECDSA one on `host-certificate.pem`, the ML-DSA-65 one on its own
-    /// certificate (DEV-client-server-own-repositories §16).
+    /// certificate (DEV-libraries-packaged-before-published §16).
     /// Verifies: CLT-modes-and-gateway-bounds, SEC-post-quantum-hybrid
     #[test]
     fn each_fixed_renewal_request_proves_its_certificate() {

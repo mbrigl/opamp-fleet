@@ -14,7 +14,7 @@
 //! This crate's version follows the specification's: `0.21.x` is generated from opamp-spec
 //! `v0.21.0`, which [`BASELINE`] states.
 
-// API-protocol-held-by-two-oracles, DEV-client-server-own-repositories;
+// API-protocol-held-by-two-oracles, DEV-libraries-packaged-before-published;
 // DEV-communication-libraries-count-senders §12.
 
 #![forbid(unsafe_code)]
@@ -40,10 +40,11 @@ pub const BASELINE: &str = env!("OPAMP_BASELINE");
 
 #[cfg(test)]
 mod tests {
-    /// The crate's `MAJOR.MINOR` is the Baseline's (DEV-client-server-own-repositories §1), so the
+    /// The crate's `MAJOR.MINOR` is the Baseline's (DEV-libraries-packaged-before-published §1), so
+    /// the
     /// dependency a user declares says which OpAMP it speaks. Moving the Baseline without moving
     /// the version fails here.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn the_crate_version_is_the_baselines() {
         let minor_of = |v: &str| {

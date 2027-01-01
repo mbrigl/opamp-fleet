@@ -205,8 +205,8 @@ mod tests {
 
     /// A body of either route with a field this release does not know is relayed as it came: the
     /// hosts behind the Gateway are handed the same bytes, and each reads the floors itself
-    /// (DEV-client-server-own-repositories §15).
-    /// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+    /// (DEV-libraries-packaged-before-published §15).
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-versions-high-water-mark-floor
     #[tokio::test]
     async fn a_body_with_a_field_of_a_later_release_is_relayed_as_it_came() {
         hivevm_tls::install_ring_provider();

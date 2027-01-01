@@ -10,7 +10,7 @@
 //! stack, so every handler can call it, and [`BodyError`] names the fault rather than the status
 //! code: one endpoint answers `413` or `415`, and a hop chooses its status codes itself.
 
-// DEV-client-server-own-repositories; CLT-modes-and-gateway-bounds.
+// DEV-libraries-packaged-before-published; CLT-modes-and-gateway-bounds.
 
 use std::io::Read as _;
 
@@ -138,7 +138,7 @@ mod tests {
 
     /// The rule this module exists for: a small gzip that decompresses past the limit is refused,
     /// and decompression stops at the limit rather than running to completion first.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would() {
         let body = gzipped(&vec![b'a'; 10 * 1024 * 1024]);
@@ -152,7 +152,7 @@ mod tests {
         );
     }
 
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn what_is_not_gzip_under_a_gzip_header_is_refused() {
         assert_eq!(
@@ -167,7 +167,7 @@ mod tests {
         );
     }
 
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn an_encoding_this_endpoint_does_not_implement_names_itself() {
         assert_eq!(

@@ -9,8 +9,8 @@
 //! MAC of HMAC with SHA-2, and every encryption PBES2 with PBKDF2-HMAC-SHA-2 and AES-CBC — no
 //! PBES1, no scrypt, no AES-GCM, no key in the clear. `p12-keystore` would read several of those.
 
-// SEC-enrolment-bootstrap-or-token §4 and §26; DEV-client-server-own-repositories §4,
-// DEV-client-server-own-repositories §7.
+// SEC-enrolment-bootstrap-or-token §4 and §26; DEV-libraries-packaged-before-published §4,
+// DEV-libraries-packaged-before-published §7.
 
 use std::fmt;
 
@@ -324,7 +324,7 @@ mod tests {
     /// A file sealed at the iterations named opens to its certificate and key under its password
     /// alone; a file over the bound named, a file of another family and a key without its
     /// certificate are `Invalid`.
-    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-client-server-own-repositories
+    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-libraries-packaged-before-published
     #[test]
     fn a_sealed_file_opens_under_its_password_within_its_bound() {
         let (certificate, key) = pair("bootstrap");

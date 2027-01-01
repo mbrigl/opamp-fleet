@@ -524,8 +524,8 @@ async fn the_packages_tab_imports_a_v2_signing_file_and_shows_both_signatures_st
 
 /// The page imports each fixed example of `fleet-protocol` and writes its signatures: the v1
 /// example with Ed25519 alone, the v2 example with both. The Server holds no key, so each is
-/// `unchecked` (DEV-client-server-own-repositories §16).
-/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+/// `unchecked` (DEV-libraries-packaged-before-published §16).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-libraries-packaged-before-published, G-10
 #[tokio::test]
 async fn the_packages_tab_imports_each_fixed_example() {
     let server = support::spawn().await;
@@ -569,8 +569,8 @@ async fn the_packages_tab_imports_each_fixed_example() {
 /// The page refuses a signing file with a field it does not know, at the top or in an entry, and
 /// a v1 file whose entry carries `signature_ml_dsa`, as `opamp-fleetctl` refuses them: it names
 /// the field and sends no request, so the entry stays unsigned
-/// (DEV-client-server-own-repositories §12, SEC-post-quantum-hybrid §28).
-/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-client-server-own-repositories, G-10
+/// (DEV-libraries-packaged-before-published §12, SEC-post-quantum-hybrid §28).
+/// Verifies: DEV-tests-nextest-sensor-chromium, DEV-libraries-packaged-before-published, G-10
 #[tokio::test]
 async fn the_packages_tab_refuses_a_field_it_does_not_know_and_sends_nothing() {
     let server = support::spawn().await;

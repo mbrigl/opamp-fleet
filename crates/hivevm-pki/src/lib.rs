@@ -15,7 +15,7 @@
 //! a build with the feature `pkcs11`, reaches a key on a PKCS#11 token and fails with its own
 //! `TokenError`. Every other failure is an [`Error`].
 
-// DEV-client-server-own-repositories §7, DEV-client-server-own-repositories §9;
+// DEV-libraries-packaged-before-published §7, DEV-libraries-packaged-before-published §9;
 // SEC-admission-bootstrap-ca-optional,
 // SEC-enrolment-bootstrap-or-token §17; SEC-post-quantum-hybrid,
 // SEC-post-quantum-hybrid §4.

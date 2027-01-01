@@ -349,8 +349,8 @@ mod tests {
 
     /// Each fixed example of `fleet-protocol` reads as its format and is written back byte for
     /// byte: the file `package sign --signing-info` writes is the example of its format
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, PKG-signed-packages-and-delivery
+    /// (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-signed-packages-and-delivery
     #[test]
     fn each_fixed_example_reads_and_is_written_back_byte_for_byte() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -386,7 +386,7 @@ mod tests {
 
     /// A field the format does not know, at the top or in an entry, and a format of neither
     /// version, are refused with the messages of before the formats moved to `fleet-protocol`.
-    /// Verifies: PKG-signed-packages-and-delivery, DEV-client-server-own-repositories
+    /// Verifies: PKG-signed-packages-and-delivery, DEV-libraries-packaged-before-published
     #[test]
     fn a_field_or_a_format_it_does_not_know_is_refused_with_its_message() {
         let dir = tempfile::tempdir().expect("tempdir");

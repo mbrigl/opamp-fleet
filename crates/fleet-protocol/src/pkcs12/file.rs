@@ -1,7 +1,8 @@
 //! The bootstrap PKCS#12 file (SEC-enrolment-bootstrap-or-token §4 and §26), sealed and
 //! opened by the codec of `hivevm-pki` under this project's rules: [`ITERATIONS`] for the
 //! encryption and the MAC, and [`MAX_FILE_BYTES`] as the most a file holds
-//! (DEV-client-server-own-repositories §4). The codec holds every file to the family of clause 4
+//! (DEV-libraries-packaged-before-published §4). The codec holds every file to the family of clause
+//! 4
 //! before
 //! anything is decrypted.
 
@@ -9,7 +10,7 @@ use hivevm_pki::pkcs12::Identity;
 
 use super::{ALIAS, ITERATIONS, MAX_FILE_BYTES};
 
-/// Why a bootstrap file is not sealed (DEV-client-server-own-repositories §11).
+/// Why a bootstrap file is not sealed (DEV-libraries-packaged-before-published §11).
 #[derive(Debug, thiserror::Error)]
 pub enum SealError {
     /// `hivevm-pki` cannot read the certificate or the key, or cannot write the file.
@@ -17,7 +18,7 @@ pub enum SealError {
     Pki(#[from] hivevm_pki::Error),
 }
 
-/// Why a bootstrap file does not open (DEV-client-server-own-repositories §11): the kinds of
+/// Why a bootstrap file does not open (DEV-libraries-packaged-before-published §11): the kinds of
 /// `hivevm-pki`'s codec.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {

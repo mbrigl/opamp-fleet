@@ -85,7 +85,7 @@ const ARCHIVE_KEY_WRONG: &str =
 
 /// What the Client says when an artifact is not unpacked: the archive's own words, but where the
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
-/// (PKG-signed-packages-and-delivery, DEV-client-server-own-repositories §4).
+/// (PKG-signed-packages-and-delivery, DEV-libraries-packaged-before-published §4).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
     use hivevm_archive::ArchiveError;
     match error {

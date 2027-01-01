@@ -7,7 +7,7 @@
 //! Built only with the feature `pkcs11`.
 
 // SEC-admission-bootstrap-ca-optional, OPS-operator-program-fleetctl §5,
-// DEV-client-server-own-repositories §4 and §11.
+// DEV-libraries-packaged-before-published §4 and §11.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ pub const P256_PARAMS: &[u8] = &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03,
 /// Why a token is not reached, a key not read, or a signature not written.
 // A variant with a `cryptoki` error prints it as its own words, the function and the return value's
 // name, and carries it as no source, like the crate's `Error::CaUnparsed`
-// (DEV-client-server-own-repositories §11): `cryptoki`'s own message is the specification's
+// (DEV-libraries-packaged-before-published §11): `cryptoki`'s own message is the specification's
 // paragraph, not a line.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]

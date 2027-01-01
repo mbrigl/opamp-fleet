@@ -1,6 +1,6 @@
 //! A library's error as the Client prints it: its message, then each cause the library leaves to
 //! `source()`, down to the first error that is no library's
-//! (DEV-client-server-own-repositories §11).
+//! (DEV-libraries-packaged-before-published §11).
 
 use std::error::Error;
 
@@ -154,7 +154,7 @@ mod tests {
     /// A bootstrap file the Client cannot open is refused in the words of today, with its causes:
     /// under a wrong password, a legacy file of OpenSSL, a file past the size limit and one that is
     /// no PKCS#12 file (SEC-enrolment-bootstrap-or-token §26).
-    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-client-server-own-repositories
+    /// Verifies: SEC-enrolment-bootstrap-or-token, DEV-libraries-packaged-before-published
     #[test]
     fn a_bootstrap_file_it_cannot_open_is_refused_in_the_words_of_today() {
         let path = std::path::Path::new("bootstrap.p12");

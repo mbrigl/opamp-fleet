@@ -1,7 +1,7 @@
 //! The list of revoked certificates the Server hands a host marked as a Gateway, and the Gateway
 //! reads (SEC-admission-bootstrap-ca-optional §34, CLT-modes-and-gateway-bounds §14): where it is
 //! served and the shape of its JSON body. The Server writes the body and the Gateway parses it, so
-//! both ends name the same types (DEV-client-server-own-repositories §3).
+//! both ends name the same types (DEV-libraries-packaged-before-published §3).
 //!
 //! The body is `{"certificates":[{"issuer":…,"serial":…},…]}`: each certificate by the SHA-256 of
 //! its issuer's DER-encoded name and its serial in lowercase hex ([`hivevm_pki::read::id`]). The
@@ -33,7 +33,7 @@ mod tests {
     use super::*;
 
     /// The fixed list names both fixed certificates by their issuer and serial, and the list of a
-    /// later release reads as the same (DEV-client-server-own-repositories §15 and §16).
+    /// later release reads as the same (DEV-libraries-packaged-before-published §15 and §16).
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_list_names_both_fixed_certificates() {

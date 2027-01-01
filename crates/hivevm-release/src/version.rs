@@ -13,7 +13,8 @@
 //! a person neither knows nor types.
 
 // The grammar of OPS-each-program-stamps-its-version §9 and §10, generic and so in a `hivevm-`
-// library (DEV-client-server-own-repositories §4). The Client writes these strings and the Servers
+// library (DEV-libraries-packaged-before-published §4). The Client writes these strings and the
+// Servers
 // display them, so one implementation keeps them from drifting.
 
 /// A version string taken apart. Borrowed from the input — nothing here allocates.

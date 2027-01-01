@@ -7,7 +7,7 @@
 
 use super::split_pair;
 
-/// Why a key is not decoded (DEV-client-server-own-repositories §11).
+/// Why a key is not decoded (DEV-libraries-packaged-before-published §11).
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
     /// Its text is not the hex form of a key.

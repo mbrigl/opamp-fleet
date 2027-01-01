@@ -1,12 +1,14 @@
-# Cargo workspace (DEV-client-server-own-repositories): the Server and the Client are two binaries
+# Cargo workspace (DEV-libraries-packaged-before-published): the Server and the Client are two
+# binaries
 # sharing
 # one protocol (`hivevm-opamp`, publishable, without input or output, and `hivevm-opamp-connect`,
 # publishable, its drivers with the client and the server behind features —
 # DEV-communication-libraries-count-senders §12) and the contract beside it, `fleet-protocol`,
-# what a Client, a Server and the operator tool read alike (DEV-client-server-own-repositories).
+# what a Client, a Server and the operator tool read alike
+# (DEV-libraries-packaged-before-published).
 # Keys, certificate requests and certificates are in `hivevm-pki`,
 # publishable and named by nothing of this project, with issuing behind its feature `issue`
-# (DEV-client-server-own-repositories §7). The TLS of every end and every HTTPS client are in
+# (DEV-libraries-packaged-before-published §7). The TLS of every end and every HTTPS client are in
 # `hivevm-tls`,
 # publishable and named by nothing of this project too, with the HTTPS clients behind its feature
 # `client` (DEV-communication-libraries-count-senders §10).
@@ -15,7 +17,7 @@
 # loopback rule and has no dependency (DEV-communication-libraries-count-senders §11).
 # The file operations that follow no link are in `hivevm-nofollow`, and the unpackers of a program's
 # archive, with its packers behind the feature `pack`, are in `hivevm-archive`, both publishable and
-# named by nothing of this project too (DEV-client-server-own-repositories §4).
+# named by nothing of this project too (DEV-libraries-packaged-before-published §4).
 # One workspace, one lockfile, one pinned toolchain (`rust-toolchain.toml`), so both ends
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
@@ -39,7 +41,7 @@ hivevm-transport = { path = "crates/hivevm-transport", version = "0.8" }
 hivevm-nofollow = { path = "crates/hivevm-nofollow", version = "0.8" }
 hivevm-archive = { path = "crates/hivevm-archive", version = "0.8" }
 hivevm-release = { path = "crates/hivevm-release", version = "0.8" }
-# The contract, with a version of its own (DEV-client-server-own-repositories §1).
+# The contract, with a version of its own (DEV-libraries-packaged-before-published §1).
 fleet-protocol = { path = "crates/fleet-protocol", version = "0.1" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
 axum = "0.8"
@@ -82,7 +84,8 @@ flate2 = "1"
 # `compress` adds the *writer*, which is behind that one feature in its entirety: it is what lets
 # `opamp-fleetctl package pack` build the artifact an operator has otherwise no supported way to
 # produce. Only `crates/fleet-tools` and the Client's own tests ask for it
-# (DEV-client-server-own-repositories); the Client daemon never encodes, and does not enable it.
+# (DEV-libraries-packaged-before-published); the Client daemon never encodes, and does not enable
+# it.
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256"] }
 # Reading a `.zip` package artifact (PKG-signed-packages-and-delivery §62) — the container some
 # agents publish their portable Windows build in. Default features pull C-binding codecs (bzip2, xz,
@@ -107,7 +110,7 @@ tar = "0.4"
 # (DEV-communication-libraries-count-senders §3).
 zeroize = "1.9.1"
 # The error enums of the libraries: each derives `std::error::Error` and `Display` through it
-# (DEV-client-server-own-repositories §11). Already in the tree through `tungstenite`,
+# (DEV-libraries-packaged-before-published §11). Already in the tree through `tungstenite`,
 # `p12-keystore`
 # and `opentelemetry`.
 thiserror = "2"
@@ -291,7 +294,7 @@ dialoguer = { version = "0.12", default-features = false, features = ["password"
 windows-service = "0.8"
 
 # The structural tests that read the sources as a syntax tree:
-# DEV-client-server-own-repositories §3's, the
+# DEV-libraries-packaged-before-published §3's, the
 # capability matrix of G-12, and where the Client's *at calls live. Development dependencies only,
 # which link into no artifact, and all three already in the tree through the derive macros.
 syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit", "visit-mut"] }
