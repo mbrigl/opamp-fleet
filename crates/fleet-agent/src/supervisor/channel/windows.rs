@@ -728,15 +728,23 @@ mod tests {
         assert!(outside.exists());
     }
 
+    /// A pipe name no other call of this test run returns: the process id, and a count of the
+    /// calls in this process, since the Client's tests run in threads of one process.
     fn unique_pipe() -> PathBuf {
+        static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         PathBuf::from(format!(
             r"\\.\pipe\opamp-fleet-test-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ))
+    }
+
+    /// Calls in a row, as tests in threads of one process make them, get names of their own.
+    #[test]
+    fn each_test_pipe_gets_a_name_of_its_own() {
+        let names: std::collections::HashSet<PathBuf> =
+            (0..10_000).map(|_| unique_pipe()).collect();
+        assert_eq!(names.len(), 10_000);
     }
 
     /// The second service in process, serving this test's account on a pipe of its own, and the
