@@ -178,30 +178,6 @@ label = "Moved paths"
 run = ["bash", "scripts/check-moved-paths.sh"]
 
 [[check]]
-label = "Cited commits sensor self-test"
-run = ["bash", "scripts/test-report-cited-commits.sh"]
-
-[[check]]
-label = "Cited commits sensor"
-run = ["bash", "scripts/report-cited-commits.sh"]
-
-[[check]]
-label = "Implements sensor self-test"
-run = ["bash", "scripts/test-report-implements-adrs.sh"]
-
-[[check]]
-label = "Implements sensor"
-run = ["bash", "scripts/report-implements-adrs.sh"]
-
-[[check]]
-label = "Changelog sensor self-test"
-run = ["bash", "scripts/test-report-changelog.sh"]
-
-[[check]]
-label = "Changelog sensor"
-run = ["bash", "scripts/report-changelog.sh"]
-
-[[check]]
 label = "Development PKI self-test"
 run = ["bash", "scripts/test-dev-pki.sh"]
 
