@@ -571,7 +571,7 @@
       // The values of fleet-protocol the page shows by: the Client's own Agent type and the
       // attribute, with its value, by which an Agent asks for both package signatures. The Server
       // fills them in as it serves the page, so the page states none of them
-      // (DEV-client-server-own-repositories §12).
+      // (DEV-libraries-packaged-before-published §12).
       const CONTRACT = {/* the Server fills this in */};
 
       // The theme: light, dark or the system's, remembered per browser, since there is nothing
@@ -1676,7 +1676,7 @@
       // writes and the one of a file signed with both keys, which carries signature_ml_dsa beside
       // signature in each entry (SEC-post-quantum-hybrid §28), and the fields of each. They are
       // fleet-protocol's signing_file, which a Server test compares this with
-      // (DEV-client-server-own-repositories §12); the import refuses a field it does not name.
+      // (DEV-libraries-packaged-before-published §12); the import refuses a field it does not name.
       const SIGNING_FILE = {
         "formats": ["opamp-fleet-signing-v1", "opamp-fleet-signing-v2"],
         "fields": ["format", "agent_type", "version", "entries"],

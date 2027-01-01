@@ -268,8 +268,8 @@ mod tests {
     use super::*;
 
     /// The fixed list reads as its two certificates, and a list of a later release with fields
-    /// this one does not know reads as the same (DEV-client-server-own-repositories §15, §16).
-    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    /// this one does not know reads as the same (DEV-libraries-packaged-before-published §15, §16).
+    /// Verifies: DEV-libraries-packaged-before-published, CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_list_reads_as_its_certificates_and_a_later_one_too() {
         let expected: HashSet<(String, String)> = [

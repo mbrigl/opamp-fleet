@@ -60,7 +60,7 @@ pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 /// Why a text is not the hex form of an ML-DSA-65 public key
-/// (DEV-client-server-own-repositories §11).
+/// (DEV-libraries-packaged-before-published §11).
 #[derive(Debug, thiserror::Error)]
 pub enum KeyError {
     /// The text is not hex.
@@ -94,7 +94,7 @@ pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, KeyError> {
 mod tests {
     use super::*;
 
-    /// The fixed examples of fleet-protocol (DEV-client-server-own-repositories §16).
+    /// The fixed examples of fleet-protocol (DEV-libraries-packaged-before-published §16).
     macro_rules! example {
         ($name:literal) => {
             include_str!(concat!("../examples/", $name))

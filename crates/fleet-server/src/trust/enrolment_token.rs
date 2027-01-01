@@ -594,8 +594,8 @@ pub mod tests {
     }
 
     /// The fixed example of a token has the form the Server reads: its id and its secret of 12
-    /// and 32 bytes (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    /// and 32 bytes (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_fixed_example_of_a_token_reads_as_its_id_and_secret() {
         let example = include_str!("../../../fleet-protocol/examples/enrolment-token.txt");

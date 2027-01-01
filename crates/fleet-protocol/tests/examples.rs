@@ -1,6 +1,6 @@
 //! Structural: each item of the contract comes with a fixed example that the crate's own tests
 //! read, and each example under `examples/` belongs to an item and is read
-//! (DEV-client-server-own-repositories §12 and §16).
+//! (DEV-libraries-packaged-before-published §12 and §16).
 //!
 //! What it decides: [`ITEMS`] names each module of `lib.rs` with its examples; an example is read
 //! when a source of its module under `src/`, or a test under `tests/` but this one, names its
@@ -129,7 +129,7 @@ fn modules() -> Vec<String> {
 
 /// Each module of the contract is an item of [`ITEMS`] with an example, and the table names no
 /// module the crate does not declare.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn each_item_of_the_contract_has_a_fixed_example() {
     let named: Vec<&str> = ITEMS.iter().map(|(module, _)| *module).collect();
@@ -145,7 +145,7 @@ fn each_item_of_the_contract_has_a_fixed_example() {
 
 /// Each example of an item stands under `examples/` and a test of its module, or a test of the
 /// crate, reads it.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn each_example_of_an_item_is_read_by_a_test() {
     let dir = crate_dir();
@@ -179,7 +179,7 @@ fn each_example_of_an_item_is_read_by_a_test() {
 }
 
 /// Each file under `examples/` is an example of an item, so none stands that no test reads.
-/// Verifies: DEV-client-server-own-repositories
+/// Verifies: DEV-libraries-packaged-before-published
 #[test]
 fn each_file_under_examples_is_an_example_of_an_item() {
     let mut stray = Vec::new();

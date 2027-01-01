@@ -1514,8 +1514,8 @@ mod tests {
     /// proof, the ML-DSA-65 one among them, names a certificate of the example's host and its
     /// signature holds over the request's key, read as `renewal_proof` reads it, short of the CA's
     /// checks, which need a key the example does not keep; the certificate that names no host is
-    /// taken for the example's derived host (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    /// taken for the example's derived host (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_requests_are_read_as_their_proofs() {
         use base64::Engine as _;
@@ -1578,7 +1578,7 @@ mod tests {
     /// A CA key file that cannot be read or holds no key, and a certificate that cannot serve as
     /// a CA, are refused naming their file: the Server reads the key itself and hands it to
     /// `hivevm-pki`, whose errors name no file.
-    /// Verifies: OPS-operator-program-fleetctl, DEV-client-server-own-repositories
+    /// Verifies: OPS-operator-program-fleetctl, DEV-libraries-packaged-before-published
     #[test]
     fn a_ca_key_file_and_a_non_ca_certificate_are_named_when_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2174,7 +2174,7 @@ mod tests {
     /// A PEM block of a request whose bytes are no request is refused by the reader of a proof
     /// with the words `hivevm-pki` gives it, and its causes, as before the proof's error became
     /// the contract's own.
-    /// Verifies: CLT-modes-and-gateway-bounds, DEV-client-server-own-repositories
+    /// Verifies: CLT-modes-and-gateway-bounds, DEV-libraries-packaged-before-published
     #[test]
     fn a_request_that_does_not_parse_is_refused_with_the_libraries_words() {
         use base64::Engine as _;
@@ -2189,7 +2189,7 @@ mod tests {
 
     /// The fixed examples' proofs, both in one request, torn, or under the other's prefix, are
     /// refused with the messages of before the proofs moved to `fleet-protocol`.
-    /// Verifies: CLT-modes-and-gateway-bounds, DEV-client-server-own-repositories
+    /// Verifies: CLT-modes-and-gateway-bounds, DEV-libraries-packaged-before-published
     #[test]
     fn a_fixed_proof_both_torn_or_under_the_others_prefix_is_refused_with_its_message() {
         let encoded = |pem: &str, proof| {

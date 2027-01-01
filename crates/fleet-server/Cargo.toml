@@ -46,16 +46,17 @@ hivevm-transport = { workspace = true, features = ["server"] }
 # The identifier of a command the Server gives an Agent, a UUID v7 (opamp-spec v0.21.0).
 uuid.workspace = true
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue`
-# (DEV-client-server-own-repositories §7), and the key on a PKCS#11 token is reached through its
+# (DEV-libraries-packaged-before-published §7), and the key on a PKCS#11 token is reached through
+# its
 # `pkcs11` (SEC-admission-bootstrap-ca-optional), and when a certificate ends is read through its
 # `ending` (OPS-operator-program-fleetctl §21).
 hivevm-pki = { workspace = true, features = ["ending", "issue", "pkcs11"] }
-# The private directories of the file store (DEV-client-server-own-repositories §4).
+# The private directories of the file store (DEV-libraries-packaged-before-published §4).
 hivevm-nofollow.workspace = true
 # The version grammar and its ordering, and the platform tokens
-# (DEV-client-server-own-repositories §4).
+# (DEV-libraries-packaged-before-published §4).
 hivevm-release.workspace = true
-# The contract beside OpAMP (DEV-client-server-own-repositories §12).
+# The contract beside OpAMP (DEV-libraries-packaged-before-published §12).
 fleet-protocol.workspace = true
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) —
 # the same workspace dependency the Client already builds on, promoted from dev-only.

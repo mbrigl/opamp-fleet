@@ -74,7 +74,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Thirteen crates in one workspace
-([DEV-client-server-own-repositories](adr/DEV-client-server-own-repositories.md)):
+([DEV-libraries-packaged-before-published](adr/DEV-libraries-packaged-before-published.md)):
 
 - **`hivevm-opamp`** — the OpAMP protocol without input or output, publishable on its own
   ([DEV-communication-libraries-count-senders §1](adr/DEV-communication-libraries-count-senders.md),
@@ -127,7 +127,8 @@ Thirteen crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-transport`** — the connections every end shares, below any protocol, publishable on its
   own and named by nothing of this project: no URI, no product name, no workspace crate but
-  `hivevm-tls` ([DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md),
+  `hivevm-tls`
+  ([DEV-libraries-packaged-before-published §9](adr/DEV-libraries-packaged-before-published.md),
   [DEV-communication-libraries-count-senders §11](adr/DEV-communication-libraries-count-senders.md)).
   In
   every build it holds `loopback`, the rule that plaintext goes to the loopback IP literals
@@ -210,7 +211,8 @@ Thirteen crates in one workspace
   named by nothing of this project: no URI, no product name, no workspace crate but `hivevm-pki`,
   and that one only behind `post-quantum`
   ([DEV-communication-libraries-count-senders §10](adr/DEV-communication-libraries-count-senders.md),
-  [DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md)). Its root
+  [DEV-libraries-packaged-before-published §9](adr/DEV-libraries-packaged-before-published.md)). Its
+  root
   reads PEM
   (`hivevm_tls::certificates`, `hivevm_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it:
@@ -233,8 +235,9 @@ Thirteen crates in one workspace
   anchor ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-client-server-own-repositories §7](adr/DEV-client-server-own-repositories.md),
-  [DEV-client-server-own-repositories §9](adr/DEV-client-server-own-repositories.md)). Its root is
+  ([DEV-libraries-packaged-before-published §7](adr/DEV-libraries-packaged-before-published.md),
+  [DEV-libraries-packaged-before-published §9](adr/DEV-libraries-packaged-before-published.md)). Its
+  root is
   the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it, with the lengths of an
@@ -248,7 +251,8 @@ Thirteen crates in one workspace
   skew every issued certificate gets, the shape of a leaf by its role and the authority made from a
   CA's certificate and a key the program read: the crate opens no file. Every failure is the one
   error type of the adapter `error`, a `thiserror` enum the programs map to their own wording
-  ([DEV-client-server-own-repositories §11](adr/DEV-client-server-own-repositories.md)). As in every
+  ([DEV-libraries-packaged-before-published §11](adr/DEV-libraries-packaged-before-published.md)).
+  As in every
   library, a variant carries its cause as its `source()` and leaves it out of its message; a
   variant with no words of its own is `#[error(transparent)]`. Behind the feature
   `pkcs12`, the adapter `pkcs12` seals a certificate and its key in a PKCS#12 file and opens one
@@ -285,7 +289,7 @@ Thirteen crates in one workspace
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)).
 - **`hivevm-nofollow`** — the file operations that follow no link, publishable on its own and
   named by nothing of this project, naming no workspace crate
-  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md),
+  ([DEV-libraries-packaged-before-published §4](adr/DEV-libraries-packaged-before-published.md),
   [CLT-service-accounts-sysusers-network](adr/CLT-service-accounts-sysusers-network.md)): a
   directory held
   by its handle (`HeldDir`), files read within a bound into a wiped buffer and written whole by a
@@ -301,7 +305,7 @@ Thirteen crates in one workspace
   each of the Client's `*at` calls is in one of the two.
 - **`hivevm-archive`** — the unpackers of a program's archive, publishable on its own and named by
   nothing of this project, naming no workspace crate
-  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md),
+  ([DEV-libraries-packaged-before-published §4](adr/DEV-libraries-packaged-before-published.md),
   [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)): a `.tar.gz`, a
   `.7z`, encrypted with a key or not, and a `.zip`, one member or a whole tree, within bounds, and
   the 7z Unix-mode convention, in its root; the links a tree keeps, which `opamp-fleetctl` packs
@@ -311,7 +315,8 @@ Thirteen crates in one workspace
   wrong key as `[packages] archive_key`.
 - **`hivevm-release`** — what names a build of a program, publishable on its own and named by
   nothing of this project, naming no workspace crate
-  ([DEV-client-server-own-repositories §4](adr/DEV-client-server-own-repositories.md)): the
+  ([DEV-libraries-packaged-before-published §4](adr/DEV-libraries-packaged-before-published.md)):
+  the
   version grammar, its ordering and a release's identity (`version`,
   [OPS-each-program-stamps-its-version §9](adr/OPS-each-program-stamps-its-version.md)), which
   every program and a Plugin through the port compare versions by, and the spellings of an
@@ -329,12 +334,14 @@ Thirteen crates in one workspace
   ([OPS-each-program-stamps-its-version §5](adr/OPS-each-program-stamps-its-version.md)).
 - **`fleet-protocol`** — the contract of this project beside OpAMP, what two of the Client, a
   Server and the operator tool read alike, publishable with a version of its own, from `0.1.0` on
-  ([DEV-client-server-own-repositories §12](adr/DEV-client-server-own-repositories.md)). It opens
+  ([DEV-libraries-packaged-before-published §12](adr/DEV-libraries-packaged-before-published.md)).
+  It opens
   no file and no connection, spawns no task, reads no clock, and may name `hivevm-pki` and
   `hivevm-release` alone of the workspace. It holds the package floors (`floors`): the two
   paths a Server and a Gateway serve them on and their bodies, which the Server writes and the
   Client and the Gateway read with a field they do not know ignored
-  ([DEV-client-server-own-repositories §15](adr/DEV-client-server-own-repositories.md)). The
+  ([DEV-libraries-packaged-before-published §15](adr/DEV-libraries-packaged-before-published.md)).
+  The
   Client's kept `package-floors.json` is a type of its own, which refuses one. It holds the
   download route (`download`): the route a Server and a Gateway serve an artifact on, the path a
   Server offers, and the `Range` and `Content-Range` of a resumed download, which the Client
@@ -382,7 +389,7 @@ Thirteen crates in one workspace
   `pkcs11_written_once.rs` and `string_literals.rs`. Their readers of the sources are development
   dependencies of the contract alone. The shared crate the Server and the Client once had is gone:
   what it held went to the `hivevm-` libraries, to the contract, or to each program
-  ([DEV-client-server-own-repositories §10 and §17](adr/DEV-client-server-own-repositories.md)),
+  ([DEV-libraries-packaged-before-published §10 and §17](adr/DEV-libraries-packaged-before-published.md)),
   and `contract_spelled_once.rs` fails when a manifest or a source names it again.
 - **Each program's error printer** — each program prints a library's error with the causes it
   leaves to `source()` through a module `error` of its own (`with_causes`), which claims the

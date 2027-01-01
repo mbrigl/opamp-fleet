@@ -16,17 +16,20 @@
 # and hivevm-archive, with no feature and with `pack`. hivevm-opamp-connect and hivevm-transport
 # have no `post-quantum` feature (SEC-post-quantum-hybrid §2).
 #
-# The Client links no issuing code (DEV-client-server-own-repositories §7): the normal dependency
+# The Client links no issuing code (DEV-libraries-packaged-before-published §7): the normal
+# dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
 # `issue` of hivevm-pki. A build of several packages unifies their features, and the Client's tests
 # turn `issue` on, so only the graph of the one package shows what its release build links. Nor
 # does it link a packer: the same graph must not turn on `pack` of hivevm-archive, which only the
-# operator tool turns on (DEV-client-server-own-repositories §4), nor `pkcs11` of hivevm-pki and
+# operator tool turns on (DEV-libraries-packaged-before-published §4), nor `pkcs11` of hivevm-pki
+# and
 # the `cryptoki` it brings, which only the Server and the operator tool turn on
-# (DEV-client-server-own-repositories §7). The checks run in every scope.
+# (DEV-libraries-packaged-before-published §7). The checks run in every scope.
 #
 # hivevm-opamp-connect links no certificate code (DEV-communication-libraries-count-senders §10,
-# DEV-client-server-own-repositories §8): the normal dependency graph of hivevm-opamp-connect, read
+# DEV-libraries-packaged-before-published §8): the normal dependency graph of hivevm-opamp-connect,
+# read
 # for that
 # package alone with `client` and `server`, must not name hivevm-pki, which hivevm-tls names only
 # behind its own `post-quantum`, a feature no crate of that graph turns on. The graph must name its
@@ -334,26 +337,26 @@ done < <(awk '$1 == "x509-cert" { print $2 }' <<< "$default_graph" | sort -u)
 if ! client_graph="$(cargo tree -p fleet-agent --locked -e normal --target all --all-features \
   --prefix none --format '{p} [{f}]')"; then
   echo "'cargo tree -p fleet-agent' failed, so the check that the Client links no issuing code" \
-    "(DEV-client-server-own-repositories §7) cannot run" >&2
+    "(DEV-libraries-packaged-before-published §7) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of the Client, and proves nothing.
 if ! grep -qE '^fleet-agent ' <<< "$client_graph"; then
   echo "'cargo tree -p fleet-agent' printed no graph of fleet-agent, so the check that the Client" \
-    "links no issuing code (DEV-client-server-own-repositories §7) cannot run" >&2
+    "links no issuing code (DEV-libraries-packaged-before-published §7) cannot run" >&2
   exit 1
 fi
 client_pki="$(grep -E '^hivevm-pki ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
   echo "the Client links issuing code: the normal dependency graph of fleet-agent turns on" \
-    "'issue' of hivevm-pki, which only its tests may (DEV-client-server-own-repositories §7);" \
+    "'issue' of hivevm-pki, which only its tests may (DEV-libraries-packaged-before-published §7);" \
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-pki' shows the path" >&2
   exit 1
 fi
 client_archive="$(grep -E '^hivevm-archive ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?pack(,[^]]*)?\]' <<< "$client_archive"; then
   echo "the Client links a packer: the normal dependency graph of fleet-agent turns on 'pack' of" \
-    "hivevm-archive, which only the operator tool may (DEV-client-server-own-repositories §4);" \
+    "hivevm-archive, which only the operator tool may (DEV-libraries-packaged-before-published §4);" \
     "'cargo tree -p fleet-agent -e normal,features -i hivevm-archive' shows the path" >&2
   exit 1
 fi
@@ -361,7 +364,7 @@ if grep -qE '\[([^]]*,)?pkcs11(,[^]]*)?\]' <<< "$client_pki" ||
   grep -qE '^cryptoki ' <<< "$client_graph"; then
   echo "the Client links a PKCS#11 module loader: the normal dependency graph of fleet-agent" \
     "turns on 'pkcs11' of hivevm-pki or names cryptoki, which only the Server and the operator" \
-    "tool may (DEV-client-server-own-repositories §7);" \
+    "tool may (DEV-libraries-packaged-before-published §7);" \
     "'cargo tree -p fleet-agent -e normal,features -i cryptoki' shows the path" >&2
   exit 1
 fi
@@ -401,7 +404,7 @@ fi
 if grep -qE '^hivevm-pki ' <<< "$opamp_graph"; then
   echo "hivevm-opamp-connect links hivevm-pki: the normal dependency graph of hivevm-opamp-connect with client" \
     "and server names it, which hivevm-tls takes only behind its own post-quantum" \
-    "(DEV-communication-libraries-count-senders §10, DEV-client-server-own-repositories §8); 'cargo tree -p hivevm-opamp-connect" \
+    "(DEV-communication-libraries-count-senders §10, DEV-libraries-packaged-before-published §8); 'cargo tree -p hivevm-opamp-connect" \
     "-e normal,features --no-default-features --features client,server -i hivevm-pki' shows the" \
     "path" >&2
   exit 1

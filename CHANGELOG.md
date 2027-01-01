@@ -20,7 +20,8 @@ carries a date once its tag exists.
 ### Changed
 
 - **A Client takes a raised floor from a Server of a later release**
-  ([DEV-client-server-own-repositories §15](docs/adr/DEV-client-server-own-repositories.md)). The
+  ([DEV-libraries-packaged-before-published §15](docs/adr/DEV-libraries-packaged-before-published.md)).
+  The
   package floors a Server serves on `/v1/package-floors` and `/v1/package-floors/ml-dsa-65` are now
   read with any field the Client does not know ignored. Before, a Client dropped every served floor
   of a body that carried one, logged that it could not fetch them, and went on deciding offers by
@@ -29,7 +30,8 @@ carries a date once its tag exists.
   bytes as before, and `package-floors.json`, the file a Client keeps, still refuses a field it
   does not know. **What to do:** nothing.
 - **The Packages tab refuses a signing file with a field the format does not define**
-  ([DEV-client-server-own-repositories §12](docs/adr/DEV-client-server-own-repositories.md)). A
+  ([DEV-libraries-packaged-before-published §12](docs/adr/DEV-libraries-packaged-before-published.md)).
+  A
   field the format does not define, at the top or in an entry, or a `signature_ml_dsa` in an
   `opamp-fleet-signing-v1` file, now imports nothing, and the result names the field, as
   `opamp-fleetctl package sign` refuses the same file. Before, the tab wrote the signatures it
@@ -232,7 +234,7 @@ carries a date once its tag exists.
 
 - **The Client's unpacking logs under `hivevm_archive`, and the directories it and the Server
   create privately are owner-only up from the first one created**
-  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
+  ([DEV-libraries-packaged-before-published](docs/adr/DEV-libraries-packaged-before-published.md)).
   A member the Client leaves outside a program's directory is logged at `debug` under
   `hivevm_archive` instead of `fleet_util::archive`. Where the Server's file store or the Client's
   state creates a missing parent of a private directory, the parent is `0700` rather than the
@@ -240,7 +242,7 @@ carries a date once its tag exists.
   `hivevm_archive`.
 
 - **The libraries' log targets carry their new names**
-  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
+  ([DEV-libraries-packaged-before-published](docs/adr/DEV-libraries-packaged-before-published.md)).
   The libraries the Server, the Client and `opamp-fleetctl` are built on are renamed: `opamp` to
   `hivevm-opamp`, `opamp-connect` to `hivevm-opamp-connect`, `fleet-transport` to
   `hivevm-transport`, `fleet-tls` to `hivevm-tls` and `fleet-pki` to `hivevm-pki`. A line they
@@ -4642,7 +4644,7 @@ a test dependency updated. **What to do:** nothing.
   place; such an artifact is now unpacked instead. Nothing else changes: `.tar.gz` stays the
   right container for a tree on Unix, being the one that carries file modes.
 - **The operator tools moved to their own crate**
-  ([DEV-client-server-own-repositories](docs/adr/DEV-client-server-own-repositories.md)).
+  ([DEV-libraries-packaged-before-published](docs/adr/DEV-libraries-packaged-before-published.md)).
   `opamp-package-sign` and the new `opamp-package-fetch` are `crates/package-tools`, not binaries
   of the Client: the crate that runs on every managed host no longer carries tooling that never
   runs there. The binaries keep their names and their behaviour.

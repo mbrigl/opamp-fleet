@@ -6,7 +6,8 @@
 
 use libfuzzer_sys::fuzz_target;
 
-// `fleet-tools` has no library (DEV-client-server-own-repositories §6), so the parsers are compiled
+// `fleet-tools` has no library (DEV-libraries-packaged-before-published §6), so the parsers are
+// compiled
 // in by
 // their path. This target calls four of them.
 #[allow(

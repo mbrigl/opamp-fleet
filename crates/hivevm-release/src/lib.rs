@@ -6,7 +6,7 @@
 //! version with, read from the git repository the program is built in. A crate turns `build` on
 //! only under `[build-dependencies]`, so the repository's reader reaches no program.
 
-// DEV-client-server-own-repositories §2 and §4: a `hivevm-` library of its own, which names no
+// DEV-libraries-packaged-before-published §2 and §4: a `hivevm-` library of its own, which names no
 // other crate of the workspace (§8).
 
 #![forbid(unsafe_code)]

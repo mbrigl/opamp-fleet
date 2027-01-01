@@ -6,7 +6,7 @@
 //! whoever matches against it read the same table, because they are two halves of one comparison.
 
 // The platform vocabulary of PKG-signed-packages-and-delivery §6, generic and so in a `hivevm-`
-// library (DEV-client-server-own-repositories §4).
+// library (DEV-libraries-packaged-before-published §4).
 
 use std::fmt;
 
@@ -207,7 +207,7 @@ mod tests {
     /// A refused token is the library's own error, and its message names the part and the token as
     /// it was handed in. A token is trimmed, lowered and folded before its shape is judged, so
     /// `Linux` passes.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_refused_token_is_the_librarys_error() {
         assert_eq!(

@@ -332,7 +332,7 @@ const CONTRACT_IN_THE_PAGE: &str = "{/* the Server fills this in */}";
 /// The bundled UI as the Server serves it: the embedded page with the values of `fleet-protocol` it
 /// shows by filled in, the Client's own Agent type and the attribute, with its value, by which an
 /// Agent asks for both package signatures. The page states none of them
-/// (DEV-client-server-own-repositories §12).
+/// (DEV-libraries-packaged-before-published §12).
 static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     let contract = serde_json::json!({
         "client_agent_type": fleet_protocol::attributes::CLIENT_AGENT_TYPE,

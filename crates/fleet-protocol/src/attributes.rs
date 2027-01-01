@@ -1,6 +1,6 @@
 //! This project's own attribute keys: the `supervisor.*` namespace in which a Client states what
 //! it carries and what it installed, and which the Server reads
-//! (DEV-client-server-own-repositories).
+//! (DEV-libraries-packaged-before-published).
 //! They are no semantic convention and no key of the Baseline, so they live here, not in
 //! `hivevm_opamp::attributes`.
 
@@ -37,9 +37,10 @@ mod tests {
 
     /// The fixed examples hold what a Client's own Agent and a Managed Process's Agent report under
     /// this project's keys: the Agent type, a kind the build carries and the ask for both
-    /// signatures, and the version of the installed Package (DEV-client-server-own-repositories
+    /// signatures, and the version of the installed Package
+    /// (DEV-libraries-packaged-before-published
     /// §16).
-    /// Verifies: DEV-client-server-own-repositories, CLT-client-measures
+    /// Verifies: DEV-libraries-packaged-before-published, CLT-client-measures
     #[test]
     fn the_fixed_attributes_are_this_projects_keys() {
         let client = pairs(include_str!("../examples/client-attributes.txt"));

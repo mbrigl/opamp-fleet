@@ -3604,8 +3604,8 @@ async fn put_floor(
 
 /// Each floors route of the Agent plane answers its fixed example of the contract byte for byte:
 /// the keys in the order of the alphabet, no space, no newline after the body
-/// (DEV-client-server-own-repositories §16).
-/// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+/// (DEV-libraries-packaged-before-published §16).
+/// Verifies: DEV-libraries-packaged-before-published, PKG-versions-high-water-mark-floor
 #[tokio::test]
 async fn each_floors_route_answers_its_fixed_example() {
     let dir = tempfile::tempdir().expect("tempdir");

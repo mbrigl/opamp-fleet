@@ -8,7 +8,7 @@
 
 // PKG-signed-packages-and-delivery §20, SEC-post-quantum-hybrid §28. The file is one an operator
 // keeps and carries, no body an end serves, so it is read strictly
-// (DEV-client-server-own-repositories §15).
+// (DEV-libraries-packaged-before-published §15).
 
 use serde::{Deserialize, Serialize};
 
@@ -89,7 +89,7 @@ mod tests {
     const V2: &str = include_str!("../examples/signing-file-v2.json");
 
     /// Each fixed example reads as its format and writes back byte for byte.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn each_example_reads_as_its_format_and_writes_back_byte_for_byte() {
         for (example, format, ml_dsa) in [(V1, FORMAT_V1, false), (V2, FORMAT_V2, true)] {
@@ -105,7 +105,7 @@ mod tests {
     }
 
     /// A field this format does not know, at the top or in an entry, is refused.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_field_it_does_not_know_is_refused_at_the_top_and_in_an_entry() {
         let mut top: serde_json::Value = serde_json::from_str(V1).expect("json");
@@ -120,7 +120,7 @@ mod tests {
 
     /// [`FIELDS`] and [`ENTRY_FIELDS`] are the fields [`write`] writes, in its order, so the
     /// formats a page states against them are the ones a file holds.
-    /// Verifies: DEV-client-server-own-repositories
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn the_fields_are_the_ones_written_in_their_order() {
         let text = write(&read(V2).expect("read")).expect("write");

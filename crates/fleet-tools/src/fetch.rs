@@ -119,7 +119,7 @@ enum AgentKind {
 }
 
 /// Each agent's value on the command line. The Client's own is its Agent type, which only
-/// `fleet-protocol` states (DEV-client-server-own-repositories §12).
+/// `fleet-protocol` states (DEV-libraries-packaged-before-published §12).
 impl ValueEnum for AgentKind {
     fn value_variants<'a>() -> &'a [Self] {
         &[
@@ -369,7 +369,8 @@ fn numbered_repack(version: &str, repack: u32) -> Result<String, String> {
 /// that name yet.
 ///
 /// The body is compiled in rather than read from the repository: this tool is released as a binary
-/// an operator runs anywhere (DEV-client-server-own-repositories), so a file path beside it would
+/// an operator runs anywhere (DEV-libraries-packaged-before-published), so a file path beside it
+/// would
 /// be a
 /// default that only works in a checkout.
 struct DefaultConfiguration {
@@ -1742,8 +1743,8 @@ async fn get_github(url: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     /// The agents keep their values on the command line, and the Client's is its Agent type as
-    /// `fleet-protocol` states it (DEV-client-server-own-repositories §12).
-    /// Verifies: DEV-client-server-own-repositories
+    /// `fleet-protocol` states it (DEV-libraries-packaged-before-published §12).
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn each_agent_keeps_its_value_and_the_clients_is_its_agent_type() {
         use clap::ValueEnum as _;
@@ -2030,8 +2031,8 @@ mod tests {
     }
 
     /// A platform token that cannot be canonical is refused with the words the tool printed before
-    /// the token moved to `hivevm_release` (DEV-client-server-own-repositories §11).
-    /// Verifies: DEV-client-server-own-repositories
+    /// the token moved to `hivevm_release` (DEV-libraries-packaged-before-published §11).
+    /// Verifies: DEV-libraries-packaged-before-published
     #[test]
     fn a_refused_platform_token_keeps_its_message() {
         let assets = vec![asset("otelcol_0.158.0_darwin_amd64.tar.gz")];

@@ -24,7 +24,8 @@ mod tests {
     use super::*;
 
     /// The fixed enrolment request rests on the fixed hostless certificate, and its key signed the
-    /// request's new key under the bootstrap statement (DEV-client-server-own-repositories §16).
+    /// request's new key under the bootstrap statement
+    /// (DEV-libraries-packaged-before-published §16).
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_enrolment_request_proves_its_bootstrap_certificate() {

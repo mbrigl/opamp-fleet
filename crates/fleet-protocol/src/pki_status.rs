@@ -83,7 +83,7 @@ mod tests {
     }
 
     /// The line of the fixed certificate at 2035-12-20, twelve days before its end, is the
-    /// example, byte for byte (DEV-client-server-own-repositories §16).
+    /// example, byte for byte (DEV-libraries-packaged-before-published §16).
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_fixed_certificate_s_line_is_the_example() {

@@ -25,7 +25,7 @@ pub fn leaf_common_name(ca_common_name: &str) -> String {
     format!("{stem} Certificate")
 }
 
-/// Why a name is refused (DEV-client-server-own-repositories §11): each carries the value.
+/// Why a name is refused (DEV-libraries-packaged-before-published §11): each carries the value.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NameError {
     /// A product outside its grammar.
@@ -73,7 +73,8 @@ pub fn check_organization(value: &str) -> Result<(), NameError> {
 mod tests {
     use super::*;
 
-    /// The leaf of the fixed CA is named as the example says (DEV-client-server-own-repositories
+    /// The leaf of the fixed CA is named as the example says
+    /// (DEV-libraries-packaged-before-published
     /// §16).
     /// Verifies: OPS-operator-program-fleetctl
     #[test]

@@ -45,7 +45,8 @@ const MAX_BYTES: usize = 1 << 20;
 /// One floor as this Client keeps it: the version, and the operator's signature over its
 /// statement in hex (`fleet_protocol::package::floor_statement`). The file is the Client's own
 /// and no part of the contract, so it refuses a field it does not know
-/// (DEV-client-server-own-repositories §15); a served floor is `fleet_protocol::floors::Floor`.
+/// (DEV-libraries-packaged-before-published §15); a served floor is
+/// `fleet_protocol::floors::Floor`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Floor {
@@ -499,7 +500,7 @@ mod tests {
     /// A file that does not parse, maps a type to a version that is not SemVer, or holds a field
     /// the Client does not know, is never read as empty: every floor answers a reason naming the
     /// file, and nothing fetched replaces it.
-    /// Verifies: PKG-versions-high-water-mark-floor, DEV-client-server-own-repositories
+    /// Verifies: PKG-versions-high-water-mark-floor, DEV-libraries-packaged-before-published
     #[test]
     fn an_unreadable_floors_file_answers_every_floor_with_its_name() {
         let operator = keypair();
@@ -510,7 +511,7 @@ mod tests {
                 serde_json::json!({"otelcol": {"version": "1.19", "signature": "00"}}).to_string(),
             ),
             // The kept file is the Client's own, so it stays strict where the served body is not
-            // (DEV-client-server-own-repositories §15).
+            // (DEV-libraries-packaged-before-published §15).
             (
                 "with a field it does not know",
                 serde_json::json!({"otelcol": {"version": "2.0.0", "signature": "00", "x": 1}})
@@ -696,8 +697,8 @@ mod tests {
 
     /// A Server of a later release serves a raised floor with a field this Client does not know:
     /// the Client keeps the raised floor, so it refuses an offer below it, where it dropped the
-    /// whole body before (DEV-client-server-own-repositories §15).
-    /// Verifies: DEV-client-server-own-repositories, PKG-versions-high-water-mark-floor
+    /// whole body before (DEV-libraries-packaged-before-published §15).
+    /// Verifies: DEV-libraries-packaged-before-published, PKG-versions-high-water-mark-floor
     #[test]
     fn a_raised_floor_served_with_a_field_of_a_later_release_is_kept() {
         let dir = tempfile::tempdir().expect("tempdir");

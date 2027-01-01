@@ -1004,8 +1004,8 @@ mod tests {
 
     /// The fixed bootstrap request is an enrolment of the fixed bootstrap certificate, and of no
     /// other; the certificate naming a host speaks as it, and the one naming none as the derived
-    /// host of the example (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, CLT-modes-and-gateway-bounds
+    /// host of the example (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, CLT-modes-and-gateway-bounds
     #[test]
     fn the_fixed_requests_and_certificates_are_read_as_their_examples() {
         let uid = InstanceUid::default();

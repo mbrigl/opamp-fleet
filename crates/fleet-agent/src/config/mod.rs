@@ -1938,8 +1938,8 @@ impl ClientConfig {
 mod tests {
 
     /// The fixed example of a token reads as the token a token file holds
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, SEC-enrolment-bootstrap-or-token
+    /// (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-enrolment-bootstrap-or-token
     #[test]
     fn the_fixed_example_of_a_token_is_a_token_file() {
         let example: &[u8] = include_bytes!("../../../fleet-protocol/examples/enrolment-token.txt");
@@ -3555,8 +3555,8 @@ mod tests {
     }
 
     /// A malformed `verification_key_ml_dsa` is refused in the words of today, with the hex error a
-    /// text that is no hex leaves to its cause (DEV-client-server-own-repositories §11).
-    /// Verifies: DEV-client-server-own-repositories, SEC-post-quantum-hybrid
+    /// text that is no hex leaves to its cause (DEV-libraries-packaged-before-published §11).
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-post-quantum-hybrid
     #[test]
     fn a_malformed_ml_dsa_key_is_refused_with_its_cause() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -1,6 +1,6 @@
 //! A library's error as the operator tool prints it: its message, then each cause the library
 //! leaves to `source()`, down to the first error that is no library's
-//! (DEV-client-server-own-repositories §11).
+//! (DEV-libraries-packaged-before-published §11).
 
 use std::error::Error;
 

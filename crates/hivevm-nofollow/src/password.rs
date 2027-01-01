@@ -3,7 +3,7 @@
 //! read, so it reads the file through no link at the directories it names.
 
 // CLT-service-accounts-sysusers-network §11, SEC-enrolment-bootstrap-or-token §29,
-// SEC-client-secrets-kept-close, DEV-client-server-own-repositories §10 and §11.
+// SEC-client-secrets-kept-close, DEV-libraries-packaged-before-published §10 and §11.
 
 use std::path::{Path, PathBuf};
 

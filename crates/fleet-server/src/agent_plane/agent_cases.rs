@@ -1896,8 +1896,8 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     /// The body the Server writes for the fixed list's certificates is the example byte for byte
-    /// (DEV-client-server-own-repositories §16).
-    /// Verifies: DEV-client-server-own-repositories, SEC-admission-bootstrap-ca-optional
+    /// (DEV-libraries-packaged-before-published §16).
+    /// Verifies: DEV-libraries-packaged-before-published, SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_gateways_list_is_written_as_its_fixed_example() {
         let example = include_str!("../../../fleet-protocol/examples/revocation-list.json");

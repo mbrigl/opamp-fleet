@@ -65,7 +65,7 @@ mod tests {
     use crate::bootstrap_proof::URI_PREFIX;
 
     /// Each fixed request carries its one proof and not the other
-    /// (DEV-client-server-own-repositories §16).
+    /// (DEV-libraries-packaged-before-published §16).
     /// Verifies: CLT-modes-and-gateway-bounds
     #[test]
     fn each_fixed_request_carries_its_one_proof() {

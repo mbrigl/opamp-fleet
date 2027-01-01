@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of .github/scripts/check-build-hardening.sh.
-# Verifies: DEV-client-server-own-repositories NUC-checks-run-by-nuc
+# Verifies: DEV-libraries-packaged-before-published NUC-checks-run-by-nuc
 #
 # Each case builds a fixture under a temporary directory — a release workflow, a second workflow,
 # rust-toolchain.toml, Cargo.toml and the crate roots the check names — runs the check against
