@@ -4,7 +4,7 @@
 # release.
 # comments/width, off until named, holds the convention "A comment wraps at 100 columns" of
 # docs/CONVENTIONS.md. 0.13.0 is the first nuc that reads not_gates.
-minimum = "0.16.13"
+minimum = "0.16.14"
 rules = [
   "boundary/core",
   "budget/list",
@@ -150,14 +150,6 @@ label = "Named tests"
 run = ["bash", "scripts/check-named-tests.sh"]
 
 [[check]]
-label = "Named test markers self-test"
-run = ["bash", "scripts/test-check-named-test-markers.sh"]
-
-[[check]]
-label = "Named test markers"
-run = ["bash", "scripts/check-named-test-markers.sh"]
-
-[[check]]
 label = "Timed waits sensor self-test"
 run = ["bash", "scripts/test-report-timed-waits.sh"]
 
@@ -176,30 +168,6 @@ run = ["bash", "scripts/test-check-moved-paths.sh"]
 [[check]]
 label = "Moved paths"
 run = ["bash", "scripts/check-moved-paths.sh"]
-
-[[check]]
-label = "Cited commits sensor self-test"
-run = ["bash", "scripts/test-report-cited-commits.sh"]
-
-[[check]]
-label = "Cited commits sensor"
-run = ["bash", "scripts/report-cited-commits.sh"]
-
-[[check]]
-label = "Implements sensor self-test"
-run = ["bash", "scripts/test-report-implements-adrs.sh"]
-
-[[check]]
-label = "Implements sensor"
-run = ["bash", "scripts/report-implements-adrs.sh"]
-
-[[check]]
-label = "Changelog sensor self-test"
-run = ["bash", "scripts/test-report-changelog.sh"]
-
-[[check]]
-label = "Changelog sensor"
-run = ["bash", "scripts/report-changelog.sh"]
 
 [[check]]
 label = "Development PKI self-test"

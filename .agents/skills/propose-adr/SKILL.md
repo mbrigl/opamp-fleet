@@ -89,6 +89,11 @@ Commit on a branch and hand the ADR to the human as
 asks. What follows is
 [NUC-decisions-are-proposed-then-accepted §4](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md).
 
+An ADR may hold a list that only the review of its implementation completes, such as the
+differences of a port from its script. Hand it to the human for acceptance once that review has
+ended. Until then, each difference the review finds returns as a revision, not as a successor.
+The human's review of the proposal still lets the code start.
+
 ## 5. The acceptance
 
 For an ADR whose `Supersedes:` field names others, the acceptance moves the citations as

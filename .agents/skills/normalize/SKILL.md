@@ -68,8 +68,10 @@ the criteria, and, for an adoption, each decision found outside a record with wh
    hand what it lists as left, and the citations noted in the step before.
 4. Name every accepted ADR whose basis the change moves, and why. The human judges that list.
 5. Run `nuc gate`, commit on the normalization's
-   branch, `chore/normalize`, and hand the commit to the human with the map. The supersessions
-   and the record follow on the same branch once the human has confirmed it.
+   branch, `chore/normalize`, and hand the commit to the human with the map. The commit carries
+   the map in its body, under a line that reads `ADR map:` alone, as in
+   [section 6](#6-review-and-hand-off). The supersessions and the record follow on the same branch
+   once the human has confirmed it.
 
 ## 3. The supersessions
 
@@ -142,7 +144,7 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
 
 1. **Inputs.** Name with the human the tag the `Template release` line of
    [`README.md`](../../../README.md) names and the tag to take up. Read the release notes of every
-   release between the two. Keep for step 5 each map of a re-cut a note carries
+   release between the two. Keep for step 6 each map of a re-cut a note carries
    (`OPS-template-cuts-its-releases §3` of hivevm/nuc-tools).
    A project on a release before `v0.9.0` still has numbered ADRs. It first takes up a `v0.9`
    release with the copy of this skill that release ships, which migrates the record once.
@@ -161,16 +163,25 @@ own ADRs stay as they are; no inherited ADR is merged into its record. Work on a
    the repository settings follow as [section 1](#1-entry-point-and-inputs) says.
 4. **The release line.** Move the `Template release` line to the new tag in the same change
    ([NUC-releases-are-semver-tags §5](../../../docs/adr/NUC-releases-are-semver-tags.md)).
-5. **The checks.** Run `nuc gate` and fix the
+5. **The new `nuc`.** Where the new `nuc.toml` raises the `minimum`, the running container keeps
+   the old `nuc`. Leave a hand-off note under `.scratch/` for the next session, then rebuild the
+   Dev Container. Its Feature installs the `nuc` of the lock that step 3 took up, and its start
+   command sets the git settings again.
+6. **The checks.** Run `nuc gate` and fix the
    project's own files until it passes. Where a map from step 1 moves a clause the project cites,
-   list the citations with `git grep -nwE '<old identifiers>'` and move each as the map says, in
-   accepted ADRs too
+   write the map under `.scratch/` and move the citations with `nuc remap <map file>`, in accepted
+   ADRs too
    ([NUC-decisions-are-proposed-then-accepted §6](../../../docs/adr/NUC-decisions-are-proposed-then-accepted.md)).
+   Rewrite by hand what it lists as left. A new home whose file the tree lacks, such as an `OPS-`
+   ADR, is cited as `OPS-<slug> §n of hivevm/nuc-tools`
+   (`API-adr-refs-reads-qualified-homes` of hivevm/nuc-tools).
    Split a line the move pushed past the width and compare the counts as steps 3 and 4 of
    [`propose-adr`, the acceptance](../propose-adr/supersede.md#3-the-acceptance) say.
    The commit that moves them carries the map under a line that reads `ADR map:` alone, as in
    [section 6](#6-review-and-hand-off).
+   `nuc sense review-binding` passes such a commit, and one that changes no ADR text but the
+   base's (`API-review-binding-passes-take-ups` of hivevm/nuc-tools).
    Where the cited clause changed its meaning, hand the ADR to the human for a supersession instead.
-6. **Hand-off.** Hand the branch to the human with the two tags and, for a re-cut, the citations
+7. **Hand-off.** Hand the branch to the human with the two tags and, for a re-cut, the citations
    that moved. One pull request lands it
    ([NUC-main-only-via-pr §4](../../../docs/adr/NUC-main-only-via-pr.md)).

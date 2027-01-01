@@ -1,8 +1,8 @@
-# Cases of scripts/check-named-tests.sh, read by scripts/test-check-named-tests.sh: the cases the
-# rule had in the self-test of the template's scripts/check-traceability.sh.
+# Cases of scripts/check-named-tests.sh, read by scripts/test-check-named-tests.sh: first the
+# cases the rule traceability/named-tests had in the self-test of the template's
+# scripts/check-traceability.sh, then those of traceability/named-test-markers.
 #
-# One case per line, four fields separated by ' | ', the fields of
-# scripts/fixtures/check-named-test-markers.txt:
+# One case per line, four fields separated by ' | ':
 #
 #   <pass or fail> | <what the output holds, or -> | <name> | <tree>
 #
@@ -19,11 +19,15 @@
 #                              <status>\n\n## Decision\n\nWe will.\n\n## Enforcement\n\n<lines>\n',
 #                              the lines of its Enforcement from line 11 on; the status is
 #                              accepted, proposed, rejected, or superseded:<id>
+#   names <id> <status> [<test>...]
+#                              docs/adr/<id>.md, whose Enforcement names each test in backticks,
+#                              one list item each
 #   text <file> <lines>        the file, holding the lines, its directories made
 #
-# In the lines, ' ⏎ ' separates two. An identifier is written as in
-# scripts/fixtures/check-named-test-markers.txt: a colon after two to five capital letters, not
-# preceded by a letter, a digit, or '_', and before a letter or a digit, reads as a hyphen.
+# In the lines, ' ⏎ ' separates two, and '%mark' reads as the marker word and its colon, so that
+# the traceability check does not read a case as a citation. An identifier is written with a
+# colon for its hyphen: a colon after two to five capital letters, not preceded by a letter, a
+# digit, or '_', and before a letter or a digit, reads as a hyphen.
 
 pass | - | an Enforcement naming a test and a setting that are defined | adr SEC:decision-1 accepted `a_named_test_is_defined` and `a_setting_is_named` decide it. ;; text tests/t.rs     async fn a_named_test_is_defined() {} ;; text tests/c.rs struct C { ⏎     pub a_setting_is_named: u8, ⏎ }
 fail | traceability/named-tests:undefined @ docs/adr/SEC:decision-1.md:11 @ a_test_that_is_gone | an Enforcement naming a test no file defines, a comment or Markdown naming it | adr SEC:decision-1 accepted `a_test_that_is_gone` decides it. ;; text tests/t.rs // fn a_test_that_is_gone() was renamed ;; text tests/c.toml # a_test_that_is_gone = 1 ;; text tests/notes.md fn a_test_that_is_gone() {}
@@ -46,3 +50,27 @@ fail | traceability/named-tests:elsewhere @ one_two_three_four @ tests/c.rs | a 
 pass | - | a proposed ADR may name a test still to come | adr SEC:decision-1 proposed `a_test_still_to_come` will decide it.
 pass | - | a superseded or a rejected ADR may name a test no file defines | adr SEC:decision-1 superseded:SEC:decision-2 `a_test_long_since_gone` decided it. ;; adr SEC:decision-2 rejected `a_test_never_written` would have decided it.
 fail | traceability/named-tests:undefined @ a_test_in_an_ignored_file | a definition in a file git ignores does not count | adr SEC:decision-1 accepted `a_test_in_an_ignored_file` decides it. ;; text .gitignore build/ ;; text build/t.rs fn a_test_in_an_ignored_file() {}
+
+# traceability/named-test-markers: each named Rust test carries the marker of each accepted record
+# that names it. The name of each step 'names' is defined in the tree, so that the first rule holds.
+pass | - | a named test with its record's marker | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// What it decides. ⏎ /// %mark SEC:decision-1 ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark @ src/lib.rs:3 | a named test without a marker | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// What it decides. ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark | a named test with another record's marker only | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; names SEC:decision-2 accepted ;; text src/lib.rs /// %mark SEC:decision-2 ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark | a marker citing a longer identifier is no citation | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-10 ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+pass | - | a comment marker that lists the record among others, above an indented async test | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs     // %mark SEC:decision-2, G-1, SEC:decision-1 ⏎     #[tokio::test(flavor = "multi_thread")] ⏎     async fn a_named_test_is_held_to_its_mark() {}
+pass | - | a marker above a multi-line attribute | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-1 ⏎ #[cfg_attr( ⏎     windows, ⏎     ignore = "not here" ⏎ )] ⏎ #[test] ⏎ pub(crate) fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark @ src/lib.rs:6 | a bracket inside an attribute's string does not hide a later test | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs #[should_panic(expected = "index [")] ⏎ #[test] ⏎ fn first_test_of_the_file() {} ⏎  ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark | a marker parted from the test by a blank line | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-1 ⏎  ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark | a marker of the item before | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-1 ⏎ const X: u8 = 1; ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark | a marker inside the body | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs #[test] ⏎ fn a_named_test_is_held_to_its_mark() { ⏎     // %mark SEC:decision-1 ⏎ }
+pass | - | a proposed record's names are not read | names SEC:decision-1 proposed a_named_test_is_held_to_its_mark ;; text src/lib.rs #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+pass | - | a superseded record's names are not read | names SEC:decision-1 superseded:SEC:decision-9 a_named_test_is_held_to_its_mark ;; text src/lib.rs #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+pass | - | a rejected record's names are not read | names SEC:decision-1 rejected a_named_test_is_held_to_its_mark ;; text src/lib.rs #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+pass | - | a name of fewer than four words is not read | names SEC:decision-1 accepted too_short_name ;; text src/lib.rs #[test] ⏎ fn too_short_name() {}
+pass | - | a named function that is no test is not held | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// A helper. ⏎ #[cfg(unix)] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-2 @ a_named_test_is_held_to_its_mark | a test two records name carries both markers | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; names SEC:decision-2 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-1 ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark @ tests/other.rs:3 | each definition that is a test carries the marker | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs /// %mark SEC:decision-1 ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {} ;; text tests/other.rs  ⏎ #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+pass | - | a file git ignores is not read | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text .gitignore target/ ;; text src/lib.rs fn a_named_test_is_held_to_its_mark() {} ;; text target/copy.rs #[test] ⏎ fn a_named_test_is_held_to_its_mark() {}
+fail | traceability/named-test-markers:unmarked @ SEC:decision-1 @ a_named_test_is_held_to_its_mark @ src/lib.rs:12 | a helper a macro turns into tests is a test | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs macro_rules! both { ⏎     ($name:ident) => { ⏎         mod $name { ⏎             #[tokio::test] ⏎             async fn local() {} ⏎         } ⏎     }; ⏎ } ⏎  ⏎ /// A case run twice. ⏎ #[cfg(unix)] ⏎ async fn a_named_test_is_held_to_its_mark(via: u8) {} ⏎ both!( ⏎     #[cfg(unix)] ⏎     a_named_test_is_held_to_its_mark ⏎ );
+pass | - | a helper a macro turns into tests, with its marker | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs macro_rules! both { ⏎     ($name:ident) => { ⏎         mod $name { ⏎             #[tokio::test] ⏎             async fn local() {} ⏎         } ⏎     }; ⏎ } ⏎  ⏎ /// A case run twice. ⏎ /// %mark SEC:decision-1 ⏎ #[cfg(unix)] ⏎ async fn a_named_test_is_held_to_its_mark(via: u8) {} ⏎ both!( ⏎     #[cfg(unix)] ⏎     a_named_test_is_held_to_its_mark ⏎ );
+pass | - | a function passed to a macro that makes no test is not held | names SEC:decision-1 accepted a_named_test_is_held_to_its_mark ;; text src/lib.rs macro_rules! wrap { ⏎     ($name:ident) => { ⏎         fn x() { $name(); } ⏎     }; ⏎ } ⏎ fn a_named_test_is_held_to_its_mark() {} ⏎ wrap!(a_named_test_is_held_to_its_mark);
