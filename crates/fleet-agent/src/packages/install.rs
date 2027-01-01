@@ -73,11 +73,20 @@ pub fn make_executable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What the Client says of an encrypted archive opened without a key: the setting an operator
+/// fixes, `[packages] archive_key` (PKG-signed-packages-and-delivery). The operator tool words it
+/// alike, in its own code: the words are no contract between them.
+const ARCHIVE_KEY_REQUIRED: &str =
+    "the archive is encrypted; set [packages] archive_key in supervisor.toml";
+
+/// What the Client says of an archive the key does not open, or a damaged one.
+const ARCHIVE_KEY_WRONG: &str =
+    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+
 /// What the Client says when an artifact is not unpacked: the archive's own words, but where the
 /// key is at fault, which names the setting an operator fixes, `[packages] archive_key`
 /// (PKG-signed-packages-and-delivery, DEV-client-server-own-repositories §4).
 pub fn unpack_error(error: hivevm_archive::ArchiveError) -> String {
-    use fleet_core::archive::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     use hivevm_archive::ArchiveError;
     match error {
         ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),

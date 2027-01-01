@@ -126,7 +126,7 @@ listed "a crate a Client crate only tests with is not" "$w" fleet-agent fleet-co
 # This repository: the four crates the Client builds from today, not the Server's, and no crate
 # from a registry.
 out="$(bash "$CHECK" --list 2> "$work/stderr")" || sed 's/^/    /' "$work/stderr" >&2
-for c in fleet-agent hivevm-archive hivevm-opamp fleet-core; do
+for c in fleet-agent hivevm-archive hivevm-opamp fleet-protocol; do
   check "this workspace's list holds $c" grep -qx "$c" <<< "$out"
 done
 check "this workspace's list holds hivevm-pki, which the Client reads certificates with" \

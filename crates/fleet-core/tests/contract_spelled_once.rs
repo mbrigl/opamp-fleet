@@ -442,10 +442,11 @@ fn the_download_range_is_gone_from_the_core() {
         }
     }
     let mut found = Vec::new();
-    for (_, code) in source::production_files(&crates_dir().join("fleet-core").join("src")) {
+    let files = source::production_files(&crates_dir().join("fleet-core").join("src"));
+    assert!(!files.is_empty(), "the core is read");
+    for (_, code) in files {
         idents(code.to_token_stream(), &mut found);
     }
-    assert!(found.len() > 200, "the core is read: {} names", found.len());
     let moved: Vec<_> = found
         .iter()
         .filter(|name| {
@@ -469,7 +470,6 @@ fn gone_from_the_core(moved: &[&str]) {
             _ => None,
         })
         .collect();
-    assert!(modules.contains(&"audit_chain".to_string()), "{modules:?}");
     let still: Vec<_> = modules
         .iter()
         .filter(|m| moved.contains(&m.as_str()))
@@ -513,6 +513,15 @@ fn the_proofs_the_host_and_the_list_are_gone_from_the_core() {
     ]);
 }
 
+/// The audit chain's link went to the Client and to the Server, the error printer and the archive's
+/// words to each program: `fleet-core` declares no module `audit_chain`, `error` or `archive`, and
+/// re-exports none.
+/// Verifies: DEV-client-server-own-repositories
+#[test]
+fn the_audit_chain_the_printer_and_the_archive_words_are_gone_from_the_core() {
+    gone_from_the_core(&["audit_chain", "error", "archive"]);
+}
+
 /// The rule of a certificate's end moved to `hivevm-pki` and the line `pki status` prints to the
 /// contract: `fleet-core` declares no module `ending` and re-exports none.
 /// Verifies: DEV-client-server-own-repositories
@@ -545,9 +554,8 @@ fn the_bootstrap_file_and_the_names_are_gone_from_the_core() {
     gone_from_the_core(&["pkcs12", "identity", "naming"]);
 }
 
-/// `fleet-core` holds what step 2 has still to take out, and no more: `audit_chain`, `error`, and
-/// `archive`, the words the Client and the operator tool share, which the human kept here on
-/// 2026-12-31. A further module fails here (DEV-client-server-own-repositories §4 and §12).
+/// `fleet-core` holds no module: step 2 has taken out all it held, and the crate stays only for the
+/// structural tests under `tests/` (DEV-client-server-own-repositories §4 and §12).
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn the_core_holds_what_step_two_takes_and_no_more() {
@@ -563,7 +571,7 @@ fn the_core_holds_what_step_two_takes_and_no_more() {
             _ => None,
         })
         .collect();
-    assert_eq!(modules, ["archive", "audit_chain", "error"]);
+    assert!(modules.is_empty(), "the core still declares {modules:?}");
 }
 
 /// The statements, the pair check and this project's attribute keys moved to the contract:

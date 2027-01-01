@@ -45,8 +45,6 @@ hivevm-tls.workspace = true
 hivevm-transport = { workspace = true, features = ["server"] }
 # The identifier of a command the Server gives an Agent, a UUID v7 (opamp-spec v0.21.0).
 uuid.workspace = true
-# What the Server and the operator program implement alike (DEV-client-server-own-repositories).
-fleet-core.workspace = true
 # The client and bootstrap CAs issue through `hivevm-pki`'s `issue`
 # (DEV-client-server-own-repositories §7), and the key on a PKCS#11 token is reached through its
 # `pkcs11` (SEC-admission-bootstrap-ca-optional), and when a certificate ends is read through its

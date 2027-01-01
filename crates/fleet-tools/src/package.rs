@@ -516,11 +516,20 @@ enum ReadBack {
     Local(String),
 }
 
+/// What the tool says of an encrypted archive opened without a key: the setting an operator
+/// fixes, `[packages] archive_key` (PKG-signed-packages-and-delivery). The Client words it
+/// alike, in its own code: the words are no contract between them.
+const ARCHIVE_KEY_REQUIRED: &str =
+    "the archive is encrypted; set [packages] archive_key in supervisor.toml";
+
+/// What the tool says of an archive the key does not open, or a damaged one.
+const ARCHIVE_KEY_WRONG: &str =
+    "cannot open the archive — [packages] archive_key is wrong, or the archive is damaged";
+
 /// What the tool says when the artifact it wrote does not unpack: the archive's own words, but
 /// where the key is at fault, which names the setting a Client takes it in, `[packages]
 /// archive_key`.
 fn unpack_error(error: archive::ArchiveError) -> String {
-    use fleet_core::archive::{ARCHIVE_KEY_REQUIRED, ARCHIVE_KEY_WRONG};
     match error {
         archive::ArchiveError::KeyRequired => ARCHIVE_KEY_REQUIRED.to_string(),
         archive::ArchiveError::WrongKey => ARCHIVE_KEY_WRONG.to_string(),

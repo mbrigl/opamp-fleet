@@ -21,7 +21,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use fleet_core::audit_chain::{
+use super::audit_chain::{
     check_repair, line_hash, read_again_on_break, Repair, RepairFault, GENESIS, READ_AGAIN_AFTER,
 };
 use hivevm_nofollow::{HeldDir, Kind};

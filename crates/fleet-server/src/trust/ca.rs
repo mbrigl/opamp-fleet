@@ -2182,7 +2182,7 @@ mod tests {
             "-----BEGIN CERTIFICATE REQUEST-----\n{}\n-----END CERTIFICATE REQUEST-----\n",
             base64::engine::general_purpose::STANDARD.encode(b"no request at all")
         );
-        let expected = fleet_core::error::pki(&hivevm_pki::Error::RequestUnparsed);
+        let expected = crate::trust::error::with_causes(&hivevm_pki::Error::RequestUnparsed);
         assert_eq!(bootstrap_proof(&pem), Err(expected.clone()));
         assert_eq!(bootstrap_proof_certificate(&pem), Err(expected));
     }

@@ -10,8 +10,8 @@
 # Client gains is tested without an edit here, and one only the Server builds stays out, as does one
 # fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the Client
 # runs on: hivevm-nofollow's no-follow file operations and hivevm-archive's unpackers have a Unix
-# and a Windows path, fleet-core is what the Client shares with the Server, hivevm-pki reads the
-# certificates of both, hivevm-tls builds the TLS and the HTTPS clients of both, and
+# and a Windows path, fleet-protocol is the contract the Client shares with the Server, hivevm-pki
+# reads the certificates of both, hivevm-tls builds the TLS and the HTTPS clients of both, and
 # hivevm-transport holds the connections both share, whose listener wakes its writers differently on
 # each platform (SEC-tls13-transports-bounded, DEV-communication-libraries-count-senders).
 # hivevm-opamp-connect is built with both of its features, as a Gateway serves its downstreams with

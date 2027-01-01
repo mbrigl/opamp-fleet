@@ -43,7 +43,6 @@ hivevm-archive = { path = "crates/hivevm-archive", version = "0.8" }
 hivevm-release = { path = "crates/hivevm-release", version = "0.8" }
 # The contract, with a version of its own (DEV-client-server-own-repositories §1).
 fleet-protocol = { path = "crates/fleet-protocol", version = "0.1" }
-fleet-core = { path = "crates/fleet-core" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
 axum = "0.8"
 prost = "0.14"

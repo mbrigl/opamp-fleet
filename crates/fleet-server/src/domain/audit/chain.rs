@@ -1,7 +1,8 @@
-//! What the Server's audit record and the Client's share (SEC-audit-records-chained): the link of
-//! the hash chain, by which each entry names the SHA-256 of the line before it as written and the
-//! first entry of a chain names 64 zeros; the read once more of a record a running program may be
-//! writing; and the check of the entry that closes a torn end (§3 and §21).
+//! The link of the Server's audit chain (SEC-audit-records-chained): each entry names the SHA-256
+//! of the line before it as written and the first entry of a chain names 64 zeros; the read once
+//! more of a record a running program may be writing; and the check of the entry that closes a
+//! torn end (§3 and §21). The Client holds its own, which reads a record of the same shape
+//! (DEV-client-server-own-repositories §10).
 
 use std::time::Duration;
 

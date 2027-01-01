@@ -7,16 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[dependencies]
-# Certificates read: the one workspace crate this one names (DEV-client-server-own-repositories
-# §8). Without `issue`, so the Client links no issuing code through this crate
-# (DEV-client-server-own-repositories §7). With `pkcs12`, so `error` tells its codec's errors
-# apart.
-hivevm-pki = { workspace = true, features = ["pkcs12"] }
-# The link of an audit record's hash chain: the SHA-256 of a line, in hex (`audit_chain`).
-sha2.workspace = true
-hex.workspace = true
-
 [dev-dependencies]
 # The workspace a structural test writes to read it back.
 tempfile = "3"

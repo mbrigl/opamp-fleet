@@ -377,17 +377,13 @@ Fourteen crates in one workspace
   crate but this one spells a path, the route, the token's prefix, a URI's prefix of a host or a
   proof, a proof's statement, the revocation list's path, a signing file's format, a signature
   statement's prefix, the attribute that asks for both signatures or a `supervisor.*` key.
-- **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  hash and the genesis of the Server's and the Client's
-  audit chains, the read once more of a record that breaks while
-  a running program writes it, and the check of the entry that closes a torn end, which both
-  verify commands call (`audit_chain`), a library's error printed with the causes it leaves to
-  `source()` (`error::with_causes`), which the module `error` of the Server, the Client and the
-  operator tool each calls with the libraries' error types it knows, and what the Client and the
-  operator tool say of an archive they cannot open (`archive`); the first
-  certificate of a CA file is read by `hivevm_tls::first_certificate`.
-  It reads certificates and requests through `hivevm-pki`, the one workspace crate it names, and
-  issues none: only its tests turn on `issue`.
+- **`fleet-core`** — empty: what the Server and the Client once shared here went to the `hivevm-`
+  libraries, to the contract, or to each program
+  ([DEV-client-server-own-repositories §10](adr/DEV-client-server-own-repositories.md)). It holds
+  only the structural tests under `crates/fleet-core/tests/` until they move and the crate goes.
+  Each program prints a library's error with the causes it leaves to `source()` through a module
+  `error` of its own (`with_causes`), which claims the libraries' error types it knows; the Client
+  and the operator tool each word an archive they cannot open in their own code.
 - **`fleet-server`** — the Server: the fleet and its Hosts, its Configurations, labels and the
   effective description Selectors match (`labels`), packages and Deployments, the Agent plane, and
   the Operator plane, whose credential check is `credentials`. Its library starts the program too
@@ -694,6 +690,9 @@ role nowhere and the test does not exempt it.
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The ports and the rules behind
   `audit` are the core's, in its submodules, which `domain::audit` re-exports
   ([SRV-groups-ranked-stores-behind-ports](adr/SRV-groups-ranked-stores-behind-ports.md)):
+  `domain::audit::chain` the link of the chain, the hash and the genesis of a line, the read once
+  more of a record that breaks while a running Server writes it, and the check of the entry that
+  closes a torn end;
   `domain::audit::store` the store's port `AuditStore` and the limits a store of files rotates by;
   `domain::audit::line` the line an entry is written as, its hash, and how a line names the lease
   its decision was taken under; `domain::audit::chains` which chain the next line goes into under a
@@ -979,7 +978,8 @@ role nowhere and the test does not exempt it.
   ([SEC-client-secrets-kept-close](adr/SEC-client-secrets-kept-close.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
   it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
-  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it. It takes
+  security decisions under `<state dir>/audit/`, linked by `observability::audit_chain`, the
+  Client's own link of the chain, and `supervisor audit verify` walks it. It takes
   no lock, so a walk that breaks or misses a listed file reads the record once more, as
   `server audit-verify` does
   ([SEC-audit-records-chained](adr/SEC-audit-records-chained.md)). The adapters that

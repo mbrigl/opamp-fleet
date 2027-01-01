@@ -277,19 +277,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("revocation_list", Core),
         ],
     ),
-    (
-        "fleet-core",
-        &[
-            ("", Root),
-            // What the Client and the operator tool say of an archive they cannot open.
-            ("archive", Core),
-            // The link of an audit record's hash chain, which the Server and the Client share.
-            ("audit_chain", Core),
-            // A library's error with the causes it leaves to `source()`, as the programs print it,
-            // which names `hivevm-pki`'s error types.
-            ("error", Adapter),
-        ],
-    ),
+    ("fleet-core", &[("", Root)]),
     (
         "fleet-server",
         &[
@@ -333,6 +321,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // (SRV-groups-ranked-stores-behind-ports §15, §16): which chain a line goes into, the
             // check of the checkpoints, the checkpoint's entry, the line and its hash, the refusals
             // counted, the store's port, and what a chain holds.
+            // The link of the Server's audit chain, the read once more and the check of a repair.
+            ("domain::audit::chain", Core),
             ("domain::audit::chains", Core),
             ("domain::audit::check", Core),
             ("domain::audit::checkpoint", Core),
@@ -437,6 +427,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("product", Core),
             ("shutdown", Core),
             ("observability::span", Core),
+            // The link of the Client's audit chain, the read once more and the check of a repair.
+            ("observability::audit_chain", Core),
             ("supervisor::agent", Core),
             ("supervisor::agent::connection_settings", Core),
             ("supervisor::agent::description", Core),
@@ -3520,7 +3512,6 @@ pub struct S(#[source] std::num::ParseIntError);
 /// `leaves_cause`: `fleet-core`, which prints `hivevm-pki`'s, and the programs, whose lists
 /// take `fleet-core`'s in too (DEV-client-server-own-repositories §11).
 const CAUSE_PRINTERS: &[(&str, &str)] = &[
-    ("fleet-core", "fleet-core/src/error.rs"),
     ("fleet-agent", "fleet-agent/src/error.rs"),
     ("fleet-server", "fleet-server/src/trust/error.rs"),
     ("fleet-tools", "fleet-tools/src/error.rs"),
@@ -3954,13 +3945,9 @@ fn unclaimed_errors(
 /// Verifies: DEV-client-server-own-repositories
 #[test]
 fn a_crate_claims_every_library_error_that_leaves_a_cause() {
-    let core = fs::read_to_string(crates_dir().join("fleet-core/src/error.rs")).unwrap();
     let mut found = Vec::new();
     for (printer, list) in CAUSE_PRINTERS {
-        let mut claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
-        if claimed.contains(&("fleet_core".to_owned(), "pki_leaves_cause".to_owned())) {
-            claimed.extend(claimed_errors(&core));
-        }
+        let claimed = claimed_errors(&fs::read_to_string(crates_dir().join(list)).unwrap());
         let mut leaving = BTreeSet::new();
         for (library, features) in libraries_built_with(printer) {
             let src = crates_dir().join(&library).join("src");

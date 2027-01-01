@@ -918,7 +918,6 @@ dependencies = [
  "base64",
  "clap",
  "dialoguer",
- "fleet-core",
  "fleet-protocol",
  "futures-util",
  "hex",
@@ -958,15 +957,6 @@ dependencies = [
  "windows-service",
  "x509-parser",
  "zeroize",
-]
-
-[[package]]
-name = "fleet-core"
-version = "0.8.19"
-dependencies = [
- "hex",
- "hivevm-pki",
- "sha2",
 ]
 
 [[package]]
@@ -1020,7 +1010,6 @@ dependencies = [
  "constant_time_eq",
  "cryptoki",
  "flate2",
- "fleet-core",
  "fleet-protocol",
  "futures-util",
  "hex",

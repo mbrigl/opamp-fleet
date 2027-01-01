@@ -4,7 +4,7 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use fleet_core::audit_chain::{read_again_on_break, READ_AGAIN_AFTER};
+use crate::domain::audit::{read_again_on_break, READ_AGAIN_AFTER};
 
 use crate::domain::audit::{line_hash, AuditStore, Held, Tail};
 
