@@ -18,10 +18,9 @@ name rules the collision out whatever the clock reads.
 
 ## Acceptance criteria
 
-- [ ] Given one test process, when `unique_pipe` is called many times at once from several
-  threads, then no two of the names it returns are alike.
-- [ ] Given the tests of the Client's channel on Windows, when the `client-windows` job runs them,
-  then each test binds the pipe it names without `Access is denied` from another test's pipe.
+- [ ] Given one test process, when `unique_pipe` is called many times in a row, then no two of the
+  names it returns are alike. The Windows clock ticks in steps of 100 ns, so a tight loop repeats a
+  name today; the test stands in the Windows-only test module, so it is seen to fail in CI alone.
 - [ ] Given the change, when `nuc gate` and the `client-windows` job of CI run, then both pass
   without a run of the job again.
 
@@ -30,8 +29,8 @@ name rules the collision out whatever the clock reads.
 - Touches: `crates/fleet-agent/src/supervisor/channel/windows.rs` (its test module: `unique_pipe`
   and its four callers)
 - `scripts/check-client-platform.sh`: how the Client's tests run on Windows, under `cargo test`
-- The convention on tests that ask only what every platform gives, in
-  [`docs/CONVENTIONS.md`](../../CONVENTIONS.md)
+- [`docs/CONVENTIONS.md`](../../CONVENTIONS.md), the entry "A test asks only what every platform
+  its crate's CI runs on gives"
 - The seam: the test module of `windows.rs`, which only the `client-windows` job compiles and runs
 
 ## Blocked by
