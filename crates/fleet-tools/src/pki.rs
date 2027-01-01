@@ -2859,6 +2859,56 @@ mod tests {
         ))
     }
 
+    /// A token that is not there, a PIN it refuses, and a module that does not load are each
+    /// refused in the words the tool gives today.
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_token_it_cannot_open_is_refused_in_the_words_of_today() {
+        let Some((options, _dir)) = fresh_token() else {
+            return;
+        };
+        let open = |options: &crate::token::TokenOptions| {
+            crate::token::Token::open(options)
+                .map(|_| ())
+                .expect_err("refused")
+        };
+        let missing = crate::token::TokenOptions {
+            token_label: "no-such-token".to_string(),
+            ..options.clone()
+        };
+        assert_eq!(
+            open(&missing),
+            "--token-label \"no-such-token\": no token of the module carries this label"
+        );
+        let wrong = options.pin_file.with_file_name("wrong-pin");
+        std::fs::write(&wrong, "not-the-pin").expect("wrong PIN");
+        let refused = crate::token::TokenOptions {
+            pin_file: wrong.clone(),
+            ..options.clone()
+        };
+        assert_eq!(
+            open(&refused),
+            format!(
+                "--pin-file {}: the token refuses the PIN: Function::Login: PinIncorrect",
+                wrong.display()
+            )
+        );
+        let gone = options.pin_file.with_file_name("no-such-module.so");
+        let unloaded = crate::token::TokenOptions {
+            pkcs11_module: gone.clone(),
+            ..options
+        };
+        // The loader's words for a module that is not there, as glibc's `dlerror` gives them.
+        let path = gone.display();
+        assert_eq!(
+            open(&unloaded),
+            format!(
+                "--pkcs11-module {path}: libloading error ({path}: cannot open shared \
+                 object file: No such file or directory)"
+            )
+        );
+    }
+
     /// Whether the certificate in `file` is signed by its own key.
     fn self_signed(file: &Path) -> bool {
         let pem = std::fs::read_to_string(file).expect("certificate");

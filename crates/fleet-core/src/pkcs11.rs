@@ -169,7 +169,10 @@ mod tests {
         assert_eq!(&der[..4], &[0x30, 38, 0x02, 33]);
         assert_eq!(der[4], 0);
         assert_eq!(&der[der.len() - 3..], &[0x02, 1, 2]);
-        assert!(der_signature(&[0; 63]).is_err());
+        assert_eq!(
+            der_signature(&[0; 63]).expect_err("short").to_string(),
+            "the token's signature is 63 bytes, not the 64 of P-256"
+        );
         assert!(der_signature(&[0; 10]).is_err());
     }
 
@@ -183,7 +186,10 @@ mod tests {
         wrapped.extend(&bare);
         assert_eq!(ec_point(&bare).expect("bare"), bare);
         assert_eq!(ec_point(&wrapped).expect("wrapped"), bare);
-        assert!(ec_point(&[0x04, 1, 2]).is_err());
+        assert_eq!(
+            ec_point(&[0x04, 1, 2]).expect_err("short").to_string(),
+            "its public key is no uncompressed P-256 point"
+        );
         let mut compressed = vec![0x04, 0x41, 0x02];
         compressed.extend([7u8; 64]);
         assert!(
