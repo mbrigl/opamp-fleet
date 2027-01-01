@@ -57,7 +57,7 @@ This is step 2 of
    that no rule they hold is lost.
 
 ## Implementation decisions
-
+- The order of the map in DEV-client-server-own-repositories §10 holds:
 - The order of the map in clause 10 of DEV-client-server-own-repositories holds:
   - the token buckets go to the transport library without a feature
     (DEV-communication-libraries-count-senders §11);
