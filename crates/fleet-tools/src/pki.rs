@@ -2659,6 +2659,47 @@ mod tests {
         assert_eq!(made_key(made).as_str(), "key");
     }
 
+    /// A `--password-file` is refused in the words of today: a file that cannot be read or is too
+    /// large with the reader's own error after the flag, and a file not UTF-8 or with an empty
+    /// first line with the flag and the path (OPS-operator-program-fleetctl §25).
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn a_password_file_it_cannot_take_is_refused_in_the_words_of_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let reader = |path: &Path| {
+            hivevm_nofollow::read_privileged(
+                path,
+                &[],
+                None,
+                hivevm_nofollow::Named::ByAdministrator,
+                4096,
+            )
+            .expect_err("the reader refuses it")
+        };
+        let p12 = dir.path().join("never read.p12");
+        let missing = dir.path().join("none");
+        assert_eq!(
+            p12_password(Some(&missing), false, &p12).expect_err("missing"),
+            format!("--password-file: {}", reader(&missing))
+        );
+        let file = dir.path().join("pass");
+        std::fs::write(&file, vec![b'x'; 4097]).expect("write");
+        assert_eq!(
+            p12_password(Some(&file), false, &p12).expect_err("too large"),
+            format!("--password-file: {}", reader(&file))
+        );
+        for (content, refusal) in [
+            (vec![0xff, b'\n'], "not UTF-8 text"),
+            (b"\nsecret".to_vec(), "its first line is empty"),
+        ] {
+            std::fs::write(&file, content).expect("write");
+            assert_eq!(
+                p12_password(Some(&file), false, &p12).expect_err(refusal),
+                format!("--password-file {}: {refusal}", file.display())
+            );
+        }
+    }
+
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_password_comes_from_a_file_or_a_terminal_and_never_from_a_flag() {

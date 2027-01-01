@@ -1709,6 +1709,46 @@ mod tests {
     use hivevm_opamp::proto::{AgentConfigMap, AgentConfigObject};
     use std::collections::HashMap;
 
+    /// A password file is refused in the words of today: a file that cannot be read or is too
+    /// large with the reader's own error after the flag, and a file not UTF-8 or with an empty
+    /// first line with the flag and the path (SEC-enrolment-bootstrap-or-token §29).
+    /// Verifies: SEC-enrolment-bootstrap-or-token
+    #[test]
+    fn a_password_file_it_cannot_take_is_refused_in_the_words_of_today() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let reader = |path: &Path| {
+            hivevm_nofollow::read_privileged(
+                path,
+                &[],
+                None,
+                hivevm_nofollow::Named::ByAdministrator,
+                4096,
+            )
+            .expect_err("the reader refuses it")
+        };
+        let missing = dir.path().join("none");
+        assert_eq!(
+            read_password_file(&missing, "--flag", &[]).expect_err("missing"),
+            format!("--flag: {}", reader(&missing))
+        );
+        let file = dir.path().join("pass");
+        std::fs::write(&file, vec![b'x'; 4097]).expect("write");
+        assert_eq!(
+            read_password_file(&file, "--flag", &[]).expect_err("too large"),
+            format!("--flag: {}", reader(&file))
+        );
+        for (content, refusal) in [
+            (vec![0xff, b'\n'], "not UTF-8 text"),
+            (b"\nsecret".to_vec(), "its first line is empty"),
+        ] {
+            std::fs::write(&file, content).expect("write");
+            assert_eq!(
+                read_password_file(&file, "--flag", &[]).expect_err(refusal),
+                format!("--flag {}: {refusal}", file.display())
+            );
+        }
+    }
+
     #[test]
     fn identity_is_stable_across_restarts() {
         let dir = tempfile::tempdir().expect("tempdir");
