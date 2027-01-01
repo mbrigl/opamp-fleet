@@ -59,14 +59,6 @@ Open, from the revision of 2027-01-01 that closes `fleet-core-goes`:
   DEV-libraries-packaged-before-published names them for step 2, so a successor drops them, such
   as the record of step 4 or 5. They alone fail on a directory `crates/fleet-core/` without a
   manifest; the successor that drops them says whether that case still needs a test.
-- A test: `unique_pipe` in `crates/fleet-agent/src/supervisor/channel/windows.rs` names a pipe by
-  the process id and the clock's nanoseconds. Two tests of one test binary that call it at once
-  can get one name, and the second `bind` is then refused, as a first pipe instance must be.
-  `a_peer_of_another_account_is_refused` failed with `bind: Access is denied` in the
-  `client-windows` job of #401 (run 53123052614, attempt 1), and the job was run again, which
-  the quality bar forbids for a flaky test
-  ([`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done)).
-  The cause is inferred, not reproduced; a counter in the name rules it out.
 - A test: `crates/fleet-server/tests/version_flag.rs` and
   `crates/fleet-server-ha/tests/version_flag.rs` take the version they expect from the code under
   test (review of #401, round 1, a lesser finding).
