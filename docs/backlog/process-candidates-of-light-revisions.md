@@ -21,8 +21,8 @@ Open, from the revision of 2026-12-31 that closes `fleet-protocol-and-release`:
   alone.
 - The record: SEC-client-secrets-kept-close lists the manifests that take `zeroize` and not
   `crates/fleet-protocol/`, which holds an enrolment token since #392 and a bootstrap file's key
-  since #396 (hand-off of #396, *Doubts*). It still lists `crates/fleet-core/`, deleted by #401;
-  the stale comment over `zeroize` in that crate's manifest went with it.
+  since #396 (hand-off of #396, *Doubts*). The stale comment over `zeroize` in
+  `crates/fleet-core/`'s manifest went with that crate in #401.
 - A check: each program claims the same library errors in its own `leaves_cause`, so a library
   error added in `fleet-protocol` takes three edits. The review of #395 found the Client mapping
   one by hand, and #396 added the same claims in three files. Since #401 `with_causes`,
@@ -31,10 +31,10 @@ Open, from the revision of 2026-12-31 that closes `fleet-protocol-and-release`:
   of the review of #401 found that test lost in the move.
 - A check: the static claim check keeps an arm for `hivevm_pki::pkcs12::OpenError`, in each
   program's `error.rs` since #401, that no program meets at run time (review of #396, round 1).
-- A check: the PEM guard in `fleet-server`'s `trust::ca` reads the tests of `fleet-protocol/src`,
-  `fleet-core/src` and others, and only the full gate meets it. Ticket 07's examples commit
-  4cd0d5c7 was red alone (hand-off c88d305b), and ticket 08's first gate run on d0cd7be5 was red
-  (hand-off ec51a453).
+- A check: the PEM guard in `fleet-server`'s `trust::ca` reads the tests of `fleet-protocol/src`
+  and others, no longer `fleet-core/src` since #401, and only the full gate meets it. Ticket 07's
+  examples commit 4cd0d5c7 was red alone (hand-off c88d305b), and ticket 08's first gate run on
+  d0cd7be5 was red (hand-off ec51a453).
 - The specification: Q-8 lists the protocol, the transport, TLS, certificates and the file and
   archive handling as libraries of their own, not the version grammar and the platform names
   `hivevm-release` holds since #388, nor the build stamp it holds since #401. A change of its
@@ -52,7 +52,7 @@ Open, from the revision of 2027-01-01 that closes `fleet-core-goes`:
   DEV-client-server-own-repositories can take the entries `libraries-that-open-a-file.md` and
   `floors-with-an-unknown-field.md` with it.
 - A check to drop, the proposal of this revision
-  ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the nine `*_gone_from_the_core`
+  ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the eight `*_gone_from_the_core`
   tests and `the_core_holds_what_step_two_takes_and_no_more` in
   `crates/fleet-protocol/tests/contract_spelled_once.rs`, and
   `fleet_core_keeps_no_version_and_no_build_script` in `dependency_direction.rs`, decide nothing

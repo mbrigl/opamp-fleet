@@ -89,7 +89,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   (5952319ba, #350). A test that compares a path as text compares what the code joins by `/` on
   every platform, or compares `Path` values: a structural test expected `crates/a/src/lib.rs`
   where Windows printed `crates\a\src\lib.rs`, and only the `client-windows` job found it
-  (ticket 06 of `fleet-core-goes`, #401).
+  (ticket 06 of `fleet-core-goes`, 61fad5e0).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive
   the same value from it, call one function. Two routes, a Gateway and the Server, or a list and
   a view of the same Agent are such paths. A second copy drifts: the path it misses admits what
