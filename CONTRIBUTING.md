@@ -84,8 +84,8 @@ scripts/report-*.sh   # the project's own sensors: report for the reviewer
 scripts/test-*.sh     # self-tests of the project's own checks, sensors, and dev tools
 scripts/lib/          # what the project's scripts share: the bash floor (bash.sh), the root a
                       # script reads (root.sh), the ADR header (adr.sh), the findings of a check
-                      # (check.sh), git (git.sh), the self-tests' library (selftest.sh); the scope of a local Cargo check
-                      # (scope.sh), what a script that builds does first (build.sh), and the
+                      # (check.sh), git (git.sh), the self-tests' library (selftest.sh); the scope
+                      # of a local Cargo check (scope.sh), what a script that builds does first (build.sh), and the
                       # stores, the token, and the Collector of the checks
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
 scripts/*.sh          # run by hand: the dev tools
@@ -360,8 +360,8 @@ tickets, as the `plan-feature` skill says. Each step waits for a human's instruc
    them first. Then rebuild the branch on `main` as one commit per topic:
    `git fetch origin`, then `git rebase -i --autosquash origin/main`, or a form without an editor
    that step 4 points at. A topic that changes ADRs carries them in a commit of ADRs only, before
-   its code. The template's correction of a `NUC-` ADR carries its lines of the baseline
-   `budget.txt` and `docs/adr/NUC.blobs` there (`OPS-template-corrects-in-place §1` of
+   its code. The template's correction of a `NUC-` ADR carries its lines of
+   `docs/adr/NUC.blobs` there (`OPS-template-corrects-in-place §1` of
    hivevm/nuc-tools); the line of `AGENTS.md` in `NUC.blobs` goes with the commit that changes
    `AGENTS.md`, so that neither commit is red alone. Each topic's message names the work it
    folds, such as the reviewed branches and the tickets, as `ticket 03 of <spec>` or

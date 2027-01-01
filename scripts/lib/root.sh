@@ -58,7 +58,7 @@ enter_root() {
     fi
   done
   # The repository it lives in is the one two levels above this library, scripts/lib/, wherever
-  # the script that sources it stands, as one under .github/scripts/ does.
+  # the script that sources it stands, as one outside scripts/ does.
   ((given)) || root="$(dirname "${BASH_SOURCE[0]}")/../.."
   if [[ -z "$root" ]] || ! cd -- "$root" 2>/dev/null; then
     echo "$name: '$root' is not a directory — usage: $usage" >&2
