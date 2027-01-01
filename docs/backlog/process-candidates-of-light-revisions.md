@@ -48,7 +48,7 @@ Open, from the revision of 2027-01-01 that closes `fleet-core-goes`:
   OPS-operator-program-fleetctl name `crates/fleet-core/`. Evidence: hand-off of #401, *Doubts*.
   Only a successor changes them. The fifth, with `crates/fleet-core/` and
   `scripts/report-changelog.sh`, is superseded by DEV-libraries-packaged-before-published (#407),
-  which took up two entries of the backlog too.
+  which took up the backlog entry on the libraries that open a file too.
 - A check to drop, the proposal of this revision
   ([NUC-design-is-revised §7](../adr/NUC-design-is-revised.md)): the eight `*_gone_from_the_core`
   tests and `the_core_holds_what_step_two_takes_and_no_more` in

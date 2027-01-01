@@ -3,7 +3,7 @@
 **Kind:** gap in an ADR, for the next record that supersedes or restates it.
 
 **Observed.** The *Enforcement* of
-[DEV-libraries-packaged-before-published](../adr/DEV-libraries-packaged-before-published.md), as
+[DEV-libraries-packaged-before-published](../adr/DEV-libraries-packaged-before-published.md), and
 of the record it restates, says that
 `crates/fleet-protocol/tests/pkcs11_written_once.rs` "moves to `hivevm-pki`". No step of clause 17
 moves it. The test reads the sources of the Server's token adapter and the operator program's, so
