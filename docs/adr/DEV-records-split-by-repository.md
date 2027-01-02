@@ -4,6 +4,7 @@
 - **Date:** 2027-01-02
 - **Deciders:** Markus Brigl
 - **Applies to:** the record under `docs/adr/` and its index, every ADR in force that binds crates of more than one of the five repositories of DEV-libraries-packaged-before-published §2 or the way of work, the tests or the release of every workspace, `docs/SPECIFICATION.md`, the `Verifies:` markers of the crates that move, and the start of steps 4 and 5 of DEV-libraries-packaged-before-published §17
+
 ## Context
 
 [DEV-libraries-packaged-before-published §2](DEV-libraries-packaged-before-published.md) places
@@ -43,12 +44,13 @@ The forces:
   repository whose record binds only its own crates is what lets each be read alone.
 - **One successor supersedes an ADR.**
   [NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md) lets one ADR supersede
-  several, and the old status line names one successor. A probe on 2027-01-02 showed that the docs
-  check refuses a status line that names two. An ADR that binds the Client and the Server cannot
-  bind the Client in one repository and the Server in another. Two ADRs in force must not bind one
-  crate differently.
+  several, and the old status line names one successor. A probe on 2027-01-02 showed that the
+  rule `docs/adr-supersessions` of `nuc check` refuses a status line that names two. An ADR that
+  binds the Client and the Server cannot bind the Client in one repository and the Server in
+  another. Two ADRs in force must not bind one crate differently.
 - **The gate reads the whole code only while it stands here.** A successor accepted in this
-  repository is checked against every crate it binds, and a `nuc remap` moves every marker.
+  repository is checked against every crate it binds, and each marker moves to the successor of
+  its file's repository.
 - **Markers cite identifiers.** A test that moves keeps its `Verifies:` marker. The marker must
   name an ADR and a goal that stand in the test's repository
   ([NUC-decisions-cite-tests §6](NUC-decisions-cite-tests.md)).
@@ -79,7 +81,8 @@ Each repository then carries the ADRs and the goals of its own crates only.
    - The successor of `opamp-fleet` supersedes every such ADR. The other four supersede none and
      restate their parts.
    - Each successor has an identifier of its own. On the acceptance, each marker that cites such an
-     ADR moves to the successor of the repository its file stands in.
+     ADR moves to the successor of the repository its file stands in. A file outside `crates/`
+     counts as a file of `opamp-fleet`.
    - After the acceptance, no ADR in force binds crates of more than one repository, the `NUC-`
      ADRs and the two of clause 4 aside.
 4. **The split itself stays one record.**
