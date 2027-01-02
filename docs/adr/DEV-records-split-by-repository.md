@@ -1,6 +1,6 @@
 # DEV-records-split-by-repository: Each repository carries the ADRs and goals of its own crates, and five successors restate every ADR that binds several before the first move
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2027-01-02
 - **Deciders:** Markus Brigl
 - **Applies to:** the record under `docs/adr/` and its index, every ADR in force that binds crates of more than one of the five repositories of DEV-libraries-packaged-before-published §2 or the way of work, the tests or the release of every workspace, `docs/SPECIFICATION.md`, the `Verifies:` markers of the crates that move, and the start of steps 4 and 5 of DEV-libraries-packaged-before-published §17
