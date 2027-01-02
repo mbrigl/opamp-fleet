@@ -141,6 +141,16 @@ run = ["bash", "scripts/test-check-adr-backlog-links.sh"]
 label = "ADR backlog links"
 run = ["bash", "scripts/check-adr-backlog-links.sh"]
 
+# No ADR in force binds crates of more than one repository unless scripts/adr-repositories.txt
+# names it; steps 4 and 5 wait for that list to be empty (DEV-records-split-by-repository §3, §8).
+[[check]]
+label = "ADR repositories self-test"
+run = ["bash", "scripts/test-check-adr-repositories.sh"]
+
+[[check]]
+label = "ADR repositories"
+run = ["bash", "scripts/check-adr-repositories.sh"]
+
 [[check]]
 label = "Named tests self-test"
 run = ["bash", "scripts/test-check-named-tests.sh"]

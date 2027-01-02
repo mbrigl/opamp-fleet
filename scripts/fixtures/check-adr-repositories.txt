@@ -1,0 +1,49 @@
+# Cases of scripts/check-adr-repositories.sh, read by scripts/test-check-adr-repositories.sh: the
+# acceptance criteria of the ticket that brought the check, one or more rows each.
+#
+# One case per line, four fields separated by ' | ', the fields of
+# scripts/fixtures/check-named-tests.txt:
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <tree>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names, such as a file or an identifier (table_holds of scripts/lib/selftest.sh).
+#
+# The tree is a list of steps separated by ' ;; ', applied in order to a directory that holds an
+# empty docs/adr/, the directories crates/fleet-agent, crates/fleet-protocol, crates/fleet-server,
+# crates/fleet-server-ha, crates/hivevm-nofollow and crates/hivevm-pki, and nothing else.
+#
+#   adr <id> <status> <text>    docs/adr/<id>.md, exactly '# <id>: decision\n\n- **Status:**
+#                               <status>\n- **Applies to:** <text>\n\n## Decision\n\nWe will.\n';
+#                               the status is accepted, proposed, rejected, or superseded:<id>
+#   list <id>                   the line '<id>' appended to scripts/adr-repositories.txt
+#   dir <name>                  the directory crates/<name>
+#
+# In the text, ' ⏎ ' separates two lines, the second a continuation of the field. An identifier is
+# written as in scripts/fixtures/check-named-tests.txt: a colon after two to five capital
+# letters, not preceded by a letter, a digit, or '_', and before a letter or a digit, reads as a
+# hyphen.
+
+pass | - | an empty record | list
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | an unlisted ADR that names the Client and the contract | adr SEC:x-rule accepted `crates/fleet-agent/` and `crates/fleet-protocol/`
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | a proposed ADR is in force | adr SEC:x-rule proposed `crates/fleet-agent/` and `crates/fleet-protocol/`
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | a second crate on a continuation line | adr SEC:x-rule accepted `crates/fleet-agent/`, ⏎   and `crates/fleet-protocol/`
+pass | - | the same ADR on the list | adr SEC:x-rule accepted `crates/fleet-agent/` and `crates/fleet-protocol/` ;; list SEC:x-rule
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | a file of the Client and the Rust name of a library | adr SEC:x-rule accepted `crates/fleet-agent/src/main.rs` and `hivevm_nofollow`
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | the Client and the bare name of a library | adr SEC:x-rule accepted `crates/fleet-agent/` and `hivevm-pki`
+fail | docs/adr-repositories:unlisted @ docs/adr/SEC:x-rule.md | a Rust path of a library | adr SEC:x-rule accepted `crates/fleet-agent/` and `hivevm_pki::ending`
+pass | - | today's fleet-server and fleet-server-ha are one repository | adr SRV:x-rule accepted `crates/fleet-server/` and `crates/fleet-server-ha/`
+fail | docs/adr-repositories:unlisted @ docs/adr/SRV:x-rule.md | today's fleet-server and the contract | adr SRV:x-rule accepted `crates/fleet-server/` and `crates/fleet-protocol/`
+pass | - | fleet-server is not read in fleet-server-ha or in a repository's name | adr SRV:x-rule accepted `crates/fleet-server-ha/` in `opamp-fleet-server-ha`, and `fleet-protocol-x`
+pass | - | a crate that is no directory and a bare crates/ name no crate | adr SEC:x-rule accepted `crates/fleet-agent/`, `crates/fleet-core/`, and `crates/`
+pass | - | a name of a crate with no directory | adr SEC:x-rule accepted `crates/fleet-agent/` and `hivevm-tls`
+pass | - | a superseded ADR is not read | adr SEC:x-rule superseded:SEC:y-rule `crates/fleet-agent/` and `crates/fleet-protocol/`
+pass | - | a rejected ADR is not read | adr SEC:x-rule rejected `crates/fleet-agent/` and `crates/fleet-protocol/`
+pass | - | a NUC- ADR is exempt | adr NUC:x-rule accepted `crates/fleet-agent/` and `crates/fleet-protocol/`
+pass | - | the split ADR of the packages is exempt | adr DEV:libraries-packaged-before-published accepted `crates/fleet-agent/` and `crates/fleet-protocol/`
+pass | - | the split ADR of the records is exempt | adr DEV:records-split-by-repository accepted `crates/fleet-agent/` and `crates/fleet-protocol/`
+fail | docs/adr-repositories:stale @ SEC:x-rule | a listed name that is no ADR | list SEC:x-rule
+fail | docs/adr-repositories:stale @ SEC:x-rule | a listed ADR that is superseded | adr SEC:x-rule superseded:SEC:y-rule `crates/fleet-agent/` ;; list SEC:x-rule
+pass | - | a listed ADR in force that names one repository | adr SEC:x-rule accepted `crates/fleet-agent/` ;; list SEC:x-rule
+fail | docs/adr-repositories:unheld @ crates/fleet-other | a directory no repository holds | dir fleet-other
+pass | - | a crate still to come that section 2 places | dir fleet-client-core

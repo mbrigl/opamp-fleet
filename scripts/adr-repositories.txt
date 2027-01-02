@@ -1,0 +1,47 @@
+# The ADRs still to be restated in the five successors of DEV-records-split-by-repository §3, read
+# by scripts/check-adr-repositories.sh. One identifier a line. An ADR leaves the list when the
+# successor of opamp-fleet supersedes it (DEV-records-split-by-repository §8). Steps 4 and 5 of
+# DEV-libraries-packaged-before-published §17 wait for an empty list (§7).
+
+# The ADRs whose Applies to names crates of more than one repository.
+API-protocol-held-by-two-oracles
+CLT-client-measures
+CLT-install-uninstall-scripts
+CLT-installed-service-and-layout
+CLT-modes-and-gateway-bounds
+CLT-plugins-act-through-the-core
+CLT-proxy-tunnel-in-fleet-transport
+CLT-self-update-one-lifecycle
+CLT-service-accounts-sysusers-network
+DEV-communication-libraries-count-senders
+DEV-programs-run-on-tokio-axum
+OPS-each-program-stamps-its-version
+OPS-operator-program-fleetctl
+PKG-resume-bound-counts-waits
+PKG-signed-packages-and-delivery
+PKG-uninstall-explicit-until-put-back
+PKG-versions-high-water-mark-floor
+SEC-admission-bootstrap-ca-optional
+SEC-audit-records-chained
+SEC-client-secrets-kept-close
+SEC-connection-settings-never-plaintext
+SEC-enrolment-bootstrap-or-token
+SEC-post-quantum-hybrid
+SEC-tls13-transports-bounded
+SRV-configuration-toml-and-environment
+SRV-configurations-compose-one-map
+SRV-deployments-and-pinned-rollouts
+SRV-groups-ranked-stores-behind-ports
+SRV-ha-server-own-crate
+SRV-instances-share-one-database
+
+# The ADRs whose Decision binds the way of work, the tests or the release of every workspace,
+# named by hand (DEV-records-split-by-repository §3 and Enforcement).
+DEV-design-revisions-mostly-light
+DEV-local-gate-scopes-affected-crates
+DEV-maintainer-decides-agents-implement
+DEV-ports-and-adapters
+DEV-tests-nextest-sensor-chromium
+OPS-actions-pinned-to-commit-sha
+OPS-product-checks-in-ci-workflow
+OPS-releases-glibc-floor-installers
