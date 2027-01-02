@@ -89,8 +89,10 @@ and 5 may then start.
 - **Where the work grows.** The tickets grow on one `feat/` branch the maintainer names
   (NUC-main-only-via-pr §5), and `main` sees the five successors once, with the acceptance. The
   frontier of these tickets is read in a worktree of that branch, where the file of a landed ticket
-  is gone, and each ticket branch starts from it. The acceptance drafts a finding about the template
-  on this, since the frontier is read on `main` (NUC-large-work-is-planned §4).
+  is gone, and each ticket branch starts from it: its claim makes the branch at the tip of the
+  `feat/` branch, or at `main` and rebased onto the `feat/` branch before any work. The acceptance
+  drafts a finding about the template on the frontier and the claim, since both read `main`
+  (NUC-large-work-is-planned §4).
 - **Who writes.** An agent drafts each portion, a fresh session reviews it against the old ADRs of
   its group, and the maintainer decides every open question.
 - **The acceptance.** The last ticket flips the 38 to superseded by the successor of `opamp-fleet`,

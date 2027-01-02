@@ -20,8 +20,9 @@ width, the comparison, and the citations left. Its steps 2 to 5 apply to the mov
 script as to those of `nuc remap`.
 
 The ticket drafts, under `.scratch/`, two findings about the template
-(NUC-template-learns-from-projects §1): a `nuc remap` that maps by path, and the frontier of tickets
-that grow on a `feat/` branch, which NUC-large-work-is-planned §4 reads on `main` only.
+(NUC-template-learns-from-projects §1): a `nuc remap` that maps by path, and the frontier and the
+claim of tickets that grow on a `feat/` branch, which NUC-large-work-is-planned §4 reads on `main`
+only.
 
 It cannot be cut below 400 lines: the flips and the moves are one acceptance, since a marker that
 cites a superseded ADR fails the traceability check in the same change

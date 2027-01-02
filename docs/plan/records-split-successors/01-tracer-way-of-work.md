@@ -12,7 +12,7 @@ its `Supersedes:` field and carries `Role: harness`; the other four supersede no
 
 It then restates eight ADRs of the way of work, the tests and the runtime, about 4,600 words: seven
 the list names by hand, and DEV-programs-run-on-tokio-axum. The eighth the list names by hand,
-OPS-releases-glibc-floor-installers, goes with the release in ticket 07.:
+OPS-releases-glibc-floor-installers, goes with the release in ticket 07:
 
 - DEV-maintainer-decides-agents-implement, the harness role
 - DEV-design-revisions-mostly-light
@@ -71,4 +71,4 @@ their shape, and the eight ADRs bind every repository, so each stands in up to f
 
 with the human: the identifiers are the maintainer's to confirm,
 DEV-maintainer-decides-agents-implement lets nothing run unattended, and the shape the tracer sets
-binds the ten tickets after it.
+binds the twelve tickets after it.
