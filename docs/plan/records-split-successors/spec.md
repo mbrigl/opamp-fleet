@@ -21,9 +21,9 @@ and 5 may then start.
 
 ## Existing behaviour
 
-- The 38 ADRs on the list bind the code as they stand. Nothing they decide changes in meaning:
-  each successor restates a rule for its repository, it does not revise it. A rule that a
-  restatement would change is a question for the maintainer, never a silent edit.
+- The 38 ADRs on the list bind the code as they stand. Nothing they decide changes in meaning but
+  three clauses: each successor restates a rule for its repository, it does not revise it. A rule
+  that a restatement would change is a question for the maintainer, never a silent edit.
 - The check of DEV-records-split-by-repository and its self-test pin the list: the check fails on
   an unlisted ADR that binds several repositories, and on a listed one that is no longer in force.
   It stays green on every ticket, since the old ADRs stay in force until the last one.
@@ -63,25 +63,41 @@ and 5 may then start.
 - **Supersession.** Only the successor of `opamp-fleet` names the 38 in its `Supersedes:` field
   and carries `Role: harness`. The other four supersede none and carry no `Role:` field
   (DEV-records-split-by-repository §3 and §5).
-- **The portions.** The tracer writes the five files and restates the way of work, the tests and
-  the release: the eight ADRs the list names by hand. Each further ticket restates a group of old
-  ADRs by topic into all five. An old ADR stands in exactly one ticket. A clause of an old ADR that
-  binds no crate of a repository is not restated there.
-- **A restatement keeps the wording.** It carries each clause in the wording of the old ADR, cut
-  to the crates of that repository, with the forces, the alternatives and the enforcement that bear
-  on them. It condenses nothing: the maintainer chose portions over a shorter restatement. Where a
-  rule binds both ends, each successor states its own side, and both name the same old clause as
-  their origin.
-- **Where the work grows.** The tickets are rebased onto one `feat/` branch the maintainer names
-  (NUC-main-only-via-pr §5). `main` sees the five successors once, with the acceptance.
+- **The portions.** The tracer writes the five files and restates eight ADRs of the way of work, the
+  tests and the runtime. Each further ticket restates a group of old ADRs by topic into all five. An
+  old ADR stands in exactly one ticket. A clause of an old ADR that binds no crate of a repository
+  is not restated there. Each ticket is larger than the usual bound of a ticket's diff, since a
+  clause restated apart from its group would be reviewed apart from the rules it stands beside.
+- **A restatement keeps the wording.** It carries each clause in the wording of the old ADR, cut to
+  the crates of that repository, with the forces, the alternatives and the enforcement that bear on
+  them. A sentence the plain-rules sensor names as long is split without a change of meaning, since
+  a proposed ADR may hold none. It condenses nothing else: the maintainer chose portions over a
+  shorter restatement. Each restated clause names its origin, the old ADR and its clause; where a
+  rule binds both ends, each successor states its own side, and both name the same origin. The
+  acceptance reads its map of clauses from these origins.
+- **Three changes of meaning.** The *Consequences* of DEV-libraries-packaged-before-published, which
+  DEV-records-split-by-repository carries over, ask for a successor of three clauses before steps 4
+  and 5: the one workflow that releases every program, the tool built in the Client's build matrix,
+  and the two Servers that share one core. The tickets of their groups propose how each successor
+  restates them, and the maintainer decides the new meaning.
+- **What the four name.** The four successors but that of `opamp-fleet` name their own repository's
+  crates and nothing else of this repository; their way of work stands in prose, so that none binds
+  a file that stays here.
+- **The dropped paths.** From the tracer on, the binding ADRs sensor lists every path the successor
+  of `opamp-fleet` drops from the 38, some 800. They are expected: the other four take them up, and
+  the acceptance decides that none is left unbound.
+- **Where the work grows.** The tickets grow on one `feat/` branch the maintainer names
+  (NUC-main-only-via-pr §5), and `main` sees the five successors once, with the acceptance. The
+  frontier of these tickets is read in a worktree of that branch, where the file of a landed ticket
+  is gone, and each ticket branch starts from it. The acceptance drafts a finding about the template
+  on this, since the frontier is read on `main` (NUC-large-work-is-planned §4).
 - **Who writes.** An agent drafts each portion, a fresh session reviews it against the old ADRs of
   its group, and the maintainer decides every open question.
-- **The acceptance.** The last ticket flips the 38 to superseded by the successor of
-  `opamp-fleet`, flips the five to accepted, and empties the list. It moves each marker to the
-  successor of its file's repository with a one-off script under `.scratch/` that maps by the
-  crate directory. A file outside `crates/` counts as `opamp-fleet`'s
-  (DEV-records-split-by-repository §3). It drafts a finding about the template for a `nuc remap`
-  that maps by path.
+- **The acceptance.** The last ticket flips the 38 to superseded by the successor of `opamp-fleet`,
+  flips the five to accepted, and empties the list. It moves each marker to the successor of its
+  file's repository with a one-off script outside the record that maps by the crate a file stands
+  in; a file outside the crates counts as `opamp-fleet`'s (DEV-records-split-by-repository §3). It
+  drafts a finding about the template for a move of citations that maps by path.
 
 ## Testing decisions
 
@@ -96,7 +112,8 @@ and 5 may then start.
 - The moves themselves, steps 4 and 5.
 - The ADRs of the seven not on the list, which name the crates of one repository and move with it.
 - The ADRs that fill the roles of each new repository at its move.
-- A change of meaning to any rule. Such a change is a supersession of its own, after this one.
+- A change of meaning to any rule but the three clauses above. Such a change is a supersession of
+  its own, after this one.
 
 ## ADR impact
 
